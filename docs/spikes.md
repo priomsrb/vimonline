@@ -68,12 +68,46 @@ Synthetic key events can't trigger browser shortcuts, so this needs a human in a
 Test page: `spikes/keys/` (run `node spikes/serve.mjs`, open `http://localhost:8080/keys/`). It records
 which combos reach the page in a normal tab, in fullscreen + Keyboard Lock, and as an installed app.
 
-Results: _pending_
+Results (Windows, normal browser tab, not fullscreen; tested by hand 2026-11-25):
+
+| Combo | Chrome tab | Firefox tab | Vim use |
+|---|---|---|---|
+| Ctrl+W | ❌ | ❌ | window commands — **critical** |
+| Ctrl+T | ❌ | ❌ | tag stack pop, insert-mode indent |
+| Ctrl+N | ❌ | ❌ | completion, next line |
+| Ctrl+Shift+T | ❌ | ✅ | — |
+| Ctrl+Shift+N | ❌ | ✅ | — |
+| Ctrl+Shift+W | ❌ | ❌ | — |
+| Ctrl+Tab / Ctrl+Shift+Tab | ❌ | ❌ | rarely mapped |
+| Ctrl+PageUp / Ctrl+PageDown | ❌ | ❌ | Neovim tab switching (`gt`/`gT` still work) |
+| Ctrl+L, R, O, P, F, H, J, D, U, S, Q, 1, `[` | ✅ | ✅ | |
+| Escape, F1, F5, F11 | ✅ | ✅ | |
+| F12 | ✅ | ❌ | |
+| Alt+F4 | ❌ | ✅ (surprisingly) | |
+| Alt+Left | ❌ | ❌ | |
+| Alt+D | ✅ | ✅ | |
+
+Takeaways:
+- Both browsers already let the page take most Vim keys, including Ctrl+R/O/F/D/U/L/P/H/J.
+- In a normal tab, **Ctrl+W, Ctrl+T, Ctrl+N** are lost in both. These are the ones that matter for Vim.
+- **Chrome fullscreen + Keyboard Lock: Ctrl+W, Ctrl+T, Ctrl+N reach the page** (tested by hand 2026-11-25).
+- **Chrome installed app window (no fullscreen): every combo reaches the page**, including Ctrl+W/T/N
+  (tested by hand 2026-11-25). Alt+Left showed as `–` only because the test page labelled it
+  `Alt+ArrowLeft`; the raw log shows it arrived (label bug now fixed). The normal-tab Alt+Left results
+  may have the same labelling problem.
+- **Recommendation:** on Chromium, suggest installing the app for full Vim keys; offer fullscreen +
+  Keyboard Lock as the no-install option. On Firefox (and probably Safari), use alternate bindings
+  for Ctrl+W/T/N. Those decide
+  whether Ctrl+W/T/N can be recovered on Chromium. Firefox has no Keyboard Lock, so its fallback is
+  alternate bindings (e.g. Alt+W → `<C-w>`).
 
 ## 4. Cross-browser — NEEDS MANUAL TEST
 
-Only Chromium tested so far. Firefox and Safari both support SharedArrayBuffer under COOP/COEP, so
-Neovim should boot. To check: open the nightly demo (`.toolchain/nvim-wasm-nightly/out`, served by
+- Chromium: ✅ boots and runs.
+- Firefox (Windows): ✅ Neovim boots and works (confirmed by hand 2026-11-25).
+- Safari: not tested yet.
+
+To check Safari: open the nightly demo (`.toolchain/nvim-wasm-nightly/out`, served by
 `node spikes/serve.mjs .toolchain/nvim-wasm-nightly/out 8081`) in Firefox and Safari and confirm the
 intro screen renders.
 

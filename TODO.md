@@ -16,12 +16,14 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [x] RPC (`nvim_ui_attach`, `nvim_input`, `nvim_exec_lua`), Lua 5.1, Vimscript, timers, file I/O work
   - [x] No shell/jobs: `system()` returns empty, `jobstart` errors, `vim.system():wait()` **hangs**
   - [ ] Build from source on Windows (Zig ≥ 0.17 + emsdk 6.0.2) — only if we need patches
-- [~] **(spike)** Confirm it runs in Chrome, Edge, Firefox and Safari — Chromium ✅, others need a manual test
+- [~] **(spike)** Confirm it runs in Chrome, Edge, Firefox and Safari — Chromium ✅, Firefox ✅, Safari untested
 - [x] **(spike)** CORS for plugin fetching without a proxy: GitHub API + raw ✅, jsDelivr ✅, GitLab/Codeberg API ✅;
   GitHub tarball/zip/git ❌
   - [x] End-to-end: fetched vim-surround from GitHub, installed into `pack/*/start`, `ysiw"` works
-- [~] **(spike)** Keyboard capture matrix — test page ready at `spikes/keys/`, needs a manual run in
-  normal tab / fullscreen + Keyboard Lock / installed app, in Chrome and Firefox
+- [~] **(spike)** Keyboard capture matrix (`spikes/keys/`)
+  - [x] Normal tab, Chrome + Firefox: most Vim keys reach the page; **Ctrl+W, Ctrl+T, Ctrl+N** do not (both browsers)
+  - [x] Chrome fullscreen + Keyboard Lock: Ctrl+W/T/N captured ✅
+  - [x] Chrome installed app window: all combos captured ✅ (no fullscreen needed)
 - [x] Write findings into `docs/spikes.md` and update this plan
 
 ## Phase 1 — Core editor in the page
@@ -96,7 +98,8 @@ Results: [docs/spikes.md](docs/spikes.md)
 
 - [ ] Web app manifest + service worker (offline cache of app + wasm)
 - [ ] Install prompt (opt-in, never forced)
-- [ ] Use installed-window shortcut behaviour found in the Phase 0 keyboard spike
+- [ ] Recommend installing on Chromium: the installed app window gets all keys incl. Ctrl+W/T/N (Phase 0)
+- [ ] Ship full-size PNG icons (192/512) so Chrome offers its own install prompt
 - [ ] File handling: register as handler for text files (`file_handlers`) where supported
 
 ## Phase 8 — Accounts & cloud (final step)

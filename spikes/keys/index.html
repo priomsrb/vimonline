@@ -48,6 +48,7 @@ const keyName = (e) => {
   if (e.code === 'BracketLeft') k = '[';
   if (/^Digit\d$/.test(e.code)) k = e.code.slice(5);
   if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+  if (k.startsWith('Arrow')) k = k.slice(5);
   return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta', k].filter(Boolean).join('+');
 };
 window.addEventListener('keydown', (e) => {
