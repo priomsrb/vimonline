@@ -99,8 +99,23 @@ vim.api.nvim_create_autocmd('VimEnter', {
   group = group,
   once = true,
   callback = function()
+    -- Only errors the user saw: v:errmsg is also set by `silent!` commands that failed on purpose
+    -- (`filetype off` before filetype detection is on, for one).
     if vim.v.errmsg ~= '' then
-      notify('startup_error', vim.v.errmsg)
+      local history = vim.api.nvim_exec2('messages', { output = true }).output
+      local last, after_header
+      for line in history:gmatch('[^\n]+') do
+        if line:match('^Error detected while processing') or line:match('^Error in ') then
+          after_header = true
+          last = last or vim.v.errmsg
+        elseif after_header or line:find('E%d+:') then
+          -- The first line after "Error in …" is the message itself.
+          if not line:match('^%s') and not line:match('^line%s+%d+:$') then
+            last, after_header = line, false
+          end
+        end
+      end
+      if last then notify('startup_error', last) end
     end
     notify('ready')
   end,
@@ -145,6 +160,7 @@ local commands = {
   SaveAs = 'Save this buffer to a new file on your computer',
   Download = 'Download this buffer',
   Reconnect = 'Re-grant access to disk files from an earlier session',
+  GitHubToken = 'Set a GitHub token for plugin downloads (raises the rate limit)',
 }
 for name, desc in pairs(commands) do
   vim.api.nvim_create_user_command('VimAnywhere' .. name, function()

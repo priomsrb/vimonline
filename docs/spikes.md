@@ -124,3 +124,26 @@ intro screen renders.
   requests from Neovim to the page) or stub the managers' install commands.
 - Startup time matters: strip debug logging, cache `nvim.wasm`/`nvim.data` in a service worker, and
   consider trimming `nvim.data` (help docs are a big part).
+
+## Phase 6 findings (plugins)
+
+- `uv.spawn('git', …)` returns a handle with pid 0 and never calls its exit callback: that's the
+  `vim.system():wait()` hang. `vim.fn.system()` fails with E475 (not executable) and `v:shell_error` -1;
+  `:!cmd` returns at once with -1.
+- `v:shell_error` is read-only (`nvim_set_vvar` refuses), so Lua sees the shim's exit code through a
+  wrapped `vim.v`. Vimscript callers still see the real one.
+- `vim.wait()` runs RPC requests from the page **unless** Neovim is already inside a request from the
+  page, where the reply is never seen until the wait times out. Nested `rpcrequest` works: the page can
+  call Neovim while Neovim waits on a `rpcrequest` to the page.
+- Lua is **PUC Lua 5.1**: no `jit`, no `ffi`, `load()` only takes functions, `xpcall` takes no extra
+  arguments, `%s` needs strings, and **coroutines can't yield across `pcall`** ("attempt to yield across
+  metamethod/C-call boundary"). lazy.nvim hits all of these; plugins.lua patches them. Also,
+  `coroutine.create` refuses C functions, so the patched pcall wraps them in a closure.
+- Vim refuses `function! plug#begin()` unless the script is `autoload/plug.vim` (E746), even from
+  `nvim_exec2`. The stand-ins are written to `/vimanywhere/autoload/` (not persisted) and sourced.
+- GitHub from the browser: the API (CORS ok, 60 requests/h, ETag revalidation is free), jsDelivr's
+  `data.jsdelivr.com/v1/packages/gh/o/r@ref?structure=flat` (file list with hashes, no rate limit, can't
+  resolve a branch to a commit), raw.githubusercontent.com (CORS ok). lazy.nvim with 4 plugins:
+  installed during startup in about 10 s.
+- Silent failures (`silent! au! filetypedetect *` in `filetype off`) set `v:errmsg`: the startup error
+  check now looks at the message history instead.

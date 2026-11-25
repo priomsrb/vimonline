@@ -40,8 +40,18 @@ tick items off as they land, and add new items you discover.
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.
 - **Storage layer** is an abstraction (OPFS / IndexedDB now, cloud later). Nothing else should
   talk to storage APIs directly.
-- **Plugin fetcher** downloads repos directly from the user's browser (GitHub API + raw files,
-  jsDelivr fallback, optional user-supplied CORS proxy). No proxy or backend run by us.
+- **Plugins:** `src/nvim/plugins.lua` (runs after bootstrap, before the user's config) replaces
+  `vim.uv.spawn`, `vim.system` and Lua's `vim.fn.jobstart/system`. `git` goes to the page
+  (`vimanywhere_git` notify / `vimanywhere_git_sync` request) and anything else fails as "not
+  installed". It also fills in what LuaJIT has and PUC Lua 5.1 lacks (`jit`, `ffi` stub, yielding
+  across `pcall`, …). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
+  files plus a real-looking `.git`) and `github.ts` (GitHub API for commits, jsDelivr/raw for files;
+  no proxy or backend). Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
+  are replaced by `src/nvim/plug.vim`, which is sourced as `/vimanywhere/autoload/*.vim` (Vim requires
+  `plug#begin` to live in `autoload/plug.vim`).
+- **RPC gotcha:** while Neovim handles a request from the page, a `vim.wait()` inside it never sees a
+  reply the page sends back as another request. Lua that must wait for the page uses `rpcrequest`
+  (nested requests do work); keep page → Neovim requests short.
 
 ## Constraints
 
@@ -52,8 +62,10 @@ tick items off as they land, and add new items you discover.
   feature-detect (File System Access API, Keyboard Lock, etc.) and degrade gracefully.
   Never gate the whole app on a Chromium-only API.
 - **No external binaries** exist in the wasm sandbox (no git, shell, curl). Anything that
-  needs them must be shimmed in JS or reported clearly to the user.
-  `vim.system(...):wait()` **hangs Neovim** — never call it, and intercept it before user plugins load.
+  needs them must be shimmed in JS or reported clearly to the user. A real `uv.spawn` "succeeds" but
+  never exits, so the real `vim.system(...):wait()` **hangs Neovim**; `plugins.lua` replaces them all.
+- **Lua is PUC 5.1, not LuaJIT.** No `goto`, no hex string escapes, no ffi, and no yielding across
+  `pcall` (plugins.lua patches that last one).
 - **Privacy:** user files, configs and tokens stay in the browser. Don't send them anywhere
   except the plugin hosts the user's config names.
 

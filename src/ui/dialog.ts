@@ -13,6 +13,8 @@ export interface DialogOptions<T> {
   buttons: DialogButton<T>[];
   /** Returned on Escape / backdrop click. */
   cancelValue: T;
+  /** What to focus first (default: the primary button). Enter in an input picks the primary button. */
+  initialFocus?: HTMLElement;
 }
 
 export function showDialog<T>(opts: DialogOptions<T>): Promise<T> {
@@ -54,9 +56,10 @@ export function showDialog<T>(opts: DialogOptions<T>): Promise<T> {
     const previousFocus = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(opts.cancelValue); }
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement && primary) { e.preventDefault(); primary.click(); }
       // Keep Tab inside the dialog.
       if (e.key === 'Tab') {
-        const items = [...box.querySelectorAll<HTMLElement>('button')];
+        const items = [...box.querySelectorAll<HTMLElement>('input, button')];
         const i = items.indexOf(document.activeElement as HTMLElement);
         const next = items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length];
         e.preventDefault();
@@ -72,7 +75,7 @@ export function showDialog<T>(opts: DialogOptions<T>): Promise<T> {
     backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(opts.cancelValue); });
     document.addEventListener('keydown', onKey, true);
     document.body.append(backdrop);
-    (primary ?? bar.querySelector('button'))?.focus();
+    (opts.initialFocus ?? primary ?? bar.querySelector('button'))?.focus();
   });
 }
 

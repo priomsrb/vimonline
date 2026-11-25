@@ -126,24 +126,48 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 
 ## Phase 6 — Plugins (no proxy, no backend)
 
-- [ ] Fetcher: download repos straight from the user's browser
-  - [ ] GitHub via trees API + raw files (or tarball if CORS allows) — primary
-  - [ ] jsDelivr fallback
-  - [ ] Optional user-configured CORS proxy (e.g. self-run `@isomorphic-git/cors-proxy`) → isomorphic-git for non-GitHub hosts
-  - [ ] Optional GitHub token setting (raises API rate limit 60 → 5000/h)
-  - [ ] Cache by commit SHA; update = compare SHA
-- [ ] Install plugins into Neovim's `packpath` / plugin manager's expected dirs
-- [ ] Plugin manager support (parse config, fetch, satisfy the manager's commands):
-  - [ ] vim-plug (`Plug`, `:PlugInstall`, `:PlugUpdate`, `:PlugClean`)
-  - [ ] Vundle (`Plugin`, `:PluginInstall`)
-  - [ ] Pathogen / native packages (`pack/*/start`, `pack/*/opt`)
-  - [ ] lazy.nvim (Lua specs; bootstrap clone of lazy itself)
-  - [ ] packer.nvim
-  - [ ] paq-nvim
-  - [ ] Approach: intercept the managers' `git` / `system()` / `jobstart` / `vim.system` calls with a JS-backed shim where possible, otherwise stub their commands
-  - [ ] Guard `vim.system():wait()` — it hangs Neovim in wasm today
-- [ ] Progress UI for downloads
-- [ ] Clear messages for plugins that can't work (need external binaries: fzf, coc.nvim, LSP servers, compiled parts)
+- [x] Fetcher: download repos straight from the user's browser (`src/plugins/github.ts`)
+  - [x] GitHub API for the commit a branch/tag points at (repo + commit = 2 calls per new plugin, plus
+        tags while the budget allows); file list from jsDelivr (API tree as fallback); files from
+        raw.githubusercontent.com (jsDelivr as fallback). Tarballs/codeload have no CORS
+  - [x] Rate limit used up → jsDelivr by branch name, with a made-up commit id (`pseudo`), and a message
+  - [x] Optional GitHub token (`:VimAnywhereGitHubToken`, kept in localStorage, sent only to api.github.com)
+  - [x] Update = compare commits; only changed files are downloaded (hashes in `.git/vimanywhere.json`)
+  - [ ] Optional user-configured CORS proxy (e.g. self-run `@isomorphic-git/cors-proxy`) → isomorphic-git
+        for non-GitHub hosts (GitLab/Codeberg APIs allow CORS too and could be added directly)
+  - [ ] Cache downloaded commits so a reinstall (after `:PlugClean`, `x` in lazy) needn't download again
+- [x] Fake `git` (`src/plugins/git.ts`) over repos with a real-looking `.git` (HEAD, refs, packed-refs,
+      config), because managers read those files: clone, fetch, checkout/switch, pull, merge, reset,
+      rev-parse, log/show (one commit, no history), rev-list --count, show-ref, tag, describe, branch,
+      symbolic-ref, remote, config, ls-remote; status/diff/submodule/… succeed doing nothing
+- [x] Process shim (`src/nvim/plugins.lua`): `vim.uv.spawn`, `vim.system`, `vim.fn.jobstart/jobwait/
+      jobstop/system/systemlist/executable`. git goes to the page; anything else fails like a missing
+      program (ENOENT) and the user is told once. Lua sees `v:shell_error` through a wrapped `vim.v`.
+      `vim.system():wait()` no longer hangs
+- [x] LuaJIT compatibility (this Neovim is PUC Lua 5.1): `jit` table, stub `ffi`, `load(string)`,
+      `loadfile`/`xpcall` 5.2 arguments, `string.format('%s', table)`, and yielding across `pcall`
+      (a coroutine-based pcall inside coroutines, like coxpcall). lazy.nvim needs all of these
+- [x] Plugin manager support:
+  - [x] lazy.nvim: bootstrap clone, install at startup, update, lockfile, `version = "*"` (tested)
+  - [x] vim-plug: built-in stand-in (`src/nvim/plug.vim`); `Plug` options (branch/tag/commit/as/dir/
+        rtp/do/frozen/on), `:PlugInstall/Update/Clean/Status`, `--sync`, `plug#load` (tested)
+  - [x] Vundle: built-in stand-in; `Plugin`/`Bundle`, `:PluginInstall/Update/Clean/List` (tested)
+  - [x] Pathogen / native packages: nothing to install (they load what's in the dropped `.vim` folder)
+  - [ ] packer.nvim, paq-nvim, mini.deps: go through the process shim, but untested
+  - [ ] vim-plug/Vundle lazy loading (`on`/`for`): those plugins load at startup for now
+  - [ ] Pathogen/`pack` submodules: fetch them from a dropped folder's `.gitmodules`
+- [x] After applying a config, its vim-plug/Vundle plugins are installed and the editor restarts; later
+      missing plugins get an Install hint. Startup errors aren't blamed on the config while plugins are
+      missing, and the stuck-startup watchdog waits while downloads run
+- [x] Startup error hint only counts errors the user saw (`silent!` failures set `v:errmsg` too)
+- [x] Progress indicator for downloads (`src/ui/progress.ts`)
+- [x] Clear messages for what can't work: programs (make, cc, curl…) get one notice each; shell `do`
+      hooks; non-GitHub hosts
+- [ ] Nerd Font icons (lazy.nvim and many UIs) show as boxes: bundle a Nerd Font or let the user pick one
+- [ ] Plugins using LuaJIT-only syntax (`goto`, hex escapes in strings) or real ffi can't load; consider
+      detecting that and explaining it
+- [ ] `vim.wait()` inside a request from the page never sees the page's reply (stalls until timeout).
+      `vim.system():wait()` avoids it by running synchronously; keep page → Neovim calls short
 
 ## Phase 7 — PWA (optional install)
 

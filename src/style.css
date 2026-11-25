@@ -228,3 +228,37 @@ body {
 #status[hidden] {
   display: none;
 }
+
+.dialog-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  font: 13px ui-monospace, Menlo, Consolas, monospace;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+}
+
+.dialog a {
+  color: #8ab4f8;
+}
+
+.progress {
+  position: fixed;
+  right: 12px;
+  bottom: 28px;
+  max-width: min(60ch, calc(100vw - 24px));
+  padding: 6px 10px;
+  font: 12px system-ui, sans-serif;
+  color: #ddd;
+  background: rgba(30, 30, 30, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 20;
+}

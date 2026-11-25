@@ -9,6 +9,9 @@ import { LiveUnsaved } from './storage/live-unsaved';
 import { askToApplyConfig, confirmRemoveConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
+import { Progress } from './ui/progress';
+import { PluginService } from './plugins/plugins';
+import { askForToken, installPluginsAfterRestart, watchMissingPlugins } from './plugins/plugins-ui';
 
 const root = document.getElementById('editor')!;
 const statusEl = document.getElementById('status')!;
@@ -143,6 +146,7 @@ async function boot(): Promise<void> {
 
   let hint: Hint;
   let files: FileManager;
+  let plugins: PluginService;
   /** Save everything, then reload (optionally to another URL). Used after changing the config. */
   let restart = async (url = normalModeUrl()) => { location.href = url; };
   const editor = new Editor(root, {
@@ -161,13 +165,19 @@ async function boot(): Promise<void> {
         case 'download': run(files.download()); break;
         case 'reconnect': run(files.reconnect()); break;
         case 'configremove': run(confirmRemoveConfig(editor, () => restart())); break;
+        case 'githubtoken': run(askForToken(editor, plugins)); break;
       }
     },
   });
   hint = new Hint(document.body);
   files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
   files.setPending(pendingLinks);
-  files.onConfigCandidate = (c) => askToApplyConfig(editor, c, () => restart());
+  files.onConfigCandidate = (c) => askToApplyConfig(editor, c, () => {
+    installPluginsAfterRestart();
+    return restart();
+  });
+  plugins = new PluginService(editor.nvim, new Progress(document.body), (text, error) => editor.message(text, error));
+  const missingPlugins = watchMissingPlugins(editor, plugins, hint, () => restart());
 
   // Persist changes Neovim makes to its files. Never in ?fresh mode, so it can't clobber saved state.
   if (!fresh) {
@@ -205,6 +215,9 @@ async function boot(): Promise<void> {
   };
   watchStartup(editor, {
     safeMode: safe,
+    // Plugin managers download at startup; errors are expected until the plugins are there.
+    busy: () => plugins.busy,
+    expectErrors: () => missingPlugins.pluginsMissing(),
     offerSafeMode: (reason) => hint.show(
       [reason, 'If it gets in the way, safe mode starts without your config so you can fix it with :VimAnywhereConfig.'],
       [{ label: 'Start in safe mode', run: () => void restart(safeModeUrl()) }],
@@ -226,7 +239,7 @@ async function boot(): Promise<void> {
   else if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
 
   // Handy for debugging from the devtools console.
-  Object.assign(window, { editor, files, home, links });
+  Object.assign(window, { editor, files, home, links, plugins });
 }
 
 if (!crossOriginIsolated) {

@@ -23,15 +23,15 @@ export async function askToApplyConfig(
     preview(new TextDecoder().decode(c.main.data)),
   ];
   if (managers.length) {
-    body.push(
-      `It uses ${managers.join(' and ')} to manage plugins. Installing plugins isn't supported yet ` +
-        '(that comes next), so plugin-related settings may show errors for now.',
-    );
+    body.push(`It uses ${managers.join(' and ')} to manage plugins.`);
   }
   if (existing.length) {
     body.push(`Your current config will be kept as a backup (${existing.map(tidy).join(', ')} → *.backup-<date>).`);
   }
-  body.push('Applying it restarts the editor. Your open files and unsaved changes come back.');
+  body.push(
+    'Applying it restarts the editor' + (managers.length ? ' and installs its plugins from GitHub' : '') +
+      '. Your open files and unsaved changes come back.',
+  );
 
   const choice = await showDialog<'apply' | 'open' | 'cancel'>({
     title: 'Use this as your Neovim config?',
@@ -80,6 +80,10 @@ export interface StartupWatchOptions {
   safeMode: boolean;
   /** Offer to restart in safe mode (with a reason). */
   offerSafeMode: (reason: string) => void;
+  /** Is startup busy with something legitimate (downloading plugins)? Then it isn't stuck. */
+  busy?: () => boolean;
+  /** Are errors expected right now (plugins not installed yet)? Then don't suggest safe mode. */
+  expectErrors?: () => boolean;
 }
 
 /**
@@ -90,6 +94,7 @@ export function watchStartup(editor: Editor, opts: StartupWatchOptions): void {
   if (opts.safeMode) return;
   let ready = false;
   editor.nvim.on('vimanywhere_startup_error', ([msg]) => {
+    if (opts.expectErrors?.()) return;
     opts.offerSafeMode(
       `Your config reported errors while starting (the last one: ${String(msg)}). See :messages for all of them. ` +
         'Often these are harmless, such as Vim-only options.',
@@ -105,7 +110,7 @@ export function watchStartup(editor: Editor, opts: StartupWatchOptions): void {
       new Promise<null>((r) => setTimeout(() => r(null), 2000)),
     ]).catch(() => null);
     if (ready) return;
-    if (mode?.blocking) {
+    if (mode?.blocking || opts.busy?.()) {
       setTimeout(check, STARTUP_TIMEOUT_MS);
       return;
     }

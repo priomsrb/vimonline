@@ -6,7 +6,7 @@ Planned features: drag & drop files, save back to disk (Chromium) or browser sto
 session restore, `.vimrc` / `init.lua` support with automatic plugin install, optional PWA
 install. See [TODO.md](TODO.md) for the plan and status.
 
-Status: Phase 3 — Neovim runs in the page with keyboard, mouse and clipboard; files are saved.
+Status: Phase 6: Neovim runs in the page with your files, session, config and plugins.
 
 ## Files
 
@@ -29,7 +29,22 @@ Windows configs work too (`_vimrc`, `vimfiles/`); their CRLF line endings are co
 - `:VimAnywhereConfig` edits it; `:VimAnywhereConfigRemove` removes it (with a backup).
 - If your config breaks startup, VimAnywhere offers **safe mode** (`?safe`): it starts without your
   config so you can fix it.
-- Plugins listed in your config aren't installed yet; that's the next phase.
+
+## Plugins
+
+Plugins are downloaded from GitHub straight from your browser, with no git and no server in between.
+
+- **lazy.nvim, packer, paq**: your plugin manager runs as usual. VimAnywhere stands in for `git`.
+- **vim-plug and Vundle** are built in: `Plug`/`Plugin` lines, `:PlugInstall`, `:PlugUpdate`,
+  `:PluginInstall` and the rest work as before. When you apply a config, its plugins are installed
+  right away.
+- **Pathogen and `pack/`** plugins load from the `.vim` folder you drop in.
+- **Rate limit:** without a token, GitHub allows about 30 new plugins an hour. Set a token with
+  `:VimAnywhereGitHubToken` (it needs no permissions); it stays in your browser.
+- **What can't work:** anything that runs a program (`make`, compilers, `fzf`, language servers,
+  `:TSInstall`), and plugins hosted outside GitHub. Downloads have no git history.
+- This Neovim uses Lua 5.1 rather than LuaJIT. VimAnywhere fills in the LuaJIT features plugins usually
+  need, but plugins using `goto` or LuaJIT's ffi won't load.
 
 ## Sessions
 

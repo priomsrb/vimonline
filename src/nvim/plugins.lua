@@ -1,0 +1,569 @@
+-- VimAnywhere: running programs, for plugin managers.
+--
+-- There are no programs in the browser, and starting one never finishes: uv.spawn "succeeds" but
+-- never exits, so vim.system():wait() hangs Neovim. This replaces the ways Lua code starts
+-- programs (vim.uv.spawn, vim.system, vim.fn.jobstart/system/systemlist):
+--   * `git` runs in the page (src/plugins/git.ts), which downloads repositories from GitHub;
+--   * anything else fails at once, as if it wasn't installed, and the user is told once.
+-- Vimscript calls to system()/jobstart() can't be intercepted; vim-plug and Vundle are replaced
+-- instead (plug.vim).
+--
+-- Runs right after bootstrap.lua, before the user's config.
+
+local chan, plug_vim = ...
+local uv = vim.uv
+_G.VimAnywhere = _G.VimAnywhere or {}
+local M = {}
+VimAnywhere.proc = M
+
+-- This Neovim is built with PUC Lua 5.1, not LuaJIT. Many plugins only use LuaJIT to ask for the
+-- OS (jit.os), and lazy.nvim refuses to start without `jit` and a loadable `ffi`. Provide both;
+-- ffi calls fail, so code that tries ffi first falls back (lazy.nvim's startup timer does).
+if not jit then
+  _G.jit = {
+    version = 'LuaJIT 2.1 (VimAnywhere stand-in: this is PUC Lua 5.1)',
+    version_num = 20100,
+    os = 'Linux',
+    arch = 'wasm32',
+    status = function() return false end,
+    on = function() end,
+    off = function() end,
+    flush = function() end,
+    opt = { start = function() end },
+  }
+  package.preload.ffi = function()
+    local function unavailable()
+      error("VimAnywhere: LuaJIT's ffi isn't available (this Neovim uses PUC Lua 5.1)", 2)
+    end
+    return setmetatable({ os = 'Linux', arch = 'wasm32', abi = function() return false end }, {
+      __index = function() return unavailable end,
+    })
+  end
+end
+-- LuaJIT also has a few Lua 5.2 library extensions plugins rely on. (Syntax such as `goto` or
+-- "\x1b" escapes can't be added: plugins using it fail to load.)
+table.unpack = table.unpack or unpack
+table.pack = table.pack or function(...) return { n = select('#', ...), ... } end
+if not jit.version:find('^LuaJIT 2%.1 %(VimAnywhere') then
+  -- Real LuaJIT: nothing more to do.
+else
+  local load51, loadfile51, xpcall51, format51, log51, rep51 = load, loadfile, xpcall, string.format, math.log, string.rep
+  -- load(string [, name, mode, env])
+  _G.load = function(chunk, name, mode, env)
+    local f, err
+    if type(chunk) == 'string' then
+      f, err = loadstring(chunk, name)
+    else
+      f, err = load51(chunk, name)
+    end
+    if f and env then setfenv(f, env) end
+    return f, err
+  end
+  _G.loadfile = function(path, mode, env)
+    local f, err = loadfile51(path)
+    if f and env then setfenv(f, env) end
+    return f, err
+  end
+  -- xpcall(f, handler, args...)
+  _G.xpcall = function(f, handler, ...)
+    if select('#', ...) == 0 then return xpcall51(f, handler) end
+    local args = table.pack(...)
+    return xpcall51(function() return f(unpack(args, 1, args.n)) end, handler)
+  end
+  -- string.format('%s', non-string) calls tostring() in LuaJIT.
+  string.format = function(fmt, ...)
+    local ok, res = pcall(format51, fmt, ...)
+    if ok then return res end
+    local args = table.pack(...)
+    for i = 1, args.n do
+      if type(args[i]) ~= 'string' and type(args[i]) ~= 'number' then args[i] = tostring(args[i]) end
+    end
+    return format51(fmt, unpack(args, 1, args.n))
+  end
+  math.log = function(x, base)
+    if base then return log51(x) / log51(base) end
+    return log51(x)
+  end
+  string.rep = function(s, n, sep)
+    if not sep or sep == '' or n <= 1 then return rep51(s, n) end
+    return rep51(s .. sep, n - 1) .. s
+  end
+
+  -- LuaJIT can yield from inside pcall(); Lua 5.1 can't ("attempt to yield across
+  -- metamethod/C-call boundary"), and async code (lazy.nvim's tasks) does exactly that. Inside a
+  -- coroutine, pcall/xpcall run the function in a helper coroutine and pass its yields on, and
+  -- coroutine.running() reports the coroutine the code logically runs in (like coxpcall).
+  local co_create, co_resume, co_status, co_running, co_yield =
+    coroutine.create, coroutine.resume, coroutine.status, coroutine.running, coroutine.yield
+  local pcall51 = pcall
+  local parent = setmetatable({}, { __mode = 'k' })
+
+  local function finish(co, handler, ok, ...)
+    if co_status(co) == 'dead' then
+      if ok or not handler then return ok, ... end
+      return false, handler(...)
+    end
+    -- The function yielded: yield the same values from here, then resume it with the answer.
+    return finish(co, handler, co_resume(co, co_yield(...)))
+  end
+
+  local function run(f, handler, ...)
+    -- A Lua closure: 5.1 coroutines can't start with a C function (pcall(require, …)).
+    local co = co_create(function(...) return f(...) end)
+    parent[co] = co_running()
+    return finish(co, handler, co_resume(co, ...))
+  end
+
+  _G.pcall = function(f, ...)
+    if not co_running() then return pcall51(f, ...) end
+    return run(f, nil, ...)
+  end
+  local xpcall52 = _G.xpcall
+  _G.xpcall = function(f, handler, ...)
+    if not co_running() then return xpcall52(f, handler, ...) end
+    return run(f, handler, ...)
+  end
+  coroutine.running = function()
+    local co = co_running()
+    while co and parent[co] do co = parent[co] end
+    return co
+  end
+end
+
+local function notify(event, ...)
+  vim.rpcnotify(chan, 'vimanywhere_' .. event, ...)
+end
+
+--- Split a shell command line into words (quotes and backslashes only).
+local function shell_words(s)
+  local words, cur, quote, i, any = {}, {}, nil, 1, false
+  while i <= #s do
+    local c = s:sub(i, i)
+    if quote then
+      if c == quote then
+        quote = nil
+      elseif c == '\\' and quote == '"' and i < #s then
+        i = i + 1
+        cur[#cur + 1] = s:sub(i, i)
+      else
+        cur[#cur + 1] = c
+      end
+    elseif c == "'" or c == '"' then
+      quote, any = c, true
+    elseif c == '\\' and i < #s then
+      i = i + 1
+      cur[#cur + 1] = s:sub(i, i)
+      any = true
+    elseif c:match('%s') then
+      if #cur > 0 or any then words[#words + 1] = table.concat(cur) end
+      cur, any = {}, false
+    else
+      cur[#cur + 1] = c
+    end
+    i = i + 1
+  end
+  if #cur > 0 or any then words[#words + 1] = table.concat(cur) end
+  return words
+end
+
+--- A command as a list of words. Strings go through a shell normally: strip `sh -c` wrappers
+--- and `cd dir &&` prefixes (returned as cwd).
+local function argv(cmd, cwd)
+  local words = type(cmd) == 'table' and vim.deepcopy(cmd) or shell_words(tostring(cmd))
+  if #words >= 3 and vim.fs.basename(words[1]):match('^[bz]?a?sh$') and words[2]:match('^%-%a*c$') then
+    words = shell_words(words[3])
+  end
+  while words[1] == 'cd' and words[3] == '&&' do
+    cwd = words[2]
+    words = vim.list_slice(words, 4)
+  end
+  return words, cwd
+end
+
+local function program(words)
+  return words[1] and vim.fs.basename(tostring(words[1])):gsub('%.exe$', '') or ''
+end
+
+local function is_git(words)
+  return program(words) == 'git'
+end
+
+local told = {}
+--- Tell the user (once per program) that something wanted a program we don't have.
+local function unavailable(words)
+  local name = program(words)
+  if told[name] then return end
+  told[name] = true
+  vim.schedule(function()
+    vim.notify(
+      ("VimAnywhere: `%s` isn't available in the browser (there are no external programs here; only git is emulated)."):format(name),
+      vim.log.levels.WARN
+    )
+  end)
+end
+
+local pending = {}
+local next_id = 0
+
+--- Run git in the page. `cb({code, stdout, stderr})` is called on the main loop.
+local function run_git(words, cwd, cb)
+  next_id = next_id + 1
+  pending[next_id] = cb
+  notify('git', next_id, vim.list_slice(words, 2), cwd or uv.cwd())
+end
+
+--- Called by the page when a git command finishes.
+function M.done(id, result)
+  local cb = pending[id]
+  pending[id] = nil
+  if cb then vim.schedule(function() cb(result) end) end
+end
+
+--- Run git and wait for it (blocks Neovim; the page keeps working).
+local function run_git_sync(words, cwd)
+  return vim.rpcrequest(chan, 'vimanywhere_git_sync', vim.list_slice(words, 2), cwd or uv.cwd())
+end
+
+local function lines(s)
+  return vim.split(s or '', '\n', { plain = true })
+end
+
+-- v:shell_error is read-only, so Lua code sees our exit codes through a wrapped vim.v.
+local shell_error
+do
+  local real_v = vim.v
+  vim.v = setmetatable({}, {
+    __index = function(_, k)
+      if k == 'shell_error' and shell_error ~= nil then return shell_error end
+      return real_v[k]
+    end,
+    __newindex = function(_, k, v) real_v[k] = v end,
+  })
+end
+
+-- vim.fn.system / systemlist ----------------------------------------------------------------
+
+local real_system, real_systemlist = vim.fn.system, vim.fn.systemlist
+
+vim.fn.system = function(cmd, ...)
+  local words, cwd = argv(cmd)
+  if not is_git(words) then
+    shell_error = nil
+    unavailable(words)
+    return real_system(cmd, ...)
+  end
+  local r = run_git_sync(words, cwd)
+  shell_error = r.code
+  return r.stdout .. r.stderr
+end
+
+vim.fn.systemlist = function(cmd, ...)
+  local words, cwd = argv(cmd)
+  if not is_git(words) then
+    shell_error = nil
+    unavailable(words)
+    return real_systemlist(cmd, ...)
+  end
+  local r = run_git_sync(words, cwd)
+  shell_error = r.code
+  local out = lines(r.stdout .. r.stderr)
+  if out[#out] == '' then out[#out] = nil end
+  return out
+end
+
+local real_executable = vim.fn.executable
+vim.fn.executable = function(name)
+  if name == 'git' then return 1 end
+  return real_executable(name)
+end
+
+-- vim.fn.jobstart / jobwait / jobstop ---------------------------------------------------------
+
+local real_jobstart, real_jobwait, real_jobstop = vim.fn.jobstart, vim.fn.jobwait, vim.fn.jobstop
+local jobs = {} -- fake job id -> exit code (nil while running)
+local next_job = 1000000
+
+vim.fn.jobstart = function(cmd, opts)
+  opts = opts or {}
+  local words, cwd = argv(cmd, opts.cwd)
+  if not is_git(words) or opts.term or opts.pty then
+    unavailable(words)
+    return real_jobstart(cmd, opts)
+  end
+  next_job = next_job + 1
+  local id = next_job
+  jobs[id] = false
+  run_git(words, cwd, function(r)
+    local function emit(cb, data, name)
+      if type(cb) ~= 'function' then return end
+      if opts[name .. '_buffered'] then
+        cb(id, lines(data), name) -- everything at once
+        return
+      end
+      if data ~= '' then cb(id, lines(data), name) end
+      cb(id, { '' }, name) -- EOF
+    end
+    emit(opts.on_stdout, r.stdout, 'stdout')
+    emit(opts.on_stderr, r.stderr, 'stderr')
+    jobs[id] = r.code
+    if type(opts.on_exit) == 'function' then opts.on_exit(id, r.code, 'exit') end
+  end)
+  return id
+end
+
+vim.fn.jobwait = function(ids, timeout)
+  local fake = vim.tbl_filter(function(id) return jobs[id] ~= nil end, ids)
+  if #fake == 0 then return real_jobwait(ids, timeout) end
+  local all_done = function()
+    for _, id in ipairs(fake) do
+      if jobs[id] == false then return false end
+    end
+    return true
+  end
+  if not vim.in_fast_event() then vim.wait(timeout and timeout >= 0 and timeout or 600000, all_done, 10) end
+  return vim.tbl_map(function(id)
+    if jobs[id] == nil then return real_jobwait({ id }, 0)[1] end
+    return jobs[id] == false and -1 or jobs[id]
+  end, ids)
+end
+
+vim.fn.jobstop = function(id)
+  if jobs[id] ~= nil then return 1 end
+  return real_jobstop(id)
+end
+
+-- vim.system ------------------------------------------------------------------------------------
+
+local SystemObj = {}
+SystemObj.__index = SystemObj
+
+function SystemObj:wait(timeout)
+  if not self._result and self._start then
+    -- Not started yet (the usual vim.system(cmd):wait()): run it now, blocking. This also works
+    -- while Neovim is busy with a request from the page, where vim.wait() would never see the reply.
+    self._start = nil
+    self._finish(run_git_sync(self._words, self._cwd))
+  end
+  if not self._result and not vim.in_fast_event() then
+    vim.wait(timeout or 600000, function() return self._result ~= nil end, 10)
+  end
+  return self._result or { code = 124, signal = 15, stdout = '', stderr = 'timed out' }
+end
+function SystemObj:kill() end
+function SystemObj:write() end
+function SystemObj:is_closing() return self._result ~= nil end
+
+vim.system = function(cmd, opts, on_exit)
+  if type(opts) == 'function' then
+    on_exit, opts = opts, nil
+  end
+  opts = opts or {}
+  local words, cwd = argv(cmd, opts.cwd)
+  if not is_git(words) then
+    unavailable(words)
+    -- What vim.system does when a program isn't installed.
+    error(('ENOENT: no such file or directory (cmd): %s'):format(tostring(words[1])), 0)
+  end
+  local obj = setmetatable({ pid = 0, cmd = cmd, _words = words, _cwd = cwd }, SystemObj)
+  obj._finish = function(r)
+    if obj._result then return end
+    local stdout, stderr = r.stdout, r.stderr
+    if opts.text then
+      stdout, stderr = (stdout:gsub('\r\n', '\n')), (stderr:gsub('\r\n', '\n'))
+    end
+    for name, data in pairs({ stdout = stdout, stderr = stderr }) do
+      if type(opts[name]) == 'function' then
+        if data ~= '' then opts[name](nil, data) end
+        opts[name](nil, nil)
+      end
+    end
+    obj._result = {
+      code = r.code,
+      signal = 0,
+      stdout = opts.stdout ~= false and type(opts.stdout) ~= 'function' and stdout or nil,
+      stderr = opts.stderr ~= false and type(opts.stderr) ~= 'function' and stderr or nil,
+    }
+    if on_exit then on_exit(obj._result) end
+  end
+  -- Start on the next tick, unless :wait() comes first and runs it synchronously.
+  obj._start = function() run_git(words, cwd, obj._finish) end
+  vim.schedule(function()
+    local start = obj._start
+    obj._start = nil
+    if start then start() end
+  end)
+  return obj
+end
+
+-- vim.uv.spawn (lazy.nvim, packer) -------------------------------------------------------------
+
+do
+  local probe = uv.new_pipe()
+  local pipe_methods = getmetatable(probe).__index
+  probe:close()
+  local fake_pipes = setmetatable({}, { __mode = 'k' }) -- pipe -> { cb, chunks, eof }
+
+  local function flush(state)
+    if not state.cb then return end
+    while #state.chunks > 0 do
+      state.cb(nil, table.remove(state.chunks, 1))
+    end
+    if state.eof then
+      state.eof = false
+      state.cb(nil, nil)
+    end
+  end
+
+  local real_read_start, real_read_stop = pipe_methods.read_start, pipe_methods.read_stop
+  local function read_start(pipe, cb)
+    local state = fake_pipes[pipe]
+    if not state then return real_read_start(pipe, cb) end
+    state.cb = cb
+    flush(state)
+    return 0
+  end
+  local function read_stop(pipe)
+    local state = fake_pipes[pipe]
+    if not state then return real_read_stop(pipe) end
+    state.cb = nil
+    return 0
+  end
+  pipe_methods.read_start, pipe_methods.read_stop = read_start, read_stop
+  uv.read_start, uv.read_stop = read_start, read_stop
+
+  local Process = {}
+  Process.__index = Process
+  function Process:close(cb)
+    self.closing = true
+    if cb then vim.schedule(cb) end
+  end
+  function Process:is_closing() return self.closing end
+  function Process:is_active() return self.active end
+  function Process:kill() return 0 end
+  function Process:get_pid() return self.pid end
+  function Process:ref() end
+  function Process:unref() end
+  function Process:has_ref() return true end
+  local function is_fake(h) return getmetatable(h) == Process end
+
+  for name, method in pairs({
+    close = 'close', is_closing = 'is_closing', is_active = 'is_active', process_kill = 'kill',
+    process_get_pid = 'get_pid', ref = 'ref', unref = 'unref', has_ref = 'has_ref',
+  }) do
+    local real = uv[name]
+    uv[name] = function(h, ...)
+      if is_fake(h) then return Process[method](h, ...) end
+      return real(h, ...)
+    end
+  end
+
+  local next_pid = 1000
+  uv.spawn = function(path, options, on_exit)
+    options = options or {}
+    local words = vim.list_extend({ path }, options.args or {})
+    if not is_git(words) then
+      unavailable(words)
+      return nil, 'ENOENT: no such file or directory', 'ENOENT'
+    end
+    local stdio = options.stdio or {}
+    local outputs = {}
+    for i = 2, 3 do
+      if type(stdio[i]) == 'userdata' then
+        fake_pipes[stdio[i]] = { chunks = {}, eof = false }
+        outputs[i] = fake_pipes[stdio[i]]
+      end
+    end
+    next_pid = next_pid + 1
+    local proc = setmetatable({ pid = next_pid, active = true, closing = false }, Process)
+    run_git(words, options.cwd, function(r)
+      for i, data in pairs({ [2] = r.stdout, [3] = r.stderr }) do
+        local state = outputs[i]
+        if state then
+          if data ~= '' then table.insert(state.chunks, data) end
+          state.eof = true
+          flush(state)
+        end
+      end
+      proc.active = false
+      if on_exit then on_exit(r.code, 0) end
+    end)
+    return proc, proc.pid
+  end
+end
+
+-- Plugin installs for vim-plug and Vundle (see plug.vim) ---------------------------------------
+
+local P = {}
+VimAnywhere.plugins = P
+local installs = {}
+local next_install = 0
+
+--- Ask the page to install/update plugins. specs: { name, url, dir, branch, tag, commit, update }.
+--- Calls the Vimscript function VimAnywherePluginsDone(manager, results) when finished.
+function P.install(manager, specs, sync)
+  next_install = next_install + 1
+  local id = next_install
+  local job = { manager = manager, sync = sync == 1 or sync == true }
+  installs[id] = job
+  notify('plugins_install', id, manager, specs)
+  if job.sync then
+    vim.wait(30 * 60 * 1000, function() return job.results ~= nil end, 20)
+    installs[id] = nil
+    if job.results then vim.fn.VimAnywherePluginsDone(manager, job.results) end
+  end
+  return 0
+end
+
+--- Called by the page with one result per plugin: { name, ok, message, from, to }.
+function P.done(id, results)
+  local job = installs[id]
+  if not job then return end
+  job.results = results
+  if job.sync then return end -- P.install finishes it
+  installs[id] = nil
+  vim.schedule(function()
+    vim.fn.VimAnywherePluginsDone(job.manager, results)
+  end)
+end
+
+--- Called at the end of the user's plugin list (plug#end, vundle#end): tell the page what's missing.
+function P.missing(manager, names)
+  notify('plugins_missing', manager, names)
+  return 0
+end
+
+-- vim-plug / Vundle stand-ins -------------------------------------------------------------------
+
+do
+  local root = '/vimanywhere/autoload'
+  local function wrappers(names)
+    local out = {}
+    for fn, target in pairs(names) do
+      out[#out + 1] = ('function! %s(...) abort\n  return call(%q, a:000)\nendfunction'):format(fn, target)
+    end
+    table.sort(out)
+    return table.concat(out, '\n') .. '\n'
+  end
+  local files = {
+    ['vimanywhere/plug.vim'] = plug_vim,
+    ['plug.vim'] = wrappers({
+      ['plug#begin'] = 'vimanywhere#plug#plug_begin', ['plug#'] = 'vimanywhere#plug#plug_add',
+      ['plug#end'] = 'vimanywhere#plug#plug_end', ['plug#load'] = 'vimanywhere#plug#plug_load',
+    }),
+    ['vundle.vim'] = wrappers({
+      ['vundle#begin'] = 'vimanywhere#plug#vundle_begin', ['vundle#rc'] = 'vimanywhere#plug#vundle_rc',
+      ['vundle#end'] = 'vimanywhere#plug#vundle_end',
+    }),
+    ['vundle/config.vim'] = wrappers({ ['vundle#config#bundle'] = 'vimanywhere#plug#vundle_bundle' }),
+  }
+  for rel, text in pairs(files) do
+    local path = root .. '/' .. rel
+    vim.fn.mkdir(vim.fs.dirname(path), 'p')
+    local f = assert(io.open(path, 'wb'))
+    f:write(text)
+    f:close()
+  end
+  for _, rel in ipairs({ 'vimanywhere/plug.vim', 'plug.vim', 'vundle.vim', 'vundle/config.vim' }) do
+    vim.cmd.source(vim.fn.fnameescape(root .. '/' .. rel))
+  end
+end
