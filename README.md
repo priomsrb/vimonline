@@ -6,4 +6,23 @@ Planned features: drag & drop files, save back to disk (Chromium) or browser sto
 session restore, `.vimrc` / `init.lua` support with automatic plugin install, optional PWA
 install. See [TODO.md](TODO.md) for the plan and status.
 
-Status: planning — nothing runnable yet.
+Status: Phase 1 — Neovim runs in the page with keyboard, mouse and clipboard. Nothing is saved yet.
+
+## Run it
+
+Requires Node.js 20+.
+
+```sh
+npm install
+npm run dev      # http://localhost:5173
+```
+
+`npm run build` writes a static site to `dist/`. It must be served with these headers, or
+Neovim can't start (it needs SharedArrayBuffer):
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+`npm run preview` serves `dist/` with them.

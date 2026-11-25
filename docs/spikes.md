@@ -28,7 +28,7 @@ Verified via msgpack-RPC from the page:
 | Lua | PUC Lua 5.1 (no LuaJIT) |
 | Vimscript | works. No vim9script (Neovim never supported it) |
 | Timers (`vim.defer_fn`) | work |
-| File I/O (`writefile`, `io.open`) | works. `/home/user` (config, data, state) is set up for IDBFS persistence (`FS.syncfs`) |
+| File I/O (`writefile`, `io.open`) | works, but everything is in memory (MEMFS). **Correction:** nothing is mounted with IDBFS; the build only links it (`-lidbfs.js`). We must mount persistence ourselves |
 | `stdpath('config')` | `/home/user/.config/nvim` · data: `/home/user/.local/share/nvim` |
 | `system('…')` | returns `''`, `v:shell_error = -1` (no shell) |
 | `jobstart({'ls'})` | error E475 "not executable" |
@@ -116,7 +116,9 @@ intro screen renders.
 - Use the official nightly wasm artifact, pinned by version + checksum, fetched by a script. Build from
   source only if we need patches.
 - Write our own frontend (renderer + input), reusing ideas from the upstream worker/transport.
-- Persistence: build on Emscripten's IDBFS (`FS.syncfs`) for `/home/user`, or replace with OPFS later.
+- Persistence: mount Emscripten's IDBFS (linked but unused) at `/home/user` before Neovim starts, or use OPFS.
+- Phase 1 finding: `vim.system():wait()` still hangs after pthreads were fixed, so the hang isn't
+  about threads. It must be intercepted in Lua before plugin managers run.
 - Plugin managers: they call `git` via `jobstart` / `vim.system` / `system()`. These fail or **hang**.
   We need to intercept them (override `vim.system`, `jobstart` for `git` with a JS-backed fake via RPC
   requests from Neovim to the page) or stub the managers' install commands.

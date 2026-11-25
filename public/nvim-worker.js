@@ -1,0 +1,174 @@
+// @ts-check
+// Web Worker hosting the Neovim wasm build (Emscripten, -pthread).
+//
+// This file is deliberately plain JavaScript served from public/ (not bundled):
+// Emscripten starts each pthread by loading *this same URL* again as a classic worker
+// named "em-pthread-N", so it must not contain ES imports.
+//
+// Neovim runs with --embed and speaks msgpack-RPC over stdin/stdout:
+// - stdin: the main thread writes bytes into a SharedArrayBuffer ring and bumps the
+//   readable counter that libuv polls (see src/nvim/shared.ts). Neovim blocks this worker
+//   while it waits, so postMessage can't be used for input.
+// - stdout: we hook the stdout stream and post each chunk to the main thread.
+//
+// Everything is wrapped in a function scope: classic worker scripts share one global scope
+// with nvim.js, which declares its own top-level names (e.g. `isPthread`).
+(() => {
+// Keep these constants in sync with src/nvim/shared.ts.
+const RING_HEADER_BYTES = 12;
+const RING_HEAD = 0;
+const RING_TAIL = 1;
+const RING_CLOSED = 2;
+const STDIN_FD = 9;
+
+/** nvim.js / nvim.wasm / nvim.data, extracted by scripts/setup-nvim.mjs. */
+const NVIM_BASE = new URL('nvim/', self.location.href).href;
+
+const isPthread = self.name && self.name.startsWith('em-pthread');
+if (isPthread) importScripts(NVIM_BASE + 'nvim.js');
+
+/** @param {any} msg @param {Transferable[]} [transfer] */
+const post = (msg, transfer = []) => self.postMessage(msg, transfer);
+/** @param {string} text @param {'info'|'error'} [level] */
+const log = (text, level = 'info') => post({ type: 'log', level, text });
+
+/** @type {Int32Array} */ let ringState;
+/** @type {Uint8Array} */ let ringData;
+/** @type {any} */ let mod;
+
+function unread() {
+  const head = Atomics.load(ringState, RING_HEAD);
+  const tail = Atomics.load(ringState, RING_TAIL);
+  return (head - tail + ringData.length) % ringData.length;
+}
+
+function syncReadable() {
+  mod.ccall('uv_browser_set_readable', null, ['number', 'number'], [STDIN_FD, unread()]);
+}
+
+function popByte() {
+  const head = Atomics.load(ringState, RING_HEAD);
+  const tail = Atomics.load(ringState, RING_TAIL);
+  if (head === tail) return -1;
+  const b = ringData[tail];
+  Atomics.store(ringState, RING_TAIL, (tail + 1) % ringData.length);
+  return b;
+}
+
+/** @param {string[]} args */
+function makeArgv(args) {
+  const ptrs = args.map((s) => {
+    const len = mod.lengthBytesUTF8(s) + 1;
+    const p = mod._malloc(len);
+    mod.stringToUTF8(s, p, len);
+    return p;
+  });
+  const argv = mod._malloc((ptrs.length + 1) * 4);
+  ptrs.forEach((p, i) => mod.setValue(argv + i * 4, p, '*'));
+  mod.setValue(argv + ptrs.length * 4, 0, '*');
+  return { argc: ptrs.length, argv };
+}
+
+/** Make the stdin pipe look like a FIFO and fill in attrs Emscripten leaves undefined. */
+function patchStat() {
+  const fs = mod.FS;
+  /** @param {string} p */
+  const isStdinLike = (p) => p.startsWith('pipe[') || p === '/dev/stdin';
+  /** @param {unknown} d */
+  const validDate = (d) => d instanceof Date && !isNaN(d.getTime());
+  for (const name of ['fstat', 'stat', 'lstat']) {
+    if (typeof fs[name] !== 'function') continue;
+    const orig = fs[name].bind(fs);
+    fs[name] = (/** @type {any[]} */ ...args) => {
+      const attr = orig(...args);
+      const path = name === 'fstat' ? (fs.streams[args[0]]?.path ?? '') : String(args[0]);
+      if (isStdinLike(path)) attr.mode = 0o010666;
+      attr.dev ??= 1; attr.ino ??= 1; attr.mode ??= 0o666; attr.nlink ??= 1;
+      attr.uid ??= 0; attr.gid ??= 0; attr.rdev ??= 0;
+      if (typeof attr.size !== 'number' || isNaN(attr.size)) attr.size = 0;
+      attr.blksize ??= 4096; attr.blocks ??= 0;
+      for (const t of ['atime', 'mtime', 'ctime']) if (!validDate(attr[t])) attr[t] = new Date(0);
+      return attr;
+    };
+  }
+}
+
+/** @param {{ ring: SharedArrayBuffer, args: string[] }} msg */
+async function start(msg) {
+  ringState = new Int32Array(msg.ring, 0, 3);
+  ringData = new Uint8Array(msg.ring, RING_HEADER_BYTES);
+  importScripts(NVIM_BASE + 'nvim.js');
+
+  // @ts-ignore -- global defined by nvim.js
+  mod = await createNvim({
+    locateFile: (/** @type {string} */ p) => NVIM_BASE + p,
+    noInitialRun: true,
+    stdout: () => {},
+    stderr: () => {},
+    print: (/** @type {string} */ t) => log(t),
+    printErr: (/** @type {string} */ t) => post({ type: 'stderr', text: t }),
+    preRun: [(/** @type {any} */ m) => {
+      m.ENV.TERM = 'xterm-256color';
+      m.ENV.HOME = '/home/user';
+      m.ENV.VIMRUNTIME = '/runtime';
+    }],
+  });
+
+  const statePtr = mod.ccall('uv_browser_get_shared_state_ptr', 'number', [], []);
+  post({ type: 'shared-state', memory: mod.HEAPU8.buffer, statePtr });
+
+  const stdin = mod.FS.streams[0];
+  if (!stdin.tty) throw new Error('stdin is not TTY-backed');
+  stdin.tty.ops.get_char = () => {
+    const b = popByte();
+    if (b !== -1) {
+      syncReadable();
+      return b;
+    }
+    if (Atomics.load(ringState, RING_CLOSED) === 1) return null; // EOF
+    return undefined; // EAGAIN
+  };
+
+  const stdout = mod.FS.streams[1];
+  stdout.stream_ops.write = (
+    /** @type {any} */ _s, /** @type {Uint8Array} */ buf, /** @type {number} */ off, /** @type {number} */ len,
+  ) => {
+    const chunk = buf.slice(off, off + len);
+    post({ type: 'stdout', bytes: chunk }, [chunk.buffer]);
+    return len;
+  };
+
+  patchStat();
+  for (const dir of ['/home/user/.config/nvim', '/home/user/.local/share/nvim', '/runtime/parser']) {
+    try { mod.FS.mkdir(dir); } catch { /* exists */ }
+  }
+  // Treesitter parsers are linked statically in this build; these placeholders let
+  // Neovim's parser lookup on 'runtimepath' succeed (same as the upstream demo).
+  for (const p of ['lua', 'c', 'vim', 'vimdoc', 'query', 'markdown', 'markdown_inline']) {
+    try { mod.FS.writeFile(`/runtime/parser/${p}.so`, ''); } catch { /* ignore */ }
+  }
+
+  const { argc, argv } = makeArgv(msg.args);
+  post({ type: 'started' });
+  let code = 0;
+  try {
+    code = await mod._nvim_main(argc, argv);
+  } catch (/** @type {any} */ e) {
+    if (e?.name === 'ExitStatus') code = e.status ?? 0;
+    else { log(`Neovim crashed: ${e?.message}\n${e?.stack}`, 'error'); code = -1; }
+  }
+  post({ type: 'exit', code });
+}
+
+if (!isPthread) {
+  self.onmessage = (ev) => {
+    const msg = ev.data;
+    if (msg.type === 'init') {
+      start(msg).catch((e) => log(`worker start failed: ${e?.message ?? e}\n${e?.stack ?? ''}`, 'error'));
+    } else if (msg.type === 'shutdown' && ringState) {
+      Atomics.store(ringState, RING_CLOSED, 1);
+      syncReadable();
+    }
+  };
+}
+})();

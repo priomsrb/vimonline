@@ -28,16 +28,21 @@ Results: [docs/spikes.md](docs/spikes.md)
 
 ## Phase 1 — Core editor in the page
 
-- [ ] Project scaffold: static site, Vite + TypeScript, dev server sending COOP/COEP headers
-- [ ] Script to fetch the pinned Neovim wasm artifact (version + sha256), mirrored so nightly churn can't break us
-- [ ] Load Neovim wasm in a Web Worker; msgpack-RPC transport to the main thread (no debug log spam)
-- [ ] Startup time: cache `nvim.wasm`/`nvim.data`, consider trimming `nvim.data` (currently ~8.5 s to ready)
-- [ ] `nvim_ui_attach` with `ext_linegrid`; renderer (canvas or DOM grid) — highlights, cursor, resize
-- [ ] Keyboard input → `nvim_input` (correct key notation, modifiers, IME/compositions, dead keys)
-- [ ] Mouse input → `nvim_input_mouse`
-- [ ] Clipboard integration (`+`/`*` registers ↔ Clipboard API)
-- [ ] Fonts / theme / resize handling; works at different DPRs
-- [ ] Loading screen and error reporting
+- [x] Project scaffold: static site, Vite + TypeScript, dev/preview servers sending COOP/COEP headers
+- [x] Pinned Neovim wasm zip vendored in `vendor/nvim-wasm/` (sha256-checked); `npm run setup` extracts it to `public/nvim/`
+- [x] Neovim in a Web Worker (`public/nvim-worker.js`, plain JS so Emscripten's pthread workers can reload it);
+  own msgpack codec + RPC client with requests, notifications and Neovim→page requests
+- [x] Startup time: ~0.3 s to ready on a warm cache (was ~8.5 s in the upstream demo, mostly its logging)
+  - [ ] Cold-load cost: ~31 MB download (`nvim.data` 23 MB). Cache in a service worker; consider trimming help docs
+- [x] `nvim_ui_attach` with `ext_linegrid`; canvas renderer — highlights, cursor shapes, underline/undercurl,
+  wide chars, box-drawing stretched to cell height, resize
+- [x] Keyboard → `nvim_input` (key notation, modifiers, AltGr); IME/dead keys via hidden textarea
+  - [ ] Test IME (CJK) and dead keys by hand
+- [x] Mouse → `nvim_input_mouse` (click, drag, wheel, right/middle)
+- [x] Clipboard: `+`/`*` registers ↔ Clipboard API via a `g:clipboard` provider (falls back to last yank)
+- [~] Fonts / theme / resize: resize ✅, DPR ✅ at load; follow DPR changes (moving between monitors), `guifont` support
+- [x] Loading/status overlay and error reporting (incl. "not cross-origin isolated")
+- [ ] Safari check
 
 ## Phase 2 — Browser shortcut handling
 
