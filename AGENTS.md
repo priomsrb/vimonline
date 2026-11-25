@@ -23,6 +23,12 @@ tick items off as they land, and add new items you discover.
 - **Main thread:** `src/nvim/client.ts` (RPC), `src/ui/renderer.ts` (canvas, `ext_linegrid`),
   `src/ui/keys.ts` (key notation), `src/browser/shortcuts.ts` (reserved keys, fullscreen +
   Keyboard Lock, aliases, close guard), `src/editor.ts` (wiring: input, mouse, clipboard, resize).
+- **Files:** Neovim's FS is Emscripten MEMFS. The page preloads `/home/user` (IndexedDB,
+  `src/storage/home-store.ts`) and readable disk links (`/disk/*`, `src/storage/disk-links.ts`) in the
+  init message. After that the worker can't receive messages, so (1) the worker wraps `FS.close/mkdir/
+  unlink/rmdir/rename` and posts every change (`FsOp`) to the page, which routes it (`fs-sync.ts`), and
+  (2) the page puts new files into the running Neovim over RPC (`files/inject.ts`, chunked).
+  Anything sent over RPC must stay under `MAX_MESSAGE_BYTES` — split or hash big payloads.
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
   `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.

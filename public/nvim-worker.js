@@ -93,7 +93,111 @@ function patchStat() {
   }
 }
 
-/** @param {{ ring: SharedArrayBuffer, args: string[] }} msg */
+/** @param {string} path */
+function mkdirp(path) {
+  let cur = '';
+  for (const part of path.split('/').filter(Boolean)) {
+    cur += '/' + part;
+    try { mod.FS.mkdir(cur); } catch { /* exists */ }
+  }
+}
+
+/**
+ * Put saved files in place before Neovim starts (it blocks this worker afterwards).
+ * @param {{ path: string, data?: Uint8Array, mtime?: number }[]} entries
+ */
+function preload(entries) {
+  for (const e of entries) {
+    try {
+      if (!e.data) { mkdirp(e.path); continue; }
+      mkdirp(e.path.slice(0, e.path.lastIndexOf('/')));
+      mod.FS.writeFile(e.path, e.data);
+      if (e.mtime) mod.FS.utime(e.path, e.mtime, e.mtime);
+    } catch (err) {
+      log(`preload ${e.path} failed: ${err}`, 'error');
+    }
+  }
+}
+
+// --- Filesystem change reporting -------------------------------------------------------
+// Neovim's files live in Emscripten's in-memory FS. We wrap the FS calls Neovim's syscalls
+// go through and post every change under a watched root to the page, which persists it
+// (IndexedDB for /home/user, the user's disk for /disk). Keep in sync with FsOp in shared.ts.
+
+const WATCHED = ['/home/user/', '/disk/'];
+/** Paths that change constantly and aren't worth persisting. */
+const IGNORED = ['/home/user/.local/state/nvim/swap/', '/home/user/.local/state/nvim/log'];
+
+/** @param {string} p */
+function absolute(p) {
+  if (!p.startsWith('/')) p = mod.FS.cwd().replace(/\/$/, '') + '/' + p;
+  const out = [];
+  for (const part of p.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') out.pop(); else out.push(part);
+  }
+  return '/' + out.join('/');
+}
+
+/** @param {string} p */
+function watched(p) {
+  const dir = p + '/';
+  return WATCHED.some((w) => dir.startsWith(w) && dir !== w) && !IGNORED.some((i) => p.startsWith(i));
+}
+
+/** @param {any} change @param {Transferable[]} [transfer] */
+const report = (change, transfer) => post({ type: 'fs', change }, transfer);
+
+function watchFs() {
+  const FS = mod.FS;
+  const O_ACCMODE = 3;
+
+  const close = FS.close;
+  FS.close = function (/** @type {any} */ stream) {
+    const result = close.apply(this, arguments);
+    try {
+      const path = stream.path && absolute(stream.path);
+      if (path && (stream.flags & O_ACCMODE) !== 0 && FS.isFile(stream.node.mode) && watched(path)) {
+        const data = FS.readFile(path);
+        report({ op: 'write', path, data, mtime: Date.now() }, [data.buffer]);
+      }
+    } catch (err) { log(`fs watch (close) failed: ${err}`, 'error'); }
+    return result;
+  };
+
+  const mkdir = FS.mkdir;
+  FS.mkdir = function (/** @type {string} */ path) {
+    const result = mkdir.apply(this, arguments);
+    const p = absolute(path);
+    if (watched(p)) report({ op: 'mkdir', path: p });
+    return result;
+  };
+
+  for (const op of ['unlink', 'rmdir']) {
+    const orig = FS[op];
+    FS[op] = function (/** @type {string} */ path) {
+      const result = orig.apply(this, arguments);
+      const p = absolute(path);
+      if (watched(p)) report({ op, path: p });
+      return result;
+    };
+  }
+
+  const rename = FS.rename;
+  FS.rename = function (/** @type {string} */ from, /** @type {string} */ to) {
+    const result = rename.apply(this, arguments);
+    const a = absolute(from);
+    const b = absolute(to);
+    if (watched(a) || watched(b)) {
+      let data;
+      try { if (FS.isFile(FS.stat(b).mode)) data = FS.readFile(b); } catch { /* ignore */ }
+      report({ op: 'rename', path: a, to: b, data }, data ? [data.buffer] : []);
+    }
+    return result;
+  };
+}
+
+/** @param {{ ring: SharedArrayBuffer, args: string[], preload?: any[] }} msg */
 async function start(msg) {
   ringState = new Int32Array(msg.ring, 0, 3);
   ringData = new Uint8Array(msg.ring, RING_HEADER_BYTES);
@@ -147,6 +251,9 @@ async function start(msg) {
   for (const p of ['lua', 'c', 'vim', 'vimdoc', 'query', 'markdown', 'markdown_inline']) {
     try { mod.FS.writeFile(`/runtime/parser/${p}.so`, ''); } catch { /* ignore */ }
   }
+
+  preload(msg.preload || []);
+  watchFs();
 
   const { argc, argv } = makeArgv(msg.args);
   post({ type: 'started' });

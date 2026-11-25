@@ -1,6 +1,7 @@
 // Wires a Neovim instance to the page: rendering, keyboard/IME, mouse, paste, clipboard, resize.
 
 import { NvimClient } from './nvim/client';
+import type { PreloadEntry } from './nvim/shared';
 import BOOTSTRAP_LUA from './nvim/bootstrap.lua?raw';
 import { GridRenderer } from './ui/renderer';
 import { escapeInput, translateKey } from './ui/keys';
@@ -11,6 +12,8 @@ export interface EditorOptions {
   onStatus?: (status: string | null) => void;
   /** Called for :VimAnywhere* commands that need page UI. */
   onCommand?: (name: string) => void;
+  /** Files to place in Neovim's filesystem before it starts. */
+  preload?: PreloadEntry[];
 }
 
 export class Editor {
@@ -42,7 +45,7 @@ export class Editor {
     this.input.setAttribute('aria-label', 'Neovim editor');
     root.append(this.input);
 
-    this.nvim = new NvimClient(['nvim', '--embed']);
+    this.nvim = new NvimClient(['nvim', '--embed'], opts.preload);
     this.nvim.on('redraw', (batches) => {
       this.renderer.redraw(batches);
       this.placeInput();
@@ -82,6 +85,11 @@ export class Editor {
 
   focus(): void {
     this.input.focus({ preventScroll: true });
+  }
+
+  /** Show a message in Neovim's message area. */
+  message(text: string, error = false): void {
+    this.nvim.request('nvim_echo', [[[text, error ? 'ErrorMsg' : 'Normal']], true, {}]).catch(() => {});
   }
 
   toggleFullscreen(): void {

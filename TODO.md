@@ -49,7 +49,7 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] Capture everything capturable with `preventDefault` while editor is focused (Phase 1)
 - [x] Key mode detection: tab / fullscreen / fullscreen + Keyboard Lock / installed app (`src/browser/shortcuts.ts`)
 - [x] Fullscreen toggle + Keyboard Lock (F11, `:VimAnywhereFullscreen`, hint button) — tested by hand in Chrome
-  - [ ] Check Firefox fullscreen (no Keyboard Lock there, so aliases should stay active)
+  - [x] Firefox fullscreen: Ctrl+W still closes the tab (no Keyboard Lock), as expected; aliases + close guard apply
 - [x] `beforeunload` guard: always in tab mode (an accidental Ctrl+W closes the tab), otherwise only with modified buffers
   (tracked via `OptionSet modified` — Neovim 0.13 removed `BufModifiedSet`)
 - [x] Alternate bindings when Ctrl+W/T/N are reserved: Alt+W/T/N by default, configurable with
@@ -58,13 +58,28 @@ Results: [docs/spikes.md](docs/spikes.md)
 
 ## Phase 3 — Files & storage
 
-- [ ] Virtual filesystem for Neovim backed by persistent browser storage (OPFS, IndexedDB fallback)
-- [ ] Drag & drop files into the editor → open as buffers
-- [ ] Chromium: keep `FileSystemFileHandle` from drop / `showOpenFilePicker`; `:w` writes back to disk
-- [ ] Chromium: open a local folder (`showDirectoryPicker`) as a workspace
-- [ ] Firefox/Safari fallback: `:w` saves to browser storage; explicit "download" command
-- [ ] Ex commands / UI for open, save-as, download, list stored files
-- [ ] Persist file-handle permissions across reloads (re-request permission on restore)
+- [x] `/home/user` persisted in IndexedDB: preloaded into Neovim's MEMFS before start; the worker reports
+  every write/mkdir/unlink/rmdir/rename under watched roots and the page stores it (`src/storage/`)
+  - Swap files and the log aren't persisted (swap is only ever closed when Neovim deletes it)
+- [x] Drag & drop files and folders → open as buffers (overlay while dragging)
+- [x] Chromium: disk links (`/disk/<name>`) keep the File System Access handle; `:w` writes back to disk,
+  including new files, new folders, deletes and renames inside linked folders (tested with OPFS handles)
+  - Folders skip `.git`, `node_modules` etc. and files > 5 MB (limits in `disk-links.ts`); user is told what was skipped
+  - `backupcopy=yes` and no backups in the file's folder, so the disk only sees the real file change
+  - [x] Tested by hand with real disk files in Chrome: drop + `:w` works
+  - [x] Opening a folder `:cd`s into it (before, `:e newfile` landed in `/` and was lost)
+  - [ ] Re-test by hand: `:e newfile.txt` + `:w` inside an opened real folder
+- [x] Neovim starts in `~`; writing anywhere outside `~` and `/disk` warns that it's memory-only
+- [x] Firefox/Safari fallback: dropped/opened files are copied to `~/files` (deduped by content) and `:w` saves there
+- [x] Commands: `:VimAnywhereOpen`, `:VimAnywhereOpenFolder`, `:VimAnywhereSaveAs`, `:VimAnywhereDownload`,
+  `:VimAnywhereReconnect`; browse stored files with `:e ~/files/` (netrw)
+- [x] Disk links survive reloads: re-read at startup if permission is still granted, otherwise a
+  "Reconnect" hint / `:VimAnywhereReconnect` (permission prompts need a click)
+- [x] `?fresh` URL starts without saved files and saves nothing (escape hatch)
+- [x] Disabled Neovim 0.13's autoread file watcher (`g:loaded_autoread`): no file-watch API in wasm (ENOSYS on every write)
+- [ ] Forget old disk links (they accumulate; add `:VimAnywhereForget` or prune unused ones)
+- [ ] Storage quota: call `navigator.storage.persist()` and warn when close to quota
+- [ ] Notice when a linked file changed on disk (compare `lastModified` on focus, then `:checktime`)
 
 ## Phase 4 — Session restore
 

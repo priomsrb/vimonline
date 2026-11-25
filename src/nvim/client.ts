@@ -2,9 +2,9 @@
 
 import { Decoder, encode } from './msgpack';
 import {
-  RING_HEAD, RING_HEADER_BYTES, RING_TAIL, RING_CAPACITY, STDIN_FD,
+  RING_HEAD, RING_HEADER_BYTES, RING_TAIL, RING_CAPACITY, STDIN_FD, MAX_MESSAGE_BYTES,
   UV_GENERATION, UV_READABLE, UV_STATE_INTS,
-  type WorkerInMessage, type WorkerOutMessage,
+  type FsOp, type PreloadEntry, type WorkerInMessage, type WorkerOutMessage,
 } from './shared';
 
 type NotificationHandler = (args: unknown[]) => void;
@@ -32,8 +32,10 @@ export class NvimClient {
   readonly started = new Promise<void>((r) => (this.startedResolve = r));
   onExit: (code: number) => void = () => {};
   onStderr: (text: string) => void = (t) => console.warn('[nvim]', t);
+  /** A file changed inside Neovim under a watched root (see FsOp). */
+  onFsChange: (change: FsOp) => void = () => {};
 
-  constructor(args: string[] = ['nvim', '--embed']) {
+  constructor(args: string[] = ['nvim', '--embed'], preload: PreloadEntry[] = []) {
     const ring = new SharedArrayBuffer(RING_HEADER_BYTES + RING_CAPACITY);
     this.ringState = new Int32Array(ring, 0, 3);
     this.ringData = new Uint8Array(ring, RING_HEADER_BYTES);
@@ -41,15 +43,25 @@ export class NvimClient {
     this.worker = new Worker(import.meta.env.BASE_URL + 'nvim-worker.js');
     this.worker.onmessage = (ev: MessageEvent<WorkerOutMessage>) => this.onWorkerMessage(ev.data);
     this.worker.onerror = (e) => console.error('[nvim worker]', e.message);
-    this.worker.postMessage({ type: 'init', ring, args } satisfies WorkerInMessage);
+    const transfer = preload.flatMap((e) => (e.data ? [e.data.buffer as ArrayBuffer] : []));
+    this.worker.postMessage({ type: 'init', ring, args, preload } satisfies WorkerInMessage, transfer);
   }
 
   request<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
     const id = this.nextId++;
+    const bytes = encode([0, id, method, params]);
+    if (bytes.length > MAX_MESSAGE_BYTES) {
+      return Promise.reject(new Error(`${method}: message too large (${bytes.length} bytes); split it up`));
+    }
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { method, resolve: resolve as (v: unknown) => void, reject });
-      this.write(encode([0, id, method, params]));
+      this.write(bytes);
     });
+  }
+
+  /** Run Lua in Neovim: `...` receives `args`. */
+  lua<T = unknown>(code: string, args: unknown[] = []): Promise<T> {
+    return this.request<T>('nvim_exec_lua', [code, args]);
   }
 
   notify(method: string, params: unknown[] = []): void {
@@ -84,6 +96,9 @@ export class NvimClient {
         break;
       case 'started':
         this.startedResolve();
+        break;
+      case 'fs':
+        this.onFsChange(msg.change);
         break;
       case 'stderr':
         this.onStderr(msg.text);

@@ -59,10 +59,52 @@ vim.cmd([[
 ]])
 notify('key_aliases', vim.g.vimanywhere_key_aliases)
 
+-- 'autoread' file watching needs OS file-watch APIs this build doesn't have (ENOSYS on every
+-- write). Skip runtime/plugin/autoread.lua; 'autoread' still works via :checktime.
+vim.g.loaded_autoread = 1
+
+-- Writing files: overwrite in place (no rename-and-rewrite), and keep backup files out of the
+-- file's own folder, so linked disk folders only ever see the real file change.
+vim.o.backupcopy = 'yes'
+vim.opt.backupdir:remove('.')
+
+-- Only ~ (browser storage) and /disk (linked files) are saved; everything else lives in memory
+-- and is gone on reload. Start in ~, and say so when a write lands anywhere else.
+if vim.fn.getcwd() == '/' then
+  vim.cmd.cd('~')
+end
+local function persisted(path)
+  local home = vim.fn.expand('~') .. '/'
+  return vim.startswith(path, home) or vim.startswith(path, '/disk/')
+end
+vim.api.nvim_create_autocmd('BufWritePost', {
+  group = group,
+  callback = function(args)
+    local path = vim.fn.fnamemodify(args.match, ':p')
+    if not persisted(path) then
+      vim.schedule(function()
+        vim.api.nvim_echo({ {
+          ('"%s" is only kept in memory and will be lost on reload. Save under ~ or in a linked folder.')
+            :format(vim.fn.fnamemodify(path, ':~')),
+          'WarningMsg',
+        } }, true, {})
+      end)
+    end
+  end,
+})
+
 -- Commands that act on the browser.
-vim.api.nvim_create_user_command('VimAnywhereFullscreen', function()
-  notify('command', 'fullscreen')
-end, { desc = 'Toggle fullscreen (captures Ctrl+W/T/N in Chromium)' })
-vim.api.nvim_create_user_command('VimAnywhereKeys', function()
-  notify('command', 'keys')
-end, { desc = 'Explain which keys the browser reserves right now' })
+local commands = {
+  Fullscreen = 'Toggle fullscreen (captures Ctrl+W/T/N in Chromium)',
+  Keys = 'Explain which keys the browser reserves right now',
+  Open = 'Open files from your computer',
+  OpenFolder = 'Open a folder from your computer',
+  SaveAs = 'Save this buffer to a new file on your computer',
+  Download = 'Download this buffer',
+  Reconnect = 'Re-grant access to disk files from an earlier session',
+}
+for name, desc in pairs(commands) do
+  vim.api.nvim_create_user_command('VimAnywhere' .. name, function()
+    notify('command', name:lower())
+  end, { desc = desc })
+end

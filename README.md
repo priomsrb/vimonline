@@ -6,7 +6,19 @@ Planned features: drag & drop files, save back to disk (Chromium) or browser sto
 session restore, `.vimrc` / `init.lua` support with automatic plugin install, optional PWA
 install. See [TODO.md](TODO.md) for the plan and status.
 
-Status: Phase 1 — Neovim runs in the page with keyboard, mouse and clipboard. Nothing is saved yet.
+Status: Phase 3 — Neovim runs in the page with keyboard, mouse and clipboard; files are saved.
+
+## Files
+
+- **Drag files or folders** onto the editor, or use `:VimAnywhereOpen` / `:VimAnywhereOpenFolder`.
+- **Chrome/Edge:** they stay linked to your disk (under `/disk/` in Neovim) and `:w` saves back to the
+  original. After a reload, Chrome may ask for permission again: click **Reconnect** or run
+  `:VimAnywhereReconnect`.
+- **Firefox/Safari:** files are copied into browser storage (`~/files/`) and `:w` saves there. Use
+  `:VimAnywhereDownload` to save a copy to your computer.
+- Everything under `~` (your config, plugins, files saved in the browser) is kept between visits.
+- `:VimAnywhereSaveAs` saves the current buffer to a new file on your computer.
+- If a saved config breaks startup, open the page with `?fresh` to start without it.
 
 ## Keys the browser keeps
 

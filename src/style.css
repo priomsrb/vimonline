@@ -101,6 +101,29 @@ body {
   display: none;
 }
 
+#drop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 45%);
+  pointer-events: none;
+  z-index: 10;
+}
+
+#drop > div {
+  padding: 24px 32px;
+  border: 2px dashed #8ab4f8;
+  border-radius: 12px;
+  background: #1f2633;
+  color: #dde6f5;
+  font-size: 16px;
+}
+
+#drop[hidden] {
+  display: none;
+}
+
 #status.error {
   background: #4a1f1f;
   color: #ffd7d7;

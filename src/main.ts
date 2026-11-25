@@ -2,9 +2,15 @@ import './style.css';
 import { Editor } from './editor';
 import { keyboardLockSupported } from './browser/shortcuts';
 import { Hint } from './ui/hint';
+import { HomeStore } from './storage/home-store';
+import { DiskLinks } from './storage/disk-links';
+import { FsSync } from './storage/fs-sync';
+import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
+import type { PreloadEntry } from './nvim/shared';
 
 const root = document.getElementById('editor')!;
 const statusEl = document.getElementById('status')!;
+const dropEl = document.getElementById('drop')!;
 const KEYS_HINT_DISMISSED = 'vimanywhere.keysHintDismissed';
 
 function showStatus(text: string | null, isError = false): void {
@@ -51,6 +57,102 @@ function showKeysHint(editor: Editor, hint: Hint): void {
   });
 }
 
+function showReconnectHint(editor: Editor, files: FileManager, hint: Hint): void {
+  const n = files.pendingCount;
+  if (!n) return;
+  hint.show(
+    [`${n} ${n === 1 ? 'file or folder' : 'files or folders'} from your disk need permission again before they can be opened.`],
+    [{ label: 'Reconnect', run: () => void files.reconnect().finally(() => editor.focus()) }],
+    () => editor.focus(),
+  );
+}
+
+/** Drag & drop anywhere on the page. */
+function bindDrop(files: FileManager, editor: Editor): void {
+  let depth = 0;
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    depth++;
+    dropEl.hidden = false;
+  });
+  window.addEventListener('dragleave', () => {
+    if (--depth <= 0) { depth = 0; dropEl.hidden = true; }
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+  });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth = 0;
+    dropEl.hidden = true;
+    files.handleDrop(e.dataTransfer!);
+    editor.focus();
+  });
+}
+
+async function boot(): Promise<void> {
+  // ?fresh starts without loading anything saved (escape hatch if saved config breaks startup).
+  const fresh = new URLSearchParams(location.search).has('fresh');
+  const home = new HomeStore();
+  const links = new DiskLinks();
+
+  showStatus('Loading saved files…');
+  let preload: PreloadEntry[] = [];
+  let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
+  if (!fresh) {
+    try {
+      preload = await home.load();
+      const disk = await preloadDiskLinks(links);
+      preload.push(...disk.entries);
+      pendingLinks = disk.pending;
+    } catch (e) {
+      console.error('loading saved files failed', e);
+      showStatus(`Couldn't load saved files (${errorText(e)}). Starting empty.`, true);
+    }
+  }
+
+  let hint: Hint;
+  let files: FileManager;
+  const editor = new Editor(root, {
+    preload,
+    onStatus: (s) => showStatus(s),
+    onCommand: (name) => {
+      const run = (p: Promise<void>) => p.catch((e) => editor.message(errorText(e), true));
+      switch (name) {
+        case 'keys': showKeysHint(editor, hint); break;
+        case 'open': run(files.openFiles()); break;
+        case 'openfolder': run(files.openFolder()); break;
+        case 'saveas': run(files.saveAs()); break;
+        case 'download': run(files.download()); break;
+        case 'reconnect': run(files.reconnect()); break;
+      }
+    },
+  });
+  hint = new Hint(document.body);
+  files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
+  files.setPending(pendingLinks);
+
+  // Persist changes Neovim makes to its files. Never in ?fresh mode, so it can't clobber saved state.
+  if (!fresh) {
+    const sync = new FsSync(home, links, (msg) => editor.message(msg, true));
+    editor.nvim.onFsChange = (c) => sync.apply(c);
+    window.addEventListener('pagehide', () => void sync.flush());
+  }
+  bindDrop(files, editor);
+
+  await editor.start();
+  if (fresh) editor.message('Started fresh: saved files were not loaded, and changes will not be saved.');
+  if (files.pendingCount) showReconnectHint(editor, files, hint);
+  else if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
+
+  // Handy for debugging from the devtools console.
+  Object.assign(window, { editor, files, home, links });
+}
+
 if (!crossOriginIsolated) {
   showStatus(
     'This page is not cross-origin isolated, so Neovim cannot run. ' +
@@ -58,22 +160,8 @@ if (!crossOriginIsolated) {
     true,
   );
 } else {
-  let hint: Hint;
-  const editor = new Editor(root, {
-    onStatus: (s) => showStatus(s),
-    onCommand: (name) => {
-      if (name === 'keys') showKeysHint(editor, hint);
-    },
+  boot().catch((e) => {
+    console.error(e);
+    showStatus(`Neovim failed to start: ${errorText(e)}`, true);
   });
-  hint = new Hint(document.body);
-  editor.start()
-    .then(() => {
-      if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
-    })
-    .catch((e) => {
-      console.error(e);
-      showStatus(`Neovim failed to start: ${e?.message ?? e}`, true);
-    });
-  // Handy for debugging from the devtools console.
-  (window as unknown as { editor: Editor }).editor = editor;
 }

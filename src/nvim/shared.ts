@@ -2,7 +2,9 @@
 // Keep in sync with the constants at the top of public/nvim-worker.js.
 
 /** Stdin ring buffer: SharedArrayBuffer with an Int32 header followed by the data bytes. */
-export const RING_CAPACITY = 1 << 20;
+export const RING_CAPACITY = 4 << 20;
+/** Largest single RPC message we send; bigger payloads must be split (see files/inject.ts). */
+export const MAX_MESSAGE_BYTES = 1 << 20;
 export const RING_HEADER_BYTES = 12;
 export const RING_HEAD = 0; // next write index (main thread)
 export const RING_TAIL = 1; // next read index (worker)
@@ -19,12 +21,33 @@ export const UV_GENERATION = 0;
 export const UV_READABLE = 1;
 export const UV_STATE_INTS = 1 + 256 + 256;
 
+/** A file or directory to place in Neovim's filesystem before it starts. */
+export interface PreloadEntry {
+  path: string;
+  /** Absent for directories. */
+  data?: Uint8Array;
+  mtime?: number;
+}
+
+/**
+ * A filesystem change made inside Neovim, under a watched root (/home/user, /disk).
+ * Reported by the worker as it happens; the page persists it.
+ */
+export type FsOp =
+  | { op: 'write'; path: string; data: Uint8Array; mtime: number }
+  | { op: 'mkdir'; path: string }
+  | { op: 'unlink'; path: string }
+  | { op: 'rmdir'; path: string }
+  /** For files, `data` is the content (so a move between storage backends can be done). */
+  | { op: 'rename'; path: string; to: string; data?: Uint8Array };
+
 export type WorkerInMessage =
-  | { type: 'init'; ring: SharedArrayBuffer; args: string[] }
+  | { type: 'init'; ring: SharedArrayBuffer; args: string[]; preload: PreloadEntry[] }
   | { type: 'shutdown' };
 
 export type WorkerOutMessage =
   | { type: 'shared-state'; memory: SharedArrayBuffer; statePtr: number }
+  | { type: 'fs'; change: FsOp }
   | { type: 'started' }
   | { type: 'stdout'; bytes: Uint8Array }
   | { type: 'stderr'; text: string }
