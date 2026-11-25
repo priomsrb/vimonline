@@ -1,0 +1,90 @@
+# Phase 0 spike results
+
+Date: 2026-11-25. Tested in Chromium 156 (Claude desktop app's built-in browser) on Windows 11.
+
+## 1. Neovim in the browser — WORKS
+
+**We don't need to build Neovim ourselves (for now).** Neovim's nightly release publishes an official
+prebuilt `nvim-wasm-emscripten.zip`:
+
+- `https://github.com/neovim/neovim/releases/download/nightly/nvim-wasm-emscripten.zip` (8.3 MB zip)
+- Contents: `nvim.wasm` (7.3 MB), `nvim.js` (Emscripten loader, 0.5 MB), `nvim.data` (23 MB — the
+  runtime: help docs, syntax, ftplugins, …, preloaded at `/runtime`), plus a demo frontend
+  (`index.html`, `app.js`, `rpc.js`, `msgpackrpc.js`, `nvim-worker.js`).
+- Tested build: `NVIM v0.13.0-dev+zig`, nightly published 2026-11-25T05:21Z,
+  zip sha256 `783b35fc71271237142f2033dba99aa546bd84e7ae13c32c1de6a09ee1ee8037`.
+  (Nightly is overwritten daily — we should mirror the exact zip we pin.)
+- Built from source with Zig ≥ 0.17.0 + emsdk 6.0.2 (`.github/scripts/build_wasm.sh`). We only need
+  this if we must patch Neovim; the source is shallow-cloned in `.toolchain/neovim` (git-ignored).
+- Hosting: needs COOP/COEP (SharedArrayBuffer + pthreads). `spikes/serve.mjs` sends them.
+
+Verified via msgpack-RPC from the page:
+
+| Check | Result |
+|---|---|
+| Boot to responsive RPC | ~8.5 s from navigation (23 MB `nvim.data` + very verbose debug logging in the demo worker; should drop a lot once we strip logging and cache the data) |
+| `nvim_ui_attach` + `ext_linegrid` redraw | works |
+| `nvim_input`, `nvim_feedkeys`, `nvim_buf_*`, `nvim_exec_lua` | work |
+| Lua | PUC Lua 5.1 (no LuaJIT) |
+| Vimscript | works. No vim9script (Neovim never supported it) |
+| Timers (`vim.defer_fn`) | work |
+| File I/O (`writefile`, `io.open`) | works. `/home/user` (config, data, state) is set up for IDBFS persistence (`FS.syncfs`) |
+| `stdpath('config')` | `/home/user/.config/nvim` · data: `/home/user/.local/share/nvim` |
+| `system('…')` | returns `''`, `v:shell_error = -1` (no shell) |
+| `jobstart({'ls'})` | error E475 "not executable" |
+| `vim.system({...}):wait()` | **hangs Neovim entirely** — we must shim or block this before running plugin managers |
+| `has('unix')` / `has('win32')` | both 0 |
+
+**Upstream demo frontend is buggy:** typing via its `keydown` handler did not reach Neovim, and the screen
+re-rendered the intro screen after edits. Its worker logs every byte to the console. The same input
+sent through `nvim_input` over RPC works fine, so this is a demo bug, not a Neovim one. We'd write our
+own frontend anyway (Phase 1); the demo's worker + transport are a useful reference.
+
+## 2. Plugin sources from the browser (CORS) — GitHub works without a proxy
+
+| Endpoint | Readable from a page? |
+|---|---|
+| `api.github.com` repo / commits / `git/trees/HEAD?recursive=1` | ✅ (60 req/h unauthenticated) |
+| `raw.githubusercontent.com/{o}/{r}/{ref}/{path}` | ✅ |
+| `api.github.com/.../tarball` → `codeload.github.com` | ❌ CORS allows only `render.githubusercontent.com` |
+| `codeload.github.com/.../tar.gz` | ❌ same |
+| `github.com/{o}/{r}/archive/*.zip` | ❌ no CORS header |
+| `github.com/{o}/{r}.git/info/refs` (git smart HTTP) | ❌ no CORS header → isomorphic-git needs a proxy |
+| `cdn.jsdelivr.net/gh/...` file | ✅ |
+| `data.jsdelivr.com/v1/packages/gh/...` listing | ✅ |
+| GitLab API (`gitlab.com/api/v4/...`) | ✅ |
+| Codeberg / Forgejo API | ✅ |
+
+So the plugin fetcher = **1 GitHub API call (tree) + N raw file fetches per plugin**, jsDelivr as
+fallback when rate-limited. No archive downloads.
+
+**End-to-end test passed:** fetched `tpope/vim-surround` (5 files) from GitHub in the page, wrote it
+into `~/.local/share/nvim/site/pack/plugins/start/vim-surround/` via `nvim_exec_lua`, ran
+`:packloadall!` → `g:loaded_surround = 1`, `ysiw"` turned `hello world` into `"hello" world`. ~2.6 s.
+
+## 3. Keyboard capture — NEEDS MANUAL TEST
+
+Synthetic key events can't trigger browser shortcuts, so this needs a human in a real browser.
+Test page: `spikes/keys/` (run `node spikes/serve.mjs`, open `http://localhost:8080/keys/`). It records
+which combos reach the page in a normal tab, in fullscreen + Keyboard Lock, and as an installed app.
+
+Results: _pending_
+
+## 4. Cross-browser — NEEDS MANUAL TEST
+
+Only Chromium tested so far. Firefox and Safari both support SharedArrayBuffer under COOP/COEP, so
+Neovim should boot. To check: open the nightly demo (`.toolchain/nvim-wasm-nightly/out`, served by
+`node spikes/serve.mjs .toolchain/nvim-wasm-nightly/out 8081`) in Firefox and Safari and confirm the
+intro screen renders.
+
+## Consequences for the plan
+
+- Use the official nightly wasm artifact, pinned by version + checksum, fetched by a script. Build from
+  source only if we need patches.
+- Write our own frontend (renderer + input), reusing ideas from the upstream worker/transport.
+- Persistence: build on Emscripten's IDBFS (`FS.syncfs`) for `/home/user`, or replace with OPFS later.
+- Plugin managers: they call `git` via `jobstart` / `vim.system` / `system()`. These fail or **hang**.
+  We need to intercept them (override `vim.system`, `jobstart` for `git` with a JS-backed fake via RPC
+  requests from Neovim to the page) or stub the managers' install commands.
+- Startup time matters: strip debug logging, cache `nvim.wasm`/`nvim.data` in a service worker, and
+  consider trimming `nvim.data` (help docs are a big part).

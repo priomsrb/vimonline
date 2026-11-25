@@ -9,24 +9,27 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(spike)** = de-riskin
 
 ## Phase 0 — Spikes (prove the risky parts before building on them)
 
-- [ ] **(spike)** Build upstream Neovim for `wasm32-emscripten` (merged in neovim PR #40772, Aug 2026)
-  - [ ] Decide build environment on Windows (WSL vs Docker vs CI) and pin a Neovim commit
-  - [ ] Get it running in a browser with `src/wasm/serve.py`-style COOP/COEP headers
-  - [ ] Fallback: evaluate MuNeNiCK/nvim-wasm (WASI build, has a no-SharedArrayBuffer Asyncify variant)
-- [ ] **(spike)** Confirm it runs in Chrome, Edge, Firefox and Safari (cross-origin isolated)
-- [ ] **(spike)** Verify CORS for plugin fetching without a proxy:
-  - [ ] `api.github.com` git trees API (`/repos/{o}/{r}/git/trees/{ref}?recursive=1`)
-  - [ ] `raw.githubusercontent.com` file fetch
-  - [ ] GitHub tarball/zipball (`codeload.github.com`) — readable from JS or not?
-  - [ ] `cdn.jsdelivr.net/gh/...` + `data.jsdelivr.com` file listing
-- [ ] **(spike)** Keyboard capture matrix: which keys reach the page in
-  normal tab / fullscreen + Keyboard Lock / installed PWA window (esp. Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Tab)
-- [ ] Write findings into `docs/spikes.md` and update this plan
+Results: [docs/spikes.md](docs/spikes.md)
+
+- [x] **(spike)** Run upstream Neovim wasm in a browser — official nightly `nvim-wasm-emscripten.zip`
+  works (v0.13.0-dev); no need to build from source for now
+  - [x] RPC (`nvim_ui_attach`, `nvim_input`, `nvim_exec_lua`), Lua 5.1, Vimscript, timers, file I/O work
+  - [x] No shell/jobs: `system()` returns empty, `jobstart` errors, `vim.system():wait()` **hangs**
+  - [ ] Build from source on Windows (Zig ≥ 0.17 + emsdk 6.0.2) — only if we need patches
+- [~] **(spike)** Confirm it runs in Chrome, Edge, Firefox and Safari — Chromium ✅, others need a manual test
+- [x] **(spike)** CORS for plugin fetching without a proxy: GitHub API + raw ✅, jsDelivr ✅, GitLab/Codeberg API ✅;
+  GitHub tarball/zip/git ❌
+  - [x] End-to-end: fetched vim-surround from GitHub, installed into `pack/*/start`, `ysiw"` works
+- [~] **(spike)** Keyboard capture matrix — test page ready at `spikes/keys/`, needs a manual run in
+  normal tab / fullscreen + Keyboard Lock / installed app, in Chrome and Firefox
+- [x] Write findings into `docs/spikes.md` and update this plan
 
 ## Phase 1 — Core editor in the page
 
 - [ ] Project scaffold: static site, Vite + TypeScript, dev server sending COOP/COEP headers
-- [ ] Load Neovim wasm in a Web Worker; msgpack-RPC transport to the main thread
+- [ ] Script to fetch the pinned Neovim wasm artifact (version + sha256), mirrored so nightly churn can't break us
+- [ ] Load Neovim wasm in a Web Worker; msgpack-RPC transport to the main thread (no debug log spam)
+- [ ] Startup time: cache `nvim.wasm`/`nvim.data`, consider trimming `nvim.data` (currently ~8.5 s to ready)
 - [ ] `nvim_ui_attach` with `ext_linegrid`; renderer (canvas or DOM grid) — highlights, cursor, resize
 - [ ] Keyboard input → `nvim_input` (correct key notation, modifiers, IME/compositions, dead keys)
 - [ ] Mouse input → `nvim_input_mouse`
@@ -84,7 +87,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(spike)** = de-riskin
   - [ ] lazy.nvim (Lua specs; bootstrap clone of lazy itself)
   - [ ] packer.nvim
   - [ ] paq-nvim
-  - [ ] Approach: intercept the managers' `git` / `system()` / `jobstart` calls with a JS-backed shim where possible, otherwise stub their commands
+  - [ ] Approach: intercept the managers' `git` / `system()` / `jobstart` / `vim.system` calls with a JS-backed shim where possible, otherwise stub their commands
+  - [ ] Guard `vim.system():wait()` — it hangs Neovim in wasm today
 - [ ] Progress UI for downloads
 - [ ] Clear messages for plugins that can't work (need external binaries: fzf, coc.nvim, LSP servers, compiled parts)
 

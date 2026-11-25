@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "spikes",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["spikes/serve.mjs", "spikes", "8080"],
+      "port": 8080
+    },
+    {
+      "name": "nvim-nightly-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["spikes/serve.mjs", ".toolchain/nvim-wasm-nightly/out", "8081"],
+      "port": 8081
+    }
+  ]
+}

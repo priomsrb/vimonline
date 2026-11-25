@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CORS spike</title>
+<style>body{font:14px monospace;padding:16px} .ok{color:green} .bad{color:#c00}</style>
+<h1>Plugin source CORS spike</h1>
+<p>crossOriginIsolated: <b id="coi"></b></p>
+<ul id="out"></ul>
+<script type="module">
+document.getElementById('coi').textContent = String(self.crossOriginIsolated);
+const repo = 'tpope/vim-surround';
+const tests = [
+  ['GitHub API: repo info', `https://api.github.com/repos/${repo}`, 'json'],
+  ['GitHub API: commits HEAD', `https://api.github.com/repos/${repo}/commits/HEAD`, 'json'],
+  ['GitHub API: tree recursive', `https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, 'json'],
+  ['raw.githubusercontent.com', `https://raw.githubusercontent.com/${repo}/HEAD/plugin/surround.vim`, 'text'],
+  ['API tarball (redirects to codeload)', `https://api.github.com/repos/${repo}/tarball/HEAD`, 'bytes'],
+  ['codeload tar.gz direct', `https://codeload.github.com/${repo}/tar.gz/HEAD`, 'bytes'],
+  ['github.com archive zip', `https://github.com/${repo}/archive/HEAD.zip`, 'bytes'],
+  ['github.com git smart HTTP', `https://github.com/${repo}.git/info/refs?service=git-upload-pack`, 'bytes'],
+  ['jsDelivr file', `https://cdn.jsdelivr.net/gh/${repo}@master/plugin/surround.vim`, 'text'],
+  ['jsDelivr listing API', `https://data.jsdelivr.com/v1/packages/gh/${repo}@master?structure=flat`, 'json'],
+  ['GitLab API tree', `https://gitlab.com/api/v4/projects/gitlab-org%2Fgitlab-vscode-extension/repository/tree`, 'json'],
+  ['Codeberg API repo', `https://codeberg.org/api/v1/repos/forgejo/forgejo`, 'json'],
+];
+const out = document.getElementById('out');
+window.results = [];
+for (const [name, url, kind] of tests) {
+  const li = document.createElement('li');
+  out.append(li);
+  const t0 = performance.now();
+  try {
+    const r = await fetch(url, { mode: 'cors' });
+    const body = kind === 'json' ? await r.json() : kind === 'text' ? await r.text() : await r.arrayBuffer();
+    const size = kind === 'bytes' ? body.byteLength : JSON.stringify(body).length;
+    const info = `HTTP ${r.status}, ${size} bytes, final ${r.url}, ratelimit-remaining=${r.headers.get('x-ratelimit-remaining')}`;
+    li.className = r.ok ? 'ok' : 'bad';
+    li.textContent = `${r.ok ? 'OK ' : 'HTTP-ERR '} ${name}: ${info}`;
+    results.push({ name, ok: r.ok, info });
+  } catch (e) {
+    li.className = 'bad';
+    li.textContent = `BLOCKED ${name}: ${e}`;
+    results.push({ name, ok: false, info: String(e) });
+  }
+  li.textContent += ` (${Math.round(performance.now() - t0)} ms)`;
+}
+window.done = true;
+</script>

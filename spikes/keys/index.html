@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keys spike</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; background: #1e1e1e; color: #ddd; }
+  button { font: inherit; margin: 0 8px 8px 0; padding: 6px 12px; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  td, th { border: 1px solid #555; padding: 4px 10px; text-align: left; }
+  .yes { color: #6c6; } .no { color: #e66; }
+  #log { font-family: monospace; white-space: pre; max-height: 30vh; overflow: auto; background: #111; padding: 8px; }
+</style>
+<h1>Keyboard capture spike</h1>
+<p>Mode: <b id="mode"></b> · Keyboard Lock API: <b id="kl"></b></p>
+<p>
+  <button id="fs">Fullscreen + Keyboard Lock</button>
+  <button id="install" hidden>Install as app</button>
+  <button id="reset">Reset results</button>
+</p>
+<p>Press each key combo below. If the tab/window closes or something else happens, the key was <b>not</b> captured.
+  A "leave page?" prompt is shown on close so you don't lose this page. Green = the page received the key.</p>
+<table id="tbl"><tr><th>Combo</th><th>Received by page</th></tr></table>
+<h3>Raw log</h3>
+<div id="log"></div>
+<script>
+const combos = ['Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+Shift+T', 'Ctrl+Shift+N', 'Ctrl+Shift+W', 'Ctrl+Tab', 'Ctrl+Shift+Tab',
+  'Ctrl+PageUp', 'Ctrl+PageDown', 'Ctrl+L', 'Ctrl+R', 'Ctrl+O', 'Ctrl+P', 'Ctrl+F', 'Ctrl+H', 'Ctrl+J', 'Ctrl+D',
+  'Ctrl+U', 'Ctrl+S', 'Ctrl+Q', 'Ctrl+1', 'Ctrl+[', 'Escape', 'F1', 'F5', 'F11', 'F12', 'Alt+F4', 'Alt+Left', 'Alt+D'];
+const mode = matchMedia('(display-mode: standalone)').matches ? 'installed app window'
+  : document.fullscreenElement ? 'fullscreen' : 'browser tab';
+const $ = (id) => document.getElementById(id);
+const updateMode = () => {
+  const m = matchMedia('(display-mode: standalone)').matches ? 'installed app window' : 'browser tab';
+  $('mode').textContent = m + (document.fullscreenElement ? ' + fullscreen' : '') + (window.locked ? ' + keyboard lock' : '');
+};
+$('kl').textContent = 'keyboard' in navigator && 'lock' in navigator.keyboard ? 'available' : 'not available';
+const tbl = $('tbl');
+const cells = {};
+for (const c of combos) {
+  const tr = tbl.insertRow();
+  tr.insertCell().textContent = c;
+  cells[c] = tr.insertCell();
+  cells[c].textContent = '–';
+}
+const keyName = (e) => {
+  let k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  if (e.code === 'BracketLeft') k = '[';
+  if (/^Digit\d$/.test(e.code)) k = e.code.slice(5);
+  if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+  return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta', k].filter(Boolean).join('+');
+};
+window.addEventListener('keydown', (e) => {
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+  e.preventDefault();
+  const name = keyName(e);
+  $('log').textContent = `${name}  (key=${e.key} code=${e.code})\n` + $('log').textContent;
+  if (cells[name]) { cells[name].textContent = 'yes (' + $('mode').textContent + ')'; cells[name].className = 'yes'; }
+}, { capture: true });
+window.addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; });
+$('fs').onclick = async () => {
+  await document.documentElement.requestFullscreen();
+  if (navigator.keyboard?.lock) { await navigator.keyboard.lock(); window.locked = true; }
+  updateMode();
+};
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) window.locked = false; updateMode(); });
+$('reset').onclick = () => { for (const c of combos) { cells[c].textContent = '–'; cells[c].className = ''; } $('log').textContent = ''; };
+let installEvt;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('install').hidden = false; });
+$('install').onclick = () => installEvt?.prompt();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+updateMode();
+</script>
