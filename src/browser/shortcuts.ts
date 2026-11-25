@@ -1,0 +1,145 @@
+// Which keys the browser lets us have, and what we do about the ones it doesn't.
+//
+// Phase 0 findings (docs/spikes.md):
+// - normal tab (Chrome, Firefox): Ctrl+W, Ctrl+T, Ctrl+N (and Ctrl+Tab/PageUp/PageDown) are reserved.
+// - Chromium fullscreen started from JS + Keyboard Lock API: everything reaches the page.
+// - Chromium installed app window: everything reaches the page, no fullscreen needed.
+
+/** How much of the keyboard we currently get. */
+export type KeyMode =
+  | 'tab' // normal browser tab: Ctrl+W/T/N go to the browser
+  | 'fullscreen' // fullscreen without Keyboard Lock (Firefox, Safari): still reserved
+  | 'locked' // fullscreen + Keyboard Lock: all keys
+  | 'app'; // installed app window: all keys
+
+interface KeyboardLockApi {
+  lock(keys?: string[]): Promise<void>;
+  unlock(): void;
+}
+
+const keyboardApi = (navigator as Navigator & { keyboard?: KeyboardLockApi }).keyboard;
+export const keyboardLockSupported = typeof keyboardApi?.lock === 'function';
+
+/** Display order for the default aliases. */
+const ORDER = ['<c-w>', '<c-t>', '<c-n>'];
+
+const APP_DISPLAY_MODES =['standalone', 'minimal-ui', 'window-controls-overlay'];
+
+export class Shortcuts {
+  private locked = false;
+  private aliases = new Map<string, string>();
+  private modifiedBuffers = 0;
+  private readonly listeners = new Set<(mode: KeyMode) => void>();
+
+  constructor() {
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) this.locked = false;
+      this.emit();
+    });
+    for (const m of APP_DISPLAY_MODES) {
+      matchMedia(`(display-mode: ${m})`).addEventListener('change', () => this.emit());
+    }
+    window.addEventListener('beforeunload', (e) => {
+      if (this.shouldConfirmClose()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  }
+
+  get mode(): KeyMode {
+    if (APP_DISPLAY_MODES.some((m) => matchMedia(`(display-mode: ${m})`).matches)) return 'app';
+    if (document.fullscreenElement) return this.locked ? 'locked' : 'fullscreen';
+    return 'tab';
+  }
+
+  /** True when Ctrl+W/T/N can't reach the page, so aliases apply. */
+  get reservedKeysLost(): boolean {
+    const m = this.mode;
+    return m === 'tab' || m === 'fullscreen';
+  }
+
+  onModeChange(fn: (mode: KeyMode) => void): void {
+    this.listeners.add(fn);
+  }
+
+  private emit(): void {
+    const m = this.mode;
+    for (const fn of this.listeners) fn(m);
+  }
+
+  /** Replace the alias table (from g:vimanywhere_key_aliases). */
+  setAliases(table: unknown): void {
+    this.aliases.clear();
+    if (table && typeof table === 'object' && !Array.isArray(table)) {
+      for (const [from, to] of Object.entries(table as Record<string, unknown>)) {
+        if (typeof to === 'string') this.aliases.set(normalizeKey(from), to);
+      }
+    }
+  }
+
+  /** Human-readable alias list, e.g. "Alt+W for Ctrl+W". */
+  describeAliases(): string[] {
+    return [...this.aliases]
+      .sort(([, a], [, b]) => ORDER.indexOf(a.toLowerCase()) - ORDER.indexOf(b.toLowerCase()))
+      .map(([from, to]) => `${prettyKey(from)} for ${prettyKey(to)}`);
+  }
+
+  /** Apply aliases to a translated key, only while the real keys are unavailable. */
+  rewrite(keys: string): string {
+    if (!this.reservedKeysLost) return keys;
+    return this.aliases.get(normalizeKey(keys)) ?? keys;
+  }
+
+  setModifiedBuffers(n: number): void {
+    this.modifiedBuffers = n;
+  }
+
+  /**
+   * Confirm before the page closes if there's unsaved work, or always in modes where
+   * Ctrl+W/T/N go to the browser (an accidental Ctrl+W would close the tab).
+   */
+  shouldConfirmClose(): boolean {
+    return this.modifiedBuffers > 0 || this.reservedKeysLost;
+  }
+
+  async toggleFullscreen(): Promise<void> {
+    if (document.fullscreenElement) {
+      keyboardApi?.unlock();
+      this.locked = false;
+      await document.exitFullscreen();
+      return;
+    }
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    if (keyboardLockSupported) {
+      try {
+        await keyboardApi!.lock(); // all keys; a long Escape press still exits fullscreen
+        this.locked = true;
+      } catch (e) {
+        console.warn('Keyboard Lock failed', e);
+      }
+    }
+    this.emit();
+  }
+}
+
+/** Canonical form for comparing key notations case-insensitively: "<a-w>" == "<A-w>". */
+function normalizeKey(k: string): string {
+  const m = /^<(.*)>$/.exec(k);
+  if (!m) return k;
+  const parts = m[1].split('-');
+  const key = parts.pop()!;
+  const mods = parts.map((p) => p.toUpperCase()).map((p) => (p === 'M' ? 'A' : p)).sort().join('-');
+  // <C-W> and <C-w> are the same key; <A-W> and <A-w> are not (Shift is in the character).
+  const keep = key.length === 1 && !mods.split('-').includes('C');
+  return `<${mods ? mods + '-' : ''}${keep ? key : key.toLowerCase()}>`;
+}
+
+function prettyKey(k: string): string {
+  const m = /^<(.*)>$/.exec(k);
+  if (!m) return k;
+  const names: Record<string, string> = { C: 'Ctrl', A: 'Alt', M: 'Alt', S: 'Shift', D: 'Cmd' };
+  const parts = m[1].split('-');
+  const key = parts.pop()!;
+  return [...parts.map((p) => names[p.toUpperCase()] ?? p), key.length === 1 ? key.toUpperCase() : key].join('+');
+}

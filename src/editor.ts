@@ -1,33 +1,22 @@
 // Wires a Neovim instance to the page: rendering, keyboard/IME, mouse, paste, clipboard, resize.
 
 import { NvimClient } from './nvim/client';
+import BOOTSTRAP_LUA from './nvim/bootstrap.lua?raw';
 import { GridRenderer } from './ui/renderer';
 import { escapeInput, translateKey } from './ui/keys';
-
-const CLIPBOARD_LUA = `
-local chan = ...
-local function copy(lines, regtype)
-  vim.rpcnotify(chan, 'vimanywhere_clipboard_copy', lines, regtype)
-end
-local function paste()
-  return vim.rpcrequest(chan, 'vimanywhere_clipboard_paste')
-end
-vim.g.clipboard = {
-  name = 'browser',
-  copy = { ['+'] = copy, ['*'] = copy },
-  paste = { ['+'] = paste, ['*'] = paste },
-  cache_enabled = 0,
-}
-`;
+import { Shortcuts } from './browser/shortcuts';
 
 export interface EditorOptions {
   /** Called with a short human-readable status while starting up; null when ready. */
   onStatus?: (status: string | null) => void;
+  /** Called for :VimAnywhere* commands that need page UI. */
+  onCommand?: (name: string) => void;
 }
 
 export class Editor {
   readonly nvim: NvimClient;
   readonly renderer: GridRenderer;
+  readonly shortcuts = new Shortcuts();
   private readonly root: HTMLElement;
   private readonly input: HTMLTextAreaElement;
   private attached = false;
@@ -65,6 +54,14 @@ export class Editor {
       root.style.setProperty('--editor-bg', bg);
     };
 
+    this.nvim.on('vimanywhere_modified', ([n]) => this.shortcuts.setModifiedBuffers(n as number));
+    this.nvim.on('vimanywhere_key_aliases', ([table]) => this.shortcuts.setAliases(table));
+    this.nvim.on('vimanywhere_command', ([name]) => {
+      if (name === 'fullscreen') this.toggleFullscreen();
+      else this.opts.onCommand?.(name as string);
+    });
+    this.shortcuts.onModeChange(() => this.focus());
+
     this.bindKeyboard();
     this.bindMouse(canvas);
     this.bindClipboard();
@@ -75,7 +72,7 @@ export class Editor {
     this.status('Starting Neovim…');
     const { cols, rows } = this.renderer.fit(this.root.clientWidth, this.root.clientHeight);
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
-    await this.nvim.request('nvim_exec_lua', [CLIPBOARD_LUA, [channel]]);
+    await this.nvim.request('nvim_exec_lua', [BOOTSTRAP_LUA, [channel]]);
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
     this.attached = true;
     this.resize();
@@ -85,6 +82,13 @@ export class Editor {
 
   focus(): void {
     this.input.focus({ preventScroll: true });
+  }
+
+  toggleFullscreen(): void {
+    this.shortcuts.toggleFullscreen().catch((e) => {
+      console.warn('Fullscreen failed', e);
+      this.nvim.request('nvim_echo', [[[`Fullscreen failed: ${e?.message ?? e}`, 'ErrorMsg']], true, {}]).catch(() => {});
+    });
   }
 
   private status(s: string | null): void {
@@ -116,11 +120,17 @@ export class Editor {
       // Let the browser turn these into a paste event.
       const k = e.key.toLowerCase();
       if ((e.ctrlKey && e.shiftKey && k === 'v') || (e.metaKey && !e.ctrlKey && k === 'v')) return;
+      // F11: our own fullscreen, which (unlike the browser's) can use Keyboard Lock.
+      if (e.key === 'F11' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+        e.preventDefault();
+        this.toggleFullscreen();
+        return;
+      }
       const keys = translateKey(e);
       if (keys === null) return;
       e.preventDefault();
       e.stopPropagation();
-      this.send(keys);
+      this.send(this.shortcuts.rewrite(keys));
     });
     // Text that didn't come through keydown: IME commits and dead-key compositions.
     input.addEventListener('compositionend', (e) => {

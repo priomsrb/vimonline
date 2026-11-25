@@ -57,6 +57,50 @@ body {
   line-height: 1.4;
 }
 
+.hint {
+  position: fixed;
+  right: 16px;
+  bottom: 48px;
+  max-width: min(26rem, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #444;
+  background: #2a2a2a;
+  color: #ddd;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 40%);
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: default;
+}
+
+.hint p {
+  margin: 0 0 8px;
+}
+
+.hint-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.hint button {
+  font: inherit;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid #555;
+  background: #3a3a3a;
+  color: #eee;
+  cursor: pointer;
+}
+
+.hint button:hover {
+  background: #474747;
+}
+
+.hint[hidden] {
+  display: none;
+}
+
 #status.error {
   background: #4a1f1f;
   color: #ffd7d7;

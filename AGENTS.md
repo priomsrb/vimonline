@@ -21,7 +21,11 @@ tick items off as they land, and add new items you discover.
 - **Stdin** goes through a SharedArrayBuffer ring + libuv's shared `readable[]` counters
   (`src/nvim/shared.ts`); Neovim blocks the worker, so postMessage can't carry input.
 - **Main thread:** `src/nvim/client.ts` (RPC), `src/ui/renderer.ts` (canvas, `ext_linegrid`),
-  `src/ui/keys.ts` (key notation), `src/editor.ts` (wiring: input, mouse, clipboard, resize).
+  `src/ui/keys.ts` (key notation), `src/browser/shortcuts.ts` (reserved keys, fullscreen +
+  Keyboard Lock, aliases, close guard), `src/editor.ts` (wiring: input, mouse, clipboard, resize).
+- **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
+  `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
+  the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.
 - **Storage layer** is an abstraction (OPFS / IndexedDB now, cloud later). Nothing else should
   talk to storage APIs directly.
 - **Plugin fetcher** downloads repos directly from the user's browser (GitHub API + raw files,

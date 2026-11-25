@@ -46,11 +46,15 @@ Results: [docs/spikes.md](docs/spikes.md)
 
 ## Phase 2 — Browser shortcut handling
 
-- [ ] Capture everything capturable with `preventDefault` while editor is focused
-- [ ] Fullscreen toggle + Keyboard Lock API (Chromium) to capture Ctrl+W etc.
-- [ ] `beforeunload` guard so Ctrl+W never silently closes the tab with unsaved work
-- [ ] Configurable alternate bindings for reserved keys (e.g. Alt+W → `<C-w>`) for non-Chromium
-- [ ] Small UI hint explaining which keys are unavailable in the current mode
+- [x] Capture everything capturable with `preventDefault` while editor is focused (Phase 1)
+- [x] Key mode detection: tab / fullscreen / fullscreen + Keyboard Lock / installed app (`src/browser/shortcuts.ts`)
+- [x] Fullscreen toggle + Keyboard Lock (F11, `:VimAnywhereFullscreen`, hint button) — tested by hand in Chrome
+  - [ ] Check Firefox fullscreen (no Keyboard Lock there, so aliases should stay active)
+- [x] `beforeunload` guard: always in tab mode (an accidental Ctrl+W closes the tab), otherwise only with modified buffers
+  (tracked via `OptionSet modified` — Neovim 0.13 removed `BufModifiedSet`)
+- [x] Alternate bindings when Ctrl+W/T/N are reserved: Alt+W/T/N by default, configurable with
+  `g:vimanywhere_key_aliases` (live; `{}` turns them off); inactive in fullscreen-locked and app modes
+- [x] Hint explaining reserved keys: shown once in tab mode, again with `:VimAnywhereKeys`
 
 ## Phase 3 — Files & storage
 
