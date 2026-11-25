@@ -19,6 +19,8 @@ export interface EditorOptions {
   session?: boolean;
   /** Disk-link mounts that still need permission; their files open read-only. */
   pendingMounts?: string[];
+  /** Extra Neovim command-line arguments (e.g. ['-u', 'NORC'] for safe mode). */
+  extraArgs?: string[];
 }
 
 export class Editor {
@@ -50,7 +52,7 @@ export class Editor {
     this.input.setAttribute('aria-label', 'Neovim editor');
     root.append(this.input);
 
-    this.nvim = new NvimClient(['nvim', '--embed'], opts.preload);
+    this.nvim = new NvimClient(['nvim', '--embed', ...(opts.extraArgs ?? [])], opts.preload);
     this.nvim.on('redraw', (batches) => {
       this.renderer.redraw(batches);
       this.placeInput();

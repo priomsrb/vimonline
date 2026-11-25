@@ -93,8 +93,51 @@ vim.api.nvim_create_autocmd('BufWritePost', {
   end,
 })
 
+-- Startup: tell the page when the user's config has loaded (VimEnter), and whether it reported
+-- errors, so it can offer safe mode. A config that never gets here is stuck; the page notices.
+vim.api.nvim_create_autocmd('VimEnter', {
+  group = group,
+  once = true,
+  callback = function()
+    if vim.v.errmsg ~= '' then
+      notify('startup_error', vim.v.errmsg)
+    end
+    notify('ready')
+  end,
+})
+
+-- :VimAnywhereConfig opens whichever config file Neovim actually loads.
+vim.api.nvim_create_user_command('VimAnywhereConfig', function()
+  local home = vim.fn.expand('~')
+  local init_vim = home .. '/.config/nvim/init.vim'
+  local candidates = {
+    home .. '/.config/nvim/init.lua',
+    init_vim,
+  }
+  for _, p in ipairs(candidates) do
+    if vim.fn.filereadable(p) == 1 then
+      -- A VimAnywhere shim for a Vim config? Open the real config it sources.
+      if p == init_vim then
+        for _, line in ipairs(vim.fn.readfile(p, '', 10)) do
+          local src = line:match('^source%s+(.+)$')
+          if src and vim.fn.readfile(p, '', 1)[1]:find('Created by VimAnywhere', 1, true) then
+            p = vim.fn.expand(src)
+          end
+        end
+      end
+      vim.cmd.edit(vim.fn.fnameescape(p))
+      return
+    end
+  end
+  vim.api.nvim_echo({ {
+    'No config yet. Drop your .vimrc, init.vim, init.lua or nvim/ folder onto the editor, '
+      .. 'or create ~/.config/nvim/init.lua.',
+  } }, true, {})
+end, { desc = 'Edit your Neovim/Vim config' })
+
 -- Commands that act on the browser.
 local commands = {
+  ConfigRemove = 'Remove your config (a backup is kept) and restart',
   Fullscreen = 'Toggle fullscreen (captures Ctrl+W/T/N in Chromium)',
   Keys = 'Explain which keys the browser reserves right now',
   Open = 'Open files from your computer',

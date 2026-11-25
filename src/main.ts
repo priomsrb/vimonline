@@ -6,6 +6,7 @@ import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
 import { LiveUnsaved } from './storage/live-unsaved';
+import { askToApplyConfig, confirmRemoveConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
 
@@ -14,10 +15,17 @@ const statusEl = document.getElementById('status')!;
 const dropEl = document.getElementById('drop')!;
 const KEYS_HINT_DISMISSED = 'vimanywhere.keysHintDismissed';
 
-function showStatus(text: string | null, isError = false): void {
+function showStatus(text: string | null, isError = false, action?: { label: string; run: () => void }): void {
   statusEl.hidden = text === null;
   statusEl.textContent = text ?? '';
   statusEl.classList.toggle('error', isError);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = action.label;
+    b.addEventListener('click', action.run);
+    statusEl.append(' ', b);
+  }
 }
 
 function storageGet(key: string): string | null {
@@ -95,9 +103,25 @@ function bindDrop(files: FileManager, editor: Editor): void {
   });
 }
 
+/** Reload into safe mode (no user config), keeping everything else. */
+function safeModeUrl(): string {
+  const url = new URL(location.href);
+  url.searchParams.set('safe', '');
+  return url.href.replace('safe=', 'safe');
+}
+
+function normalModeUrl(): string {
+  const url = new URL(location.href);
+  url.searchParams.delete('safe');
+  return url.href;
+}
+
 async function boot(): Promise<void> {
-  // ?fresh starts without loading anything saved (escape hatch if saved config breaks startup).
-  const fresh = new URLSearchParams(location.search).has('fresh');
+  const params = new URLSearchParams(location.search);
+  // ?fresh starts without loading anything saved (escape hatch if saved state breaks startup).
+  const fresh = params.has('fresh');
+  // ?safe starts without the user's config (-u NORC) but with their files and session.
+  const safe = params.has('safe');
   const home = new HomeStore();
   const links = new DiskLinks();
 
@@ -119,10 +143,13 @@ async function boot(): Promise<void> {
 
   let hint: Hint;
   let files: FileManager;
+  /** Save everything, then reload (optionally to another URL). Used after changing the config. */
+  let restart = async (url = normalModeUrl()) => { location.href = url; };
   const editor = new Editor(root, {
     preload,
     session: !fresh,
     pendingMounts: pendingLinks.map((l) => l.mount),
+    extraArgs: safe ? ['-u', 'NORC'] : [],
     onStatus: (s) => showStatus(s),
     onCommand: (name) => {
       const run = (p: Promise<void>) => p.catch((e) => editor.message(errorText(e), true));
@@ -133,12 +160,14 @@ async function boot(): Promise<void> {
         case 'saveas': run(files.saveAs()); break;
         case 'download': run(files.download()); break;
         case 'reconnect': run(files.reconnect()); break;
+        case 'configremove': run(confirmRemoveConfig(editor, () => restart())); break;
       }
     },
   });
   hint = new Hint(document.body);
   files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
   files.setPending(pendingLinks);
+  files.onConfigCandidate = (c) => askToApplyConfig(editor, c, () => restart());
 
   // Persist changes Neovim makes to its files. Never in ?fresh mode, so it can't clobber saved state.
   if (!fresh) {
@@ -153,11 +182,46 @@ async function boot(): Promise<void> {
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     window.addEventListener('pagehide', saveNow);
+    restart = async (url = normalModeUrl()) => {
+      showStatus('Restarting…');
+      // A stuck config means Neovim won't answer; don't let that block the restart.
+      await Promise.race([editor.saveSession().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+      await sync.flush();
+      live.persist();
+      location.href = url;
+    };
   }
   bindDrop(files, editor);
 
+  let started = false;
+  editor.nvim.onExit = (code) => {
+    showStatus(
+      started
+        ? `Neovim exited (code ${code}). Reload the page to start again.`
+        : `Neovim stopped while starting (code ${code}). Your config may be the cause.`,
+      !started,
+      started ? undefined : { label: 'Start in safe mode', run: () => { location.href = safeModeUrl(); } },
+    );
+  };
+  watchStartup(editor, {
+    safeMode: safe,
+    offerSafeMode: (reason) => hint.show(
+      [reason, 'If it gets in the way, safe mode starts without your config so you can fix it with :VimAnywhereConfig.'],
+      [{ label: 'Start in safe mode', run: () => void restart(safeModeUrl()) }],
+      () => editor.focus(),
+    ),
+  });
+
   await editor.start();
+  started = true;
   if (fresh) editor.message('Started fresh: saved files were not loaded, and changes will not be saved.');
+  if (safe) {
+    hint.show(
+      ['Safe mode: your config was not loaded. Fix it with :VimAnywhereConfig, then leave safe mode.'],
+      [{ label: 'Leave safe mode', run: () => void restart(normalModeUrl()) }],
+      () => editor.focus(),
+    );
+  }
   if (files.pendingCount) showReconnectHint(editor, files, hint);
   else if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
 

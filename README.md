@@ -20,6 +20,17 @@ Status: Phase 3 — Neovim runs in the page with keyboard, mouse and clipboard; 
 - `:VimAnywhereSaveAs` saves the current buffer to a new file on your computer.
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
 
+## Your config
+
+Drop your `.vimrc`, `init.vim`, `init.lua` or your whole `nvim/` (or `.vim/`) folder onto the editor
+and choose **Apply and restart**. Your previous config is kept as a `*.backup-<date>` copy.
+Windows configs work too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
+
+- `:VimAnywhereConfig` edits it; `:VimAnywhereConfigRemove` removes it (with a backup).
+- If your config breaks startup, VimAnywhere offers **safe mode** (`?safe`): it starts without your
+  config so you can fix it.
+- Plugins listed in your config aren't installed yet; that's the next phase.
+
 ## Sessions
 
 Your windows, tabs, open files, cursor positions, command history, undo history and even unsaved

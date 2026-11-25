@@ -105,11 +105,24 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimanywhere/` (s
 
 ## Phase 5 — Config (`.vimrc` / `init.lua`)
 
-- [ ] Detect dropped `.vimrc`, `_vimrc`, `init.vim`, `init.lua` (and a dropped `nvim/` config folder)
-- [ ] Prompt: "Apply this config?" with preview; store it as the user's config
-- [ ] Support both: `.vimrc` sourced as vimscript, `init.lua` as Neovim's config
-- [ ] Safe mode: start without config if it errors on load
-- [ ] Settings page to view/edit/remove the stored config
+Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch in `config-ui.ts`).
+
+- [x] Detect a single dropped `.vimrc`/`_vimrc`/`vimrc`, `init.vim`, `init.lua`, or a config folder
+  (top-level `init.lua`/`init.vim` → Neovim folder; top-level `vimrc` → `.vim` folder). Folders are only
+  read in full if their top level looks like a config, so dropping a project stays fast
+- [x] Dialog with preview, detected plugin manager(s), what gets backed up: Apply and restart / Just open / Cancel
+- [x] Install: Neovim configs → `~/.config/nvim/`; Vim configs → `~/.vimrc` or `~/.vim/` plus a generated
+  `init.vim` shim (`:h nvim-from-vim`: runtimepath/packpath + `source`). Whatever is replaced is moved
+  to `*.backup-<date>` first. Restart = save session, flush storage, reload (session comes back)
+- [x] Windows configs: `_vimrc` and `vimfiles/` are recognised, and CRLF line endings in config text files
+  (`*.vim`, `*.lua`, `*vimrc`) are converted to LF on install, like dos2unix (files with NUL bytes untouched)
+- [x] Safe mode `?safe` (`-u NORC`: no user config, but plugins, files and session load). Offered when:
+  the config reports errors at startup (`v:errmsg` at VimEnter), Neovim hasn't reached VimEnter after 15 s
+  and doesn't answer (a "Press ENTER" prompt doesn't count as stuck), or Neovim exits while starting
+- [x] `:VimAnywhereConfig` opens the config Neovim actually loads (the `.vimrc` behind the shim);
+  `:VimAnywhereConfigRemove` moves it to backups and restarts
+- [ ] `:VimAnywhereConfigRestore` to bring a backup back (today: rename it by hand, e.g. in netrw)
+- [ ] Vim-only options (`ttymouse`, `ttyfast`…) show errors; consider silencing the common ones in the shim
 
 ## Phase 6 — Plugins (no proxy, no backend)
 
