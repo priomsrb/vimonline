@@ -83,11 +83,25 @@ Results: [docs/spikes.md](docs/spikes.md)
 
 ## Phase 4 — Session restore
 
-- [ ] Persist shada (history, marks, registers), undo files, swap dir in browser storage
-- [ ] Auto `:mksession` on change / periodically / `visibilitychange` / `pagehide`
-- [ ] Restore session on startup (buffers, windows, tabs, cursor positions)
-- [ ] Re-link restored buffers to their disk file handles where available
-- [ ] "Start fresh" escape hatch if a session breaks startup
+All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimanywhere/` (so it's in browser storage).
+
+- [x] ShaDa (history, marks, registers) via `:wshada`; persistent undo on by default (`undofile`)
+  - Swap files stay memory-only on purpose (hot exit below covers crash/reload recovery)
+- [x] Save every 5 s when something changed, on CursorHold/FocusLost/VimLeavePre, and when the tab is hidden/closed
+  (`visibilitychange`/`pagehide` → `VimAnywhere.session.save(true)` + flush)
+  - Opening/closing files, windows, tabs saves within ~0.3 s: a save started during unload can't finish
+    (it's async: Neovim → page → IndexedDB), so a reload right after a change used to lose it
+- [x] Restore on VimEnter, after the user's config: tabs, windows, buffers, cursor positions, cwd, folds
+- [x] Hot exit: unsaved changes (named and [No Name] buffers) are stashed and restored as still-modified buffers
+  - [x] Live copy: Neovim streams changed lines (`nvim_buf_attach`) to the page, which writes them to
+    `localStorage` synchronously on hide/unload (`src/storage/live-unsaved.ts`), so typing right before a
+    reload survives. It wins over the 5 s stash; a copy identical to the file is ignored
+  - [ ] Very large unsaved buffers can exceed the `localStorage` quota (~5 MB); then the 5 s stash is the fallback
+- [x] Disk files still waiting for permission open read-only, writes are blocked (no empty placeholder can
+  overwrite the real file), and they reload after `:VimAnywhereReconnect`; pending folders get placeholders so `cd` works
+- [x] Escape hatches: `?fresh`; `:VimAnywhereForgetSession`; a session that fails to load is moved to `session.vim.bad`
+- [ ] Revisit the close guard: with hot exit, always confirming in tab mode may be more annoying than useful
+- [ ] Two tabs open at once would both write the same session; detect a second tab (BroadcastChannel) and make it read-only or warn
 
 ## Phase 5 — Config (`.vimrc` / `init.lua`)
 

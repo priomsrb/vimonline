@@ -29,6 +29,12 @@ tick items off as they land, and add new items you discover.
   unlink/rmdir/rename` and posts every change (`FsOp`) to the page, which routes it (`fs-sync.ts`), and
   (2) the page puts new files into the running Neovim over RPC (`files/inject.ts`, chunked).
   Anything sent over RPC must stay under `MAX_MESSAGE_BYTES` — split or hash big payloads.
+- **Sessions:** `src/nvim/session.lua` runs right after the bootstrap, before `nvim_ui_attach` (Neovim
+  only loads the user's config and plugins once a UI attaches); it restores on VimEnter. Global
+  `VimAnywhere.session` is how the page calls in (`save`, `reconnected`).
+- **Leaving the page:** nothing asynchronous finishes during unload, and anything that goes through
+  Neovim is asynchronous. Data that must survive a reload has to already be on the page and be
+  written synchronously in `pagehide`/`visibilitychange` (see `src/storage/live-unsaved.ts`).
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
   `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.

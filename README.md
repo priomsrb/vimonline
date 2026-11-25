@@ -20,6 +20,12 @@ Status: Phase 3 — Neovim runs in the page with keyboard, mouse and clipboard; 
 - `:VimAnywhereSaveAs` saves the current buffer to a new file on your computer.
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
 
+## Sessions
+
+Your windows, tabs, open files, cursor positions, command history, undo history and even unsaved
+changes come back when you reopen the page. They're saved every few seconds and when the tab is hidden.
+`:VimAnywhereForgetSession` starts over.
+
 ## Keys the browser keeps
 
 In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. VimAnywhere gives you:

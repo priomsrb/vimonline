@@ -3,6 +3,7 @@
 import { NvimClient } from './nvim/client';
 import type { PreloadEntry } from './nvim/shared';
 import BOOTSTRAP_LUA from './nvim/bootstrap.lua?raw';
+import SESSION_LUA from './nvim/session.lua?raw';
 import { GridRenderer } from './ui/renderer';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
@@ -14,6 +15,10 @@ export interface EditorOptions {
   onCommand?: (name: string) => void;
   /** Files to place in Neovim's filesystem before it starts. */
   preload?: PreloadEntry[];
+  /** Save and restore the editing session (off in ?fresh mode). */
+  session?: boolean;
+  /** Disk-link mounts that still need permission; their files open read-only. */
+  pendingMounts?: string[];
 }
 
 export class Editor {
@@ -75,7 +80,12 @@ export class Editor {
     this.status('Starting Neovim…');
     const { cols, rows } = this.renderer.fit(this.root.clientWidth, this.root.clientHeight);
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
-    await this.nvim.request('nvim_exec_lua', [BOOTSTRAP_LUA, [channel]]);
+    await this.nvim.lua(BOOTSTRAP_LUA, [channel]);
+    // Before attaching: Neovim loads the user's config and plugins once a UI attaches, and the
+    // session is restored on VimEnter after that.
+    if (this.opts.session !== false) {
+      await this.nvim.lua(SESSION_LUA, [{ pending_mounts: this.opts.pendingMounts ?? [] }]);
+    }
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
     this.attached = true;
     this.resize();
@@ -85,6 +95,12 @@ export class Editor {
 
   focus(): void {
     this.input.focus({ preventScroll: true });
+  }
+
+  /** Save the session now (e.g. the tab is being hidden or closed). */
+  async saveSession(): Promise<void> {
+    if (!this.attached || this.opts.session === false) return;
+    await this.nvim.lua('if VimAnywhere and VimAnywhere.session then VimAnywhere.session.save(true) end');
   }
 
   /** Show a message in Neovim's message area. */

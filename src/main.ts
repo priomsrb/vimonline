@@ -5,6 +5,7 @@ import { Hint } from './ui/hint';
 import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
+import { LiveUnsaved } from './storage/live-unsaved';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
 
@@ -106,6 +107,7 @@ async function boot(): Promise<void> {
   if (!fresh) {
     try {
       preload = await home.load();
+      preload.push(...LiveUnsaved.preload());
       const disk = await preloadDiskLinks(links);
       preload.push(...disk.entries);
       pendingLinks = disk.pending;
@@ -119,6 +121,8 @@ async function boot(): Promise<void> {
   let files: FileManager;
   const editor = new Editor(root, {
     preload,
+    session: !fresh,
+    pendingMounts: pendingLinks.map((l) => l.mount),
     onStatus: (s) => showStatus(s),
     onCommand: (name) => {
       const run = (p: Promise<void>) => p.catch((e) => editor.message(errorText(e), true));
@@ -140,7 +144,15 @@ async function boot(): Promise<void> {
   if (!fresh) {
     const sync = new FsSync(home, links, (msg) => editor.message(msg, true));
     editor.nvim.onFsChange = (c) => sync.apply(c);
-    window.addEventListener('pagehide', () => void sync.flush());
+    const live = new LiveUnsaved(editor.nvim);
+    // Hidden = switching tabs, minimising, or about to close. The live copy of unsaved buffers is
+    // written synchronously (always completes); the full session save is best effort.
+    const saveNow = () => {
+      live.persist();
+      void editor.saveSession().then(() => sync.flush()).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+    window.addEventListener('pagehide', saveNow);
   }
   bindDrop(files, editor);
 

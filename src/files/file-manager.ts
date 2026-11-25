@@ -93,19 +93,20 @@ export class FileManager {
   async reconnect(): Promise<void> {
     const waiting = this.pending;
     this.pending = [];
-    let ok = 0;
+    const done: string[] = [];
     for (const link of waiting) {
       try {
         if (!(await this.links.permitted(link, true))) { this.pending.push(link); continue; }
         await this.copyIn(link);
-        ok++;
+        done.push(link.mount);
       } catch (e) {
         console.warn(`reconnect ${link.mount} failed`, e);
         this.pending.push(link);
       }
     }
     this.onPendingChange(this.pending.length);
-    if (ok) await this.nvim.request('nvim_command', ['silent! checktime']);
+    const ok = done.length;
+    if (ok) await this.markReconnected(done);
     const left = this.pending.length ? ` ${this.pending.length} still need permission.` : '';
     this.message(`Reconnected ${ok} disk ${ok === 1 ? 'item' : 'items'}.${left}`);
   }
@@ -209,9 +210,21 @@ export class FileManager {
       this.message(`${handle.name}: no permission to save changes back to disk yet.`);
     }
     await this.copyIn(link);
-    this.pending = this.pending.filter((l) => l !== link);
-    this.onPendingChange(this.pending.length);
+    if (this.pending.some((l) => l.mount === link.mount)) {
+      this.pending = this.pending.filter((l) => l.mount !== link.mount);
+      this.onPendingChange(this.pending.length);
+      await this.markReconnected([link.mount]);
+    }
     return link.mount;
+  }
+
+  /** Let Neovim reload buffers that were waiting for these mounts (see session.lua). */
+  private async markReconnected(mounts: string[]): Promise<void> {
+    await this.nvim.lua(
+      'if VimAnywhere and VimAnywhere.session then VimAnywhere.session.reconnected(...) end',
+      [mounts],
+    );
+    await this.nvim.request('nvim_command', ['silent! checktime']);
   }
 
   private async copyIn(link: DiskLink): Promise<void> {
@@ -283,6 +296,8 @@ export async function preloadDiskLinks(links: DiskLinks): Promise<{ entries: Pre
       pending.push(link);
     }
   }
+  // Empty placeholder folders, so a restored session can still :cd into them.
+  for (const link of pending) if (link.kind === 'dir') entries.push({ path: link.mount });
   return { entries, pending };
 }
 
