@@ -76,8 +76,9 @@ when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, 
 - **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or
   the browser's own install icon. It's never required. The app window gets every key, and you can
   open text files with it from your file manager ("Open with VimAnywhere"); they stay linked to disk.
-- **Offline:** after the first visit, VimAnywhere (Neovim included, about 31 MB) is cached and starts
-  without a network connection. Plugin downloads still need one.
+- **Offline:** the first visit downloads about 3.5 MB to start. The rest of Neovim's runtime files (syntax,
+  help, …, about 6 MB) are fetched as they're used and in the background, then everything is cached and
+  starts without a network connection. Plugin downloads still need one.
 
 ## Run it
 
@@ -101,7 +102,8 @@ one), the service worker adds them: the first visit reloads once by itself. The 
 runs in production builds, not in `npm run dev`.
 
 The first `npm run dev`/`build` downloads Neovim's latest nightly wasm build (about 8 MB) into
-`public/nvim/` and keeps it. `npm run nvim:update` replaces it with the newest nightly.
+`.nvim/` and keeps it, and repackages it into `public/nvim/` for a smaller download
+([docs/download-size.md](docs/download-size.md)). `npm run nvim:update` replaces it with the newest nightly.
 
 `node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
 

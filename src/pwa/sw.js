@@ -3,8 +3,10 @@
 // time and fills in the __PLACEHOLDERS__ (file lists and cache versions).
 //
 // It does two jobs:
-// 1. Offline: the app and Neovim (nvim.wasm/js/data, ~31 MB) are cached on install. Neovim gets its
-//    own cache, keyed by its files' hash, so app updates don't download it again.
+// 1. Offline: the app and Neovim's startup files (~3.5 MB) are cached on install. Neovim gets its
+//    own cache, keyed by its files' hash, so app updates don't download it again. Neovim's other
+//    runtime files (nvim/lazy/, ~6 MB in ~2000 files) are cached when Neovim first reads one, and
+//    the page asks for the rest to be fetched in the background once it's running ('warm' message).
 // 2. Cross-origin isolation: Neovim needs SharedArrayBuffer, which needs the page served with
 //    COOP/COEP headers. Responses served from here get them added, so VimAnywhere also works on
 //    static hosts that can't set headers (after one reload; see src/pwa/pwa.ts).
@@ -13,6 +15,8 @@
 
 const APP_FILES = __APP_FILES__;
 const NVIM_FILES = __NVIM_FILES__;
+const NVIM_LAZY_FILES = __NVIM_LAZY_FILES__;
+const NVIM_LAZY = new Set(NVIM_LAZY_FILES);
 const APP_CACHE = 'vimanywhere-app-__APP_VERSION__';
 const NVIM_CACHE = 'vimanywhere-nvim-__NVIM_VERSION__';
 const BASE = new URL('./', self.location.href).href;
@@ -41,6 +45,34 @@ self.addEventListener('activate', (event) => {
     await self.clients.claim();
   })());
 });
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'warm') event.waitUntil(warm());
+});
+
+let warming = null;
+
+/** Fetch the lazy runtime files this cache doesn't have yet, a few at a time. */
+function warm() {
+  warming ??= (async () => {
+    const nvim = await caches.open(NVIM_CACHE);
+    const have = new Set((await nvim.keys()).map((r) => r.url));
+    const todo = NVIM_LAZY_FILES.map((f) => BASE + f).filter((u) => !have.has(u));
+    const next = async () => {
+      for (let url = todo.pop(); url; url = todo.pop()) {
+        try {
+          const res = await fetch(url);
+          if (!isFile(res)) return; // the deploy changed: try again on the next load
+          await nvim.put(url, res);
+        } catch {
+          return; // offline: try again on the next load
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, next));
+  })().finally(() => { warming = null; });
+  return warming;
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -71,7 +103,18 @@ async function respond(req, url) {
   }
   const path = url.href.startsWith(BASE) ? url.pathname.slice(new URL(BASE).pathname.length) : '';
   const hit = path && (await cached(path));
-  return isolate(hit || (await fetch(req)));
+  if (hit) return isolate(hit);
+  const res = await fetch(req);
+  if (NVIM_LAZY.has(path) && isFile(res)) {
+    const copy = res.clone();
+    caches.open(NVIM_CACHE).then((c) => c.put(BASE + path, copy)).catch(() => {});
+  }
+  return isolate(res);
+}
+
+/** A real file, not an error or a single-page-app host's index.html fallback. */
+function isFile(res) {
+  return res.ok && !(res.headers.get('content-type') || '').includes('text/html');
 }
 
 /** Add the cross-origin isolation headers the host may not send. */

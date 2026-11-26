@@ -197,15 +197,124 @@ function watchFs() {
   };
 }
 
-/** @param {{ ring: SharedArrayBuffer, args: string[], preload?: any[] }} msg */
+// --- Neovim's files --------------------------------------------------------------------
+// scripts/setup-nvim.mjs repackages the official build (see docs/download-size.md): nvim.wasm.gz,
+// runtime.gz (a manifest of every runtime file plus the contents of the ones needed at startup) and
+// lazy/<path>.gz for the rest, fetched the first time Neovim reads them. Everything is gzipped here
+// so it's small whatever the host does; if the host also sent Content-Encoding the browser has
+// already unpacked it, so the gzip magic bytes decide.
+
+/** @param {Uint8Array} b */
+const isGzip = (b) => b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
+
+/** Fetch a gzipped file as a decompressed stream. @param {string} url */
+async function fetchGunzipped(url) {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`${res.status} fetching ${url}`);
+  const [peek, body] = res.body.tee();
+  const reader = peek.getReader();
+  const { value } = await reader.read();
+  reader.cancel().catch(() => {});
+  return value && isGzip(value) ? body.pipeThrough(new DecompressionStream('gzip')) : body;
+}
+
+/** @param {any} imports @param {(inst: WebAssembly.Instance, mod: WebAssembly.Module) => void} done */
+function instantiateWasm(imports, done) {
+  (async () => {
+    const body = await fetchGunzipped(NVIM_BASE + 'nvim.wasm.gz');
+    const res = new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+    const { instance, module } = await WebAssembly.instantiateStreaming(res, imports);
+    done(instance, module);
+  })().catch((e) => log(`loading nvim.wasm failed: ${e?.message ?? e}`, 'error'));
+  return {};
+}
+
+/** @returns {Promise<{ files: [string, number, number][], blob: Uint8Array }>} */
+async function fetchRuntime() {
+  const buf = new Uint8Array(await new Response(await fetchGunzipped(NVIM_BASE + 'runtime.gz')).arrayBuffer());
+  const len = new DataView(buf.buffer).getUint32(0, true);
+  const { files } = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len)));
+  return { files, blob: buf.subarray(4 + len) };
+}
+
+/** Read one lazy runtime file. Synchronous: Neovim is blocking this worker. @param {string} path */
+function fetchLazy(path) {
+  const url = NVIM_BASE + 'lazy' + path.split('/').map(encodeURIComponent).join('/') + '.gz';
+  const xhr = new XMLHttpRequest();
+  xhr.open('GET', url, false);
+  xhr.responseType = 'arraybuffer';
+  xhr.send();
+  if (xhr.status !== 200) throw new Error(`HTTP ${xhr.status}`);
+  // Hosts with a single-page-app fallback (and Vite's dev server) answer a missing file with index.html.
+  if (/text\/html/.test(xhr.getResponseHeader('Content-Type') || '')) throw new Error('not found');
+  const bytes = new Uint8Array(xhr.response);
+  // @ts-ignore -- global defined by fflate.js
+  return isGzip(bytes) ? fflate.gunzipSync(bytes) : bytes;
+}
+
+/**
+ * Put the runtime files in Neovim's FS: core files with their contents, lazy ones as files of the
+ * right size whose contents (MEMFS keeps them in node.contents) are fetched on first use.
+ * @param {{ files: [string, number, number][], blob: Uint8Array }} runtime
+ */
+function installRuntime(runtime) {
+  const FS = mod.FS;
+  /** @param {any} node @param {Uint8Array} value */
+  const setContents = (node, value) => Object.defineProperty(node, 'contents', {
+    value, writable: true, configurable: true, enumerable: true,
+  });
+  let lazyLoaded = 0;
+  for (const [path, size, offset] of runtime.files) {
+    const slash = path.lastIndexOf('/');
+    mkdirp(path.slice(0, slash));
+    let node;
+    try { node = FS.lookupPath(path).node; } catch { /* not there yet */ }
+    node ??= FS.createDataFile(path.slice(0, slash), path.slice(slash + 1), new Uint8Array(0), true, true, true);
+    if (offset >= 0) {
+      setContents(node, runtime.blob.subarray(offset, offset + size));
+      node.usedBytes = size;
+      continue;
+    }
+    node.usedBytes = size;
+    Object.defineProperty(node, 'contents', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        let data;
+        try {
+          data = fetchLazy(path);
+        } catch (e) {
+          log(`couldn't load ${path}: ${/** @type {any} */ (e)?.message ?? e}`, 'error');
+          throw new FS.ErrnoError(29); // EIO
+        }
+        lazyLoaded++;
+        if (self.VIMANYWHERE_LOG_LAZY) log(`lazy load #${lazyLoaded}: ${path}`);
+        setContents(node, data);
+        node.usedBytes = data.length;
+        return data;
+      },
+      set(/** @type {Uint8Array} */ v) { setContents(node, v); },
+    });
+  }
+}
+
+/** @param {{ ring: SharedArrayBuffer, args: string[], preload?: any[], logLazy?: boolean }} msg */
 async function start(msg) {
   ringState = new Int32Array(msg.ring, 0, 3);
   ringData = new Uint8Array(msg.ring, RING_HEADER_BYTES);
-  importScripts(NVIM_BASE + 'nvim.js');
+  // @ts-ignore
+  self.VIMANYWHERE_LOG_LAZY = msg.logLazy;
+  const runtime = fetchRuntime();
+  runtime.catch(() => {}); // awaited below
+  importScripts(NVIM_BASE + 'nvim.js', NVIM_BASE + 'fflate.js');
 
   // @ts-ignore -- global defined by nvim.js
   mod = await createNvim({
     locateFile: (/** @type {string} */ p) => NVIM_BASE + p,
+    instantiateWasm,
+    // The build's own file package (nvim.data) isn't shipped: hand it an empty one, so it only makes
+    // empty files, and installRuntime() fills them in.
+    getPreloadedPackage: () => new ArrayBuffer(0),
     noInitialRun: true,
     stdout: () => {},
     stderr: () => {},
@@ -242,6 +351,7 @@ async function start(msg) {
     return len;
   };
 
+  installRuntime(await runtime);
   patchStat();
   for (const dir of ['/home/user/.config/nvim', '/home/user/.local/share/nvim', '/runtime/parser']) {
     try { mod.FS.mkdir(dir); } catch { /* exists */ }

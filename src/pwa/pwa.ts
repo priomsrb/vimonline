@@ -1,6 +1,8 @@
 // Installable app: service worker registration, the install prompt and files opened from the OS.
 
 const RELOADED_KEY = 'vimanywhere.isolationReload';
+/** Wait this long after startup before downloading the rest of Neovim's runtime in the background. */
+const WARM_DELAY_MS = 5000;
 
 /** Service workers only run in production builds (in dev they'd cache Vite's modules). */
 const swEnabled = import.meta.env.PROD && 'serviceWorker' in navigator;
@@ -15,6 +17,10 @@ export function registerServiceWorker(): void {
   if (!swEnabled) return;
   try { sessionStorage.removeItem(RELOADED_KEY); } catch { /* storage blocked */ }
   register().catch((e) => console.warn('service worker registration failed', e));
+  // Neovim's runtime files load lazily; once startup is done, have the rest fetched for offline use.
+  void navigator.serviceWorker.ready.then((reg) => {
+    setTimeout(() => reg.active?.postMessage({ type: 'warm' }), WARM_DELAY_MS);
+  });
 }
 
 /**

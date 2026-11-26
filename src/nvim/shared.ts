@@ -42,7 +42,11 @@ export type FsOp =
   | { op: 'rename'; path: string; to: string; data?: Uint8Array };
 
 export type WorkerInMessage =
-  | { type: 'init'; ring: SharedArrayBuffer; args: string[]; preload: PreloadEntry[] }
+  | {
+      type: 'init'; ring: SharedArrayBuffer; args: string[]; preload: PreloadEntry[];
+      /** Log every runtime file fetched lazily (page URL has ?loglazy), to tune CORE in setup-nvim.mjs. */
+      logLazy: boolean;
+    }
   | { type: 'shutdown' };
 
 export type WorkerOutMessage =

@@ -13,9 +13,11 @@ tick items off as they land, and add new items you discover.
 ## Architecture
 
 - **Neovim wasm** is the official nightly `wasm32-emscripten` build. It isn't committed:
-  `npm run setup` (run automatically by `dev`/`build`) downloads the latest nightly into
-  `public/nvim/` (git-ignored) only when that folder is empty, so each checkout keeps its build until
-  `npm run nvim:update`. `public/nvim/.nightly.json` records which nightly it is.
+  `npm run setup` (run automatically by `dev`/`build`) downloads the latest nightly into `.nvim/`
+  (git-ignored) only when there's none, so each checkout keeps its build until `npm run nvim:update`.
+  `.nvim/.nightly.json` records which nightly it is. It then repackages it into `public/nvim/`
+  (git-ignored): gzipped wasm, a small "core" runtime package, and every other runtime file gzipped on its
+  own and loaded the first time Neovim reads it. See [docs/download-size.md](docs/download-size.md).
 - **Worker:** `public/nvim-worker.js` is plain JS on purpose. Emscripten starts pthreads by loading
   the worker's own URL as a classic script, so it can't be bundled or contain ES imports, and it's
   wrapped in an IIFE because it shares the global scope with `nvim.js`.

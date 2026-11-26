@@ -29,11 +29,16 @@ Results: [docs/spikes.md](docs/spikes.md)
 ## Phase 1 — Core editor in the page
 
 - [x] Project scaffold: static site, Vite + TypeScript, dev/preview servers sending COOP/COEP headers
-- [x] `npm run setup` downloads the latest Neovim wasm nightly into `public/nvim/` once (sha256-checked against GitHub's digest); `npm run nvim:update` replaces it
+- [x] `npm run setup` downloads the latest Neovim wasm nightly into `.nvim/` once (sha256-checked against GitHub's digest) and repackages it into `public/nvim/`; `npm run nvim:update` replaces it
 - [x] Neovim in a Web Worker (`public/nvim-worker.js`, plain JS so Emscripten's pthread workers can reload it);
   own msgpack codec + RPC client with requests, notifications and Neovim→page requests
 - [x] Startup time: ~0.3 s to ready on a warm cache (was ~8.5 s in the upstream demo, mostly its logging)
-  - [ ] Cold-load cost: ~31 MB download (`nvim.data` 23 MB). Cache in a service worker; consider trimming help docs
+  - [x] Cold-load cost: was ~31 MB (`nvim.data` 23 MB), now ~3.4 MB to start (docs/download-size.md):
+        everything gzipped and unpacked in the worker (host-independent); only the runtime files needed at
+        startup are in `runtime.gz`, the other ~2000 load on first read (sync XHR) and the service worker
+        fetches them in the background for offline use
+  - [ ] Test lazy runtime loading in Firefox and Safari (sync XHR in a worker, `DecompressionStream`)
+  - [ ] Maybe `wasm-opt -Oz` on `nvim.wasm` (2.2 MB gzipped, the biggest startup file now)
 - [x] `nvim_ui_attach` with `ext_linegrid`; canvas renderer — highlights, cursor shapes, underline/undercurl,
   wide chars, box-drawing stretched to cell height, resize
 - [x] Keyboard → `nvim_input` (key notation, modifiers, AltGr); IME/dead keys via hidden textarea
@@ -178,7 +183,7 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 ## Phase 7 — PWA (optional install)
 
 - [x] Web app manifest + service worker (offline cache of app + wasm). `scripts/vite-sw.mjs` writes
-      `dist/sw.js` with the file list at build time; Neovim's ~31 MB has its own cache, versioned by
+      `dist/sw.js` with the file list at build time; Neovim's files have their own cache, versioned by
       content hash, so app updates don't download it again. Pages are network-first, everything else
       cache-first. Production builds only (dev would cache Vite's modules)
 - [x] The service worker adds COOP/COEP to what it serves, so static hosts that can't set headers

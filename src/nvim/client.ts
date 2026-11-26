@@ -44,7 +44,8 @@ export class NvimClient {
     this.worker.onmessage = (ev: MessageEvent<WorkerOutMessage>) => this.onWorkerMessage(ev.data);
     this.worker.onerror = (e) => console.error('[nvim worker]', e.message);
     const transfer = preload.flatMap((e) => (e.data ? [e.data.buffer as ArrayBuffer] : []));
-    this.worker.postMessage({ type: 'init', ring, args, preload } satisfies WorkerInMessage, transfer);
+    const logLazy = new URLSearchParams(location.search).has('loglazy');
+    this.worker.postMessage({ type: 'init', ring, args, preload, logLazy } satisfies WorkerInMessage, transfer);
   }
 
   request<T = unknown>(method: string, params: unknown[] = []): Promise<T> {

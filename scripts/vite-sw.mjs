@@ -1,6 +1,7 @@
 // Vite plugin: after a build, writes dist/sw.js from src/pwa/sw.js with the list of files to cache.
 // Neovim's files (nvim/*) and the rest of the app are versioned separately by content hash, so an
-// app update doesn't make every user download Neovim's ~31 MB again.
+// app update doesn't make every user download Neovim again. Neovim's lazily loaded runtime files
+// (nvim/lazy/*) are listed separately: they're cached on use and in the background, not on install.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -36,11 +37,13 @@ export function serviceWorker({ source }) {
         .filter((f) => !SKIP.some((re) => re.test(f)))
         .sort();
       const nvim = files.filter((f) => f.startsWith('nvim/'));
+      const lazy = nvim.filter((f) => f.startsWith('nvim/lazy/'));
       const app = files.filter((f) => !f.startsWith('nvim/'));
       const sw = readFileSync(source, 'utf8')
         .replace('// @ts-nocheck\n', '')
         .replace('__APP_FILES__', JSON.stringify(app))
-        .replace('__NVIM_FILES__', JSON.stringify(nvim))
+        .replace('__NVIM_FILES__', JSON.stringify(nvim.filter((f) => !f.startsWith('nvim/lazy/'))))
+        .replace('__NVIM_LAZY_FILES__', JSON.stringify(lazy))
         .replace('__APP_VERSION__', hashOf(outDir, app))
         .replace('__NVIM_VERSION__', hashOf(outDir, nvim));
       writeFileSync(join(outDir, 'sw.js'), sw);

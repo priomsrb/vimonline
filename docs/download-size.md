@@ -1,0 +1,55 @@
+# Download size
+
+Measured on the nightly of 2026-11-25 (`0.13.0-dev-2190`).
+
+## Before
+
+The official `nvim-wasm-emscripten.zip` gives `nvim.js` (0.5 MB), `nvim.wasm` (7.6 MB) and `nvim.data`
+(23.1 MB, Emscripten's file package: all 2,194 runtime files, loaded whole before `main()`). That's
+31 MB on a first visit, or ~8.4 MB if the host gzips everything (many don't gzip `.data`).
+
+What's in `nvim.data`: `syntax/` 7.8 MB, `doc/` 5.9 MB, `lua/vim` 3.3 MB, `autoload/` 1.5 MB,
+`pack/dist` 0.8 MB, `indent/` 0.7 MB, `spell/` 0.6 MB, `ftplugin/` 0.6 MB, `colors/` 0.6 MB, the rest small.
+`nvim.wasm` is already stripped (4.5 MB code, 3.1 MB data).
+
+## Now
+
+`scripts/setup-nvim.mjs` keeps the zip's files in `.nvim/` and builds `public/nvim/` from them:
+
+| File | Size | When |
+|---|---|---|
+| `nvim.js` | 0.5 MB (0.11 MB if the host gzips JS) | startup |
+| `nvim.wasm.gz` | 2.2 MB | startup |
+| `runtime.gz` | 0.6 MB (177 files, 2.3 MB unpacked) | startup |
+| `fflate.js` | 33 KB | startup |
+| `lazy/runtime/**.gz` | 2,017 files, 5.9 MB in all | on first read, then in the background |
+
+So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
+
+- **Compression is ours, not the host's.** The worker unpacks `nvim.wasm.gz` and `runtime.gz` with
+  `DecompressionStream` (wasm through `Module.instantiateWasm` + `instantiateStreaming`), and lazy files
+  with fflate's `gunzipSync`. If a host sends `.gz` files with `Content-Encoding: gzip` the browser has
+  already unpacked them, so the gzip magic bytes decide, not the extension.
+- **The build's own file package is bypassed.** `Module.getPreloadedPackage` returns an empty buffer, so
+  the packager code in `nvim.js` only creates empty files; `installRuntime()` in the worker then fills
+  them in from `runtime.gz`'s manifest.
+- **Lazy files** are MEMFS nodes with the right `usedBytes` (so `stat` is right without loading) and a
+  getter on `node.contents`, which MEMFS reads on any read, mmap, write or truncate. The getter does a
+  synchronous XHR (allowed in workers; Neovim blocks the worker anyway). A failed fetch is `EIO`
+  and logged; Neovim carries on (e.g. no syntax highlighting for that filetype). Responses with
+  `Content-Type: text/html` count as missing: single-page-app hosts and Vite answer 404s with
+  `index.html`, which Neovim would otherwise source.
+- **Which files are core** is the `CORE` list in `setup-nvim.mjs`: everything under `lua/vim` except
+  the `_meta` stubs, `plugin/`, packaged plugins' `plugin/` files, the filetype/syntax/indent on-off
+  scripts and the default colorscheme. Open the app with `?loglazy` to log every lazy load; a plain
+  startup has none (a restored session loads its buffers' files), opening a buffer loads its `ftplugin/`, `indent/`, `syntax/` and treesitter
+  `queries/` files (10–40 ms each in dev). A file that should be core just costs a small extra fetch.
+- **Offline** (production only): the service worker caches the startup files on install, caches each
+  lazy file as it's fetched, and 5 s after startup the page posts `warm`, which fetches the remaining
+  lazy files 6 at a time (`event.waitUntil`, resumes on the next load if cut off).
+
+## Not done
+
+- `wasm-opt -Oz` on `nvim.wasm` (maybe 10–20% of the 2.2 MB); it means post-processing a build we
+  don't make.
+- Firefox and Safari aren't tested yet with lazy loading.
