@@ -158,4 +158,4 @@ intro screen renders.
   start itself ("An unknown error occurred when fetching the script"), even though `fetch()` of the same
   URL works. Start test servers through `.claude/launch.json` / `preview_start`.
 - `beforeinstallprompt` doesn't fire in the built-in browser, so the install flow and file handlers
-  need a by-hand test in Chrome/Edge.
+  were tested by hand in Chrome: both work (2026-11-26).

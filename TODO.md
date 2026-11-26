@@ -183,7 +183,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - [x] Icons: 192/512 PNG, maskable 512, SVG favicon, apple-touch-icon (`scripts/make-icons.mjs`)
 - [x] File handling: `file_handlers` for common text/code types + `launchQueue`; files open linked to
       disk like a drop. `launch_handler: focus-existing` sends them to the open window
-- [ ] Test the install flow and "Open with" by hand (the built-in test browser has no install support)
+- [x] Test the install flow and "Open with" by hand (the built-in test browser has no install support):
+      `:VimAnywhereInstall` and "Open with VimAnywhere" both work (tested by hand 2026-11-26)
 - [ ] Two windows (a tab and the app) run separate Neovims on the same `~` storage: last write wins.
       Detect with BroadcastChannel / Web Locks and warn, or make the second one read-only
 - [ ] Tell the user when a new version is ready (a waiting service worker) instead of only on next load
