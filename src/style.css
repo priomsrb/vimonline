@@ -262,3 +262,30 @@ body {
   pointer-events: none;
   z-index: 20;
 }
+
+#status progress {
+  display: block;
+  width: 100%;
+  min-width: 16rem;
+  height: 6px;
+  margin-top: 8px;
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+  appearance: none;
+  background: #444;
+  accent-color: #6aa9ff;
+}
+
+#status progress::-webkit-progress-bar {
+  background: #444;
+}
+
+#status progress::-webkit-progress-value {
+  background: #6aa9ff;
+  transition: width 0.15s;
+}
+
+#status progress::-moz-progress-bar {
+  background: #6aa9ff;
+}

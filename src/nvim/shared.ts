@@ -53,6 +53,8 @@ export type WorkerOutMessage =
   | { type: 'shared-state'; memory: SharedArrayBuffer; statePtr: number }
   | { type: 'fs'; change: FsOp }
   | { type: 'started' }
+  /** Bytes of Neovim's startup files downloaded so far (loaded === total when done). */
+  | { type: 'download'; loaded: number; total: number }
   | { type: 'stdout'; bytes: Uint8Array }
   | { type: 'stderr'; text: string }
   | { type: 'log'; level: 'info' | 'error'; text: string }

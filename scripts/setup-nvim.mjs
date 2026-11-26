@@ -16,11 +16,12 @@
 //   lazy/<path>.gz  every other runtime file, gzipped on its own. The worker fetches one the first
 //                   time Neovim reads it (synchronously: Neovim blocks the worker)
 //   fflate.js       the gunzip the worker uses for lazy files (a sync read can't use DecompressionStream)
+//   startup.json    sizes of the files above that Neovim needs to start, for the loading bar
 //
 // public/nvim/ is remade whenever .nvim/ changes or LAYOUT does.
 import { createHash } from 'node:crypto';
 import {
-  existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, copyFileSync,
+  existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, copyFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +32,7 @@ const RELEASE_API = 'https://api.github.com/repos/neovim/neovim/releases/tags/ni
 const ASSET = 'nvim-wasm-emscripten.zip';
 const WANTED = ['nvim.js', 'nvim.wasm', 'nvim.data'];
 /** Bump when the files in public/nvim/ change shape, so every checkout remakes them. */
-const LAYOUT = 3;
+const LAYOUT = 4;
 
 /**
  * Runtime files that go in runtime.gz rather than being fetched lazily: what Neovim reads while
@@ -191,6 +192,11 @@ function build() {
   length.writeUInt32LE(header.length);
   const runtime = gz(Buffer.concat([length, header, ...core]));
   writeFileSync(join(outDir, 'runtime.gz'), runtime);
+
+  // The files the worker downloads before Neovim starts, for its progress bar.
+  const startup = Object.fromEntries(['nvim.js', 'nvim.wasm.gz', 'runtime.gz', 'fflate.js']
+    .map((f) => [f, statSync(join(outDir, f)).size]));
+  writeFileSync(join(outDir, 'startup.json'), JSON.stringify({ files: startup }) + '\n');
 
   writeFileSync(join(outDir, '.nightly.json'), JSON.stringify({ ...info, layout: LAYOUT }, null, 2) + '\n');
   const js = Buffer.byteLength(nvimJs);

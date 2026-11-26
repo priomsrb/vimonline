@@ -47,17 +47,31 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'warm') event.waitUntil(warm());
+  if (event.data?.type === 'warm') event.waitUntil(warm(event.source));
 });
 
 let warming = null;
 
-/** Fetch the lazy runtime files this cache doesn't have yet, a few at a time. */
-function warm() {
+/**
+ * Fetch the lazy runtime files this cache doesn't have yet, a few at a time, telling the page that
+ * asked how far along it is ('warm-progress', shown in its corner indicator).
+ */
+function warm(client) {
   warming ??= (async () => {
     const nvim = await caches.open(NVIM_CACHE);
     const have = new Set((await nvim.keys()).map((r) => r.url));
     const todo = NVIM_LAZY_FILES.map((f) => BASE + f).filter((u) => !have.has(u));
+    const total = todo.length;
+    if (!total) return;
+    let done = 0;
+    let lastReport = 0;
+    const report = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastReport < 250) return;
+      lastReport = now;
+      client?.postMessage({ type: 'warm-progress', done, total });
+    };
+    report(true);
     const next = async () => {
       for (let url = todo.pop(); url; url = todo.pop()) {
         try {
@@ -67,9 +81,13 @@ function warm() {
         } catch {
           return; // offline: try again on the next load
         }
+        done++;
+        report();
       }
     };
     await Promise.all(Array.from({ length: 6 }, next));
+    done = total; // finished, or given up until the next load: either way the indicator goes away
+    report(true);
   })().finally(() => { warming = null; });
   return warming;
 }

@@ -18,8 +18,24 @@ const root = document.getElementById('editor')!;
 const statusEl = document.getElementById('status')!;
 const dropEl = document.getElementById('drop')!;
 const KEYS_HINT_DISMISSED = 'vimanywhere.keysHintDismissed';
+/** Corner indicator for background downloads (plugins, Neovim's runtime for offline use). */
+const progress = new Progress(document.body);
 
-function showStatus(text: string | null, isError = false, action?: { label: string; run: () => void }): void {
+type StatusAction = { label: string; run: () => void };
+
+/** What the status box says when the download bar isn't showing. */
+let lastStatus: [string | null, boolean, StatusAction | undefined] = ['Loading…', false, undefined];
+/** Is the startup download bar showing? (see showDownload) */
+let downloadBar = false;
+
+function showStatus(text: string | null, isError = false, action?: StatusAction): void {
+  lastStatus = [text, isError, action];
+  if (downloadBar && !isError) return; // the bar stays until the download is done
+  downloadBar = false;
+  renderStatus(text, isError, action);
+}
+
+function renderStatus(text: string | null, isError = false, action?: StatusAction): void {
   statusEl.hidden = text === null;
   statusEl.textContent = text ?? '';
   statusEl.classList.toggle('error', isError);
@@ -30,6 +46,39 @@ function showStatus(text: string | null, isError = false, action?: { label: stri
     b.addEventListener('click', action.run);
     statusEl.append(' ', b);
   }
+}
+
+/** Don't show the bar when the download is quick (e.g. from the offline cache). */
+const DOWNLOAD_BAR_DELAY_MS = 300;
+let downloadStarted = 0;
+let downloadLatest = { loaded: 0, total: 0 };
+
+const mb = (n: number) => (n / 1e6).toFixed(1);
+
+/** Progress of Neovim's startup download: a bar in the status box if it takes a while. */
+function showDownload(loaded: number, total: number): void {
+  downloadLatest = { loaded, total };
+  if (!total) return;
+  if (loaded >= total) {
+    if (downloadBar) {
+      downloadBar = false;
+      renderStatus(...lastStatus);
+    }
+    return;
+  }
+  if (!downloadStarted) {
+    downloadStarted = performance.now();
+    setTimeout(() => showDownload(downloadLatest.loaded, downloadLatest.total), DOWNLOAD_BAR_DELAY_MS);
+  }
+  if (performance.now() - downloadStarted < DOWNLOAD_BAR_DELAY_MS) return;
+  if (lastStatus[1]) return; // an error is showing
+  downloadBar = true;
+  renderStatus(`Downloading Neovim… ${mb(loaded)} of ${mb(total)} MB`);
+  const bar = document.createElement('progress');
+  bar.max = total;
+  bar.value = loaded;
+  bar.setAttribute('aria-label', 'Download progress');
+  statusEl.append(bar);
 }
 
 function storageGet(key: string): string | null {
@@ -191,6 +240,7 @@ async function boot(): Promise<void> {
       }
     },
   });
+  editor.nvim.onDownload = showDownload;
   hint = new Hint(document.body);
   files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
   files.setPending(pendingLinks);
@@ -198,7 +248,7 @@ async function boot(): Promise<void> {
     installPluginsAfterRestart();
     return restart();
   });
-  plugins = new PluginService(editor.nvim, new Progress(document.body), (text, error) => editor.message(text, error));
+  plugins = new PluginService(editor.nvim, progress,(text, error) => editor.message(text, error));
   const missingPlugins = watchMissingPlugins(editor, plugins, hint, () => restart());
 
   // Persist changes Neovim makes to its files. Never in ?fresh mode, so it can't clobber saved state.
@@ -280,7 +330,7 @@ if (!crossOriginIsolated) {
     );
   });
 } else {
-  registerServiceWorker();
+  registerServiceWorker(progress);
   boot().catch((e) => {
     console.error(e);
     showStatus(`Neovim failed to start: ${errorText(e)}`, true);

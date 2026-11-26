@@ -22,6 +22,7 @@ What's in `nvim.data`: `syntax/` 7.8 MB, `doc/` 5.9 MB, `lua/vim` 3.3 MB, `autol
 | `nvim.wasm.gz` | 2.2 MB | startup |
 | `runtime.gz` | 0.6 MB (177 files, 2.3 MB unpacked) | startup |
 | `fflate.js` | 33 KB | startup |
+| `startup.json` | sizes of the startup files, for the loading bar | startup |
 | `lazy/runtime/**.gz` | 2,017 files, 5.9 MB in all | on first read, then in the background |
 
 So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
@@ -46,7 +47,13 @@ So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
   `queries/` files (10–40 ms each in dev). A file that should be core just costs a small extra fetch.
 - **Offline** (production only): the service worker caches the startup files on install, caches each
   lazy file as it's fetched, and 5 s after startup the page posts `warm`, which fetches the remaining
-  lazy files 6 at a time (`event.waitUntil`, resumes on the next load if cut off).
+  lazy files 6 at a time (`event.waitUntil`, resumes on the next load if cut off). It posts
+  `warm-progress` back, shown as a percentage in the corner indicator.
+- **Loading bar:** the worker fetches all startup files in parallel (`nvim.js` and `fflate.js` as blob
+  URLs so they're downloaded once, the wasm with `compileStreaming` so it compiles while it downloads)
+  and counts bytes as they arrive, before decompression, against the sizes in `startup.json` (not
+  Content-Length, which is the compressed size when the host compresses). The page shows a bar only if
+  the download is still going after 300 ms, so a cached start doesn't flash one.
 
 ## Not done
 

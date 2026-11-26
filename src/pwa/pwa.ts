@@ -1,5 +1,7 @@
 // Installable app: service worker registration, the install prompt and files opened from the OS.
 
+import type { Progress, ProgressTask } from '../ui/progress';
+
 const RELOADED_KEY = 'vimanywhere.isolationReload';
 /** Wait this long after startup before downloading the rest of Neovim's runtime in the background. */
 const WARM_DELAY_MS = 5000;
@@ -13,8 +15,21 @@ function register(): Promise<ServiceWorkerRegistration> {
 }
 
 /** Register the service worker in the background (offline cache). */
-export function registerServiceWorker(): void {
+export function registerServiceWorker(progress: Progress): void {
   if (!swEnabled) return;
+  // The service worker reports its background download ('warm') as it goes.
+  let task: ProgressTask | null = null;
+  navigator.serviceWorker.addEventListener('message', (ev) => {
+    const msg = ev.data as { type?: string; done: number; total: number } | null;
+    if (msg?.type !== 'warm-progress') return;
+    if (msg.done >= msg.total) {
+      task?.done();
+      task = null;
+      return;
+    }
+    task ??= progress.task('Neovim runtime for offline use', { background: true });
+    task(`${Math.floor((msg.done / msg.total) * 100)}%`);
+  });
   try { sessionStorage.removeItem(RELOADED_KEY); } catch { /* storage blocked */ }
   register().catch((e) => console.warn('service worker registration failed', e));
   // Neovim's runtime files load lazily; once startup is done, have the rest fetched for offline use.

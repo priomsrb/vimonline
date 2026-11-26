@@ -207,24 +207,60 @@ function watchFs() {
 /** @param {Uint8Array} b */
 const isGzip = (b) => b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
 
-/** Fetch a gzipped file as a decompressed stream. @param {string} url */
-async function fetchGunzipped(url) {
+// Startup download progress, for the page's loading bar. Bytes are counted as they arrive, before
+// decompression, against the file sizes setup-nvim.mjs wrote to startup.json (Content-Length can't
+// be used: it's the compressed size when the host compresses).
+const download = { loaded: 0, total: 0, lastPost: 0 };
+
+/** @param {boolean} [force] */
+function postDownload(force) {
+  const now = Date.now();
+  if (!force && now - download.lastPost < 100) return;
+  download.lastPost = now;
+  post({ type: 'download', loaded: Math.min(download.loaded, download.total), total: download.total });
+}
+
+/** Fetch a file, counting its bytes as downloaded. @param {string} url */
+async function fetchCounted(url) {
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`${res.status} fetching ${url}`);
-  const [peek, body] = res.body.tee();
+  return res.body.pipeThrough(new TransformStream({
+    transform(chunk, ctrl) {
+      download.loaded += chunk.length;
+      if (download.total) postDownload();
+      ctrl.enqueue(chunk);
+    },
+  }));
+}
+
+/** Fetch a gzipped file as a decompressed stream. @param {string} url */
+async function fetchGunzipped(url) {
+  const [peek, body] = (await fetchCounted(url)).tee();
   const reader = peek.getReader();
   const { value } = await reader.read();
   reader.cancel().catch(() => {});
   return value && isGzip(value) ? body.pipeThrough(new DecompressionStream('gzip')) : body;
 }
 
+/** A script as a blob: URL, so it's downloaded once, with progress, and run with importScripts. */
+async function fetchScript(/** @type {string} */ url) {
+  const blob = await new Response(await fetchCounted(url)).blob();
+  return URL.createObjectURL(new Blob([blob], { type: 'text/javascript' }));
+}
+
+/** Compiles while it downloads; imports aren't needed until instantiateWasm. */
+async function compileWasm() {
+  const body = await fetchGunzipped(NVIM_BASE + 'nvim.wasm.gz');
+  return WebAssembly.compileStreaming(new Response(body, { headers: { 'Content-Type': 'application/wasm' } }));
+}
+
+/** @type {Promise<WebAssembly.Module>} */ let wasmModule;
+
 /** @param {any} imports @param {(inst: WebAssembly.Instance, mod: WebAssembly.Module) => void} done */
 function instantiateWasm(imports, done) {
   (async () => {
-    const body = await fetchGunzipped(NVIM_BASE + 'nvim.wasm.gz');
-    const res = new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
-    const { instance, module } = await WebAssembly.instantiateStreaming(res, imports);
-    done(instance, module);
+    const module = await wasmModule;
+    done(await WebAssembly.instantiate(module, imports), module);
   })().catch((e) => log(`loading nvim.wasm failed: ${e?.message ?? e}`, 'error'));
   return {};
 }
@@ -304,9 +340,21 @@ async function start(msg) {
   ringData = new Uint8Array(msg.ring, RING_HEADER_BYTES);
   // @ts-ignore
   self.VIMANYWHERE_LOG_LAZY = msg.logLazy;
+  // Everything Neovim needs to start is fetched in parallel. Without startup.json (an older
+  // public/nvim/) there's no total, so no progress is reported.
+  const sizes = fetch(NVIM_BASE + 'startup.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j?.files) return;
+    download.total = Object.values(j.files).reduce((a, b) => a + b, 0);
+    postDownload(true);
+  }).catch(() => {});
+  wasmModule = compileWasm();
   const runtime = fetchRuntime();
-  runtime.catch(() => {}); // awaited below
-  importScripts(NVIM_BASE + 'nvim.js', NVIM_BASE + 'fflate.js');
+  const scripts = Promise.all([fetchScript(NVIM_BASE + 'nvim.js'), fetchScript(NVIM_BASE + 'fflate.js')]);
+  for (const p of [wasmModule, runtime, scripts]) p.catch(() => {}); // awaited below
+  Promise.all([sizes, wasmModule, runtime, scripts]).then(() => {
+    if (download.total) { download.loaded = download.total; postDownload(true); }
+  }, () => {});
+  importScripts(...(await scripts));
 
   // @ts-ignore -- global defined by nvim.js
   mod = await createNvim({
