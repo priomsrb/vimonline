@@ -109,17 +109,22 @@ async function cached(path) {
 }
 
 async function respond(req, url) {
+  const path = url.href.startsWith(BASE) ? url.pathname.slice(new URL(BASE).pathname.length) : '';
   if (req.mode === 'navigate') {
-    // Network first, so a new deploy shows up on the next load; the cached page when offline.
+    // The app's page comes from the cache, so a reload never waits for the network, however slow
+    // it is. A new deploy still gets here: it comes with a new sw.js (which names every file's hash),
+    // the browser checks for one on each navigation, and once it's installed the page offers a reload
+    // (onAppUpdated in pwa.ts).
+    const page = (path === '' || path === 'index.html') && (await cached('index.html'));
+    if (page) return isolate(page);
     try {
       return isolate(await fetch(req));
     } catch (e) {
-      const page = await cached('index.html');
-      if (page) return isolate(page);
+      const fallback = await cached('index.html');
+      if (fallback) return isolate(fallback);
       throw e;
     }
   }
-  const path = url.href.startsWith(BASE) ? url.pathname.slice(new URL(BASE).pathname.length) : '';
   const hit = path && (await cached(path));
   if (hit) return isolate(hit);
   const res = await fetch(req);

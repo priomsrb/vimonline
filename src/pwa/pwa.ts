@@ -14,6 +14,15 @@ function register(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
 }
 
+let appUpdated = false;
+const updateListeners = new Set<() => void>();
+
+/** Call `fn` once a new version of the app is installed and a reload would start it. */
+export function onAppUpdated(fn: () => void): void {
+  if (appUpdated) fn();
+  else updateListeners.add(fn);
+}
+
 /** Register the service worker in the background (offline cache). */
 export function registerServiceWorker(progress: Progress): void {
   if (!swEnabled) return;
@@ -30,6 +39,14 @@ export function registerServiceWorker(progress: Progress): void {
     task ??= progress.task('Neovim runtime for offline use', { background: true });
     task(`${Math.floor((msg.done / msg.total) * 100)}%`);
   });
+  // The page comes from the cache (see sw.js), so a new deploy shows up as a new service worker taking
+  // over this page. Not on the first visit: then the first service worker takes over, nothing changed.
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      appUpdated = true;
+      for (const fn of updateListeners) fn();
+    }, { once: true });
+  }
   try { sessionStorage.removeItem(RELOADED_KEY); } catch { /* storage blocked */ }
   register().catch((e) => console.warn('service worker registration failed', e));
   // Neovim's runtime files load lazily; once startup is done, have the rest fetched for offline use.

@@ -12,7 +12,7 @@ import type { PreloadEntry } from './nvim/shared';
 import { Progress, type ProgressTask } from './ui/progress';
 import { PluginService } from './plugins/plugins';
 import { askForToken, installPluginsAfterRestart, watchMissingPlugins } from './plugins/plugins-ui';
-import { install, isolateWithServiceWorker, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
+import { install, isolateWithServiceWorker, onAppUpdated, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
 
 const root = document.getElementById('editor')!;
 const statusEl = document.getElementById('status')!;
@@ -342,6 +342,11 @@ async function boot(): Promise<void> {
   onLaunchFiles((handles) => {
     files.openHandles(handles).catch((e) => editor.message(errorText(e), true));
   });
+  onAppUpdated(() => hint.show(
+    ['A new version of VimAnywhere is ready.'],
+    [{ label: 'Reload', run: () => void restart(location.href) }],
+    () => editor.focus(),
+  ));
   if (files.pendingCount) showReconnectHint(editor, files, hint);
   else if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
 

@@ -86,5 +86,7 @@ tick items off as they land, and add new items you discover.
 - Prefer small modules with clear boundaries under `src/`: `nvim/`, `ui/`, later `storage/`, `plugins/`.
 - Debugging: the page exposes `window.editor`; `editor.nvim.request('nvim_exec_lua', [code, args])`
   is the quickest way to inspect Neovim state.
+- The service worker serves `index.html` cache-first (a reload never waits for the network; a new
+  deploy shows a Reload hint): test production changes on a fresh origin or expect them one reload late.
 - Record spike results and non-obvious findings in `docs/`.
 - Commit messages: short imperative subject; explain *why* in the body when not obvious.
