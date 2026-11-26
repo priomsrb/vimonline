@@ -147,3 +147,15 @@ intro screen renders.
   installed during startup in about 10 s.
 - Silent failures (`silent! au! filetypedetect *` in `filetype off`) set `v:errmsg`: the startup error
   check now looks at the message history instead.
+
+## Phase 7 findings (PWA)
+
+- A service worker can make a page cross-origin isolated on a host that sends no COOP/COEP: it re-wraps
+  every same-origin response with the headers, then the page reloads once it's controlled. Tested with
+  a plain Node static server (no headers): first load not isolated, automatic reload, Neovim runs.
+- Offline: with the server stopped, a reload is served from the caches and Neovim starts normally.
+- The Claude app's built-in browser refuses to register a service worker from a server it didn't
+  start itself ("An unknown error occurred when fetching the script"), even though `fetch()` of the same
+  URL works. Start test servers through `.claude/launch.json` / `preview_start`.
+- `beforeinstallprompt` doesn't fire in the built-in browser, so the install flow and file handlers
+  need a by-hand test in Chrome/Edge.

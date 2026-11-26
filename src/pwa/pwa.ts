@@ -1,0 +1,104 @@
+// Installable app: service worker registration, the install prompt and files opened from the OS.
+
+const RELOADED_KEY = 'vimanywhere.isolationReload';
+
+/** Service workers only run in production builds (in dev they'd cache Vite's modules). */
+const swEnabled = import.meta.env.PROD && 'serviceWorker' in navigator;
+
+function register(): Promise<ServiceWorkerRegistration> {
+  const base = import.meta.env.BASE_URL;
+  return navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
+}
+
+/** Register the service worker in the background (offline cache). */
+export function registerServiceWorker(): void {
+  if (!swEnabled) return;
+  try { sessionStorage.removeItem(RELOADED_KEY); } catch { /* storage blocked */ }
+  register().catch((e) => console.warn('service worker registration failed', e));
+}
+
+/**
+ * The page isn't cross-origin isolated (the host doesn't send COOP/COEP). The service worker adds
+ * those headers, so once it controls the page a reload fixes it. Returns false when that can't
+ * help (no service worker, or we already tried), so the caller shows the error instead.
+ */
+export async function isolateWithServiceWorker(): Promise<boolean> {
+  if (!swEnabled) return false;
+  try {
+    if (sessionStorage.getItem(RELOADED_KEY)) return false;
+    sessionStorage.setItem(RELOADED_KEY, '1');
+  } catch {
+    return false; // can't guard against a reload loop
+  }
+  try {
+    await register();
+    if (!navigator.serviceWorker.controller) {
+      await new Promise<void>((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
+      });
+    }
+  } catch (e) {
+    console.warn('service worker registration failed', e);
+    return false;
+  }
+  location.reload();
+  return true;
+}
+
+// --- Install prompt -------------------------------------------------------------------------
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+let installEvent: BeforeInstallPromptEvent | null = null;
+const installListeners = new Set<() => void>();
+
+// Chromium fires this when the app can be installed. We never prompt on our own: the event is kept
+// for the install button in the keys hint and :VimAnywhereInstall.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e as BeforeInstallPromptEvent;
+  for (const fn of installListeners) fn();
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  for (const fn of installListeners) fn();
+});
+
+export const install = {
+  /** Can we show the browser's install dialog right now? */
+  get available(): boolean {
+    return installEvent !== null;
+  },
+  onChange(fn: () => void): void {
+    installListeners.add(fn);
+  },
+  /** Show the browser's install dialog. Needs a user gesture. */
+  async prompt(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+    const e = installEvent;
+    if (!e) return 'unavailable';
+    installEvent = null; // each event can prompt only once
+    await e.prompt();
+    const { outcome } = await e.userChoice;
+    return outcome;
+  },
+};
+
+// --- Files opened with the installed app ("Open with VimAnywhere") ------------------------
+
+interface LaunchParams {
+  files: readonly FileSystemHandle[];
+}
+interface LaunchQueue {
+  setConsumer(fn: (params: LaunchParams) => void): void;
+}
+
+/** Call `open` with the files the OS asks the installed app to open (manifest file_handlers). */
+export function onLaunchFiles(open: (handles: FileSystemHandle[]) => void): void {
+  const queue = (window as Window & { launchQueue?: LaunchQueue }).launchQueue;
+  queue?.setConsumer((params) => {
+    if (params.files.length) open([...params.files]);
+  });
+}

@@ -175,6 +175,13 @@ export class FileManager {
     await this.open(paths);
   }
 
+  /** Open files handed over by the OS ("Open with" the installed app). */
+  async openHandles(handles: FileSystemHandle[]): Promise<void> {
+    const paths = [];
+    for (const h of handles) paths.push(await this.openHandle(h as DroppedHandle));
+    await this.open(paths);
+  }
+
   async openFolder(): Promise<void> {
     if (window.showDirectoryPicker) {
       const handle = await window.showDirectoryPicker({ mode: 'readwrite' }).catch(ignoreAbort);
@@ -223,7 +230,8 @@ export class FileManager {
   /** Link a disk handle, copy its contents in, return the path to open. */
   private async openHandle(handle: DroppedHandle): Promise<string> {
     const link = await this.links.add(handle);
-    if (!(await this.links.permitted(link, true))) {
+    // Asking needs a user gesture, which files opened from the OS don't come with.
+    if (!(await this.links.permitted(link, true).catch(() => false))) {
       // Read-only access still works for opening; writing will ask again.
       this.message(`${handle.name}: no permission to save changes back to disk yet.`);
     }

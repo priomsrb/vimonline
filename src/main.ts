@@ -12,6 +12,7 @@ import type { PreloadEntry } from './nvim/shared';
 import { Progress } from './ui/progress';
 import { PluginService } from './plugins/plugins';
 import { askForToken, installPluginsAfterRestart, watchMissingPlugins } from './plugins/plugins-ui';
+import { install, isolateWithServiceWorker, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
 
 const root = document.getElementById('editor')!;
 const statusEl = document.getElementById('status')!;
@@ -58,7 +59,8 @@ function showKeysHint(editor: Editor, hint: Hint): void {
     case 'tab':
       lines.push('Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N for itself here. ' + aliasLine);
       if (keyboardLockSupported && s.mode === 'tab') {
-        lines.push('To get every key, go fullscreen (F11) or install VimAnywhere as an app.');
+        lines.push('To get every key, install VimAnywhere as an app or go fullscreen (F11).');
+        if (install.available) actions.push({ label: 'Install app', run: () => void installApp(editor) });
         actions.push({ label: 'Go fullscreen', run: () => editor.toggleFullscreen() });
       }
       break;
@@ -67,6 +69,25 @@ function showKeysHint(editor: Editor, hint: Hint): void {
     storageSet(KEYS_HINT_DISMISSED, '1');
     editor.focus();
   });
+}
+
+/** :VimAnywhereInstall and the hint's Install button: the browser's own install dialog, if it has one. */
+async function installApp(editor: Editor): Promise<void> {
+  if (editor.shortcuts.mode === 'app') {
+    editor.message('VimAnywhere is already running as an installed app.');
+    return;
+  }
+  const outcome = await install.prompt();
+  if (outcome === 'accepted') {
+    editor.message('Installed. Open VimAnywhere from your apps: every key, including Ctrl+W, goes to Neovim there.');
+  } else if (outcome === 'unavailable') {
+    editor.message(
+      keyboardLockSupported
+        ? "The browser isn't offering to install right now (it may already be installed). Try the install icon in the address bar, or the browser menu."
+        : "This browser can't install VimAnywhere as an app. Chrome and Edge can.",
+    );
+  }
+  editor.focus();
 }
 
 function showReconnectHint(editor: Editor, files: FileManager, hint: Hint): void {
@@ -166,6 +187,7 @@ async function boot(): Promise<void> {
         case 'reconnect': run(files.reconnect()); break;
         case 'configremove': run(confirmRemoveConfig(editor, () => restart())); break;
         case 'githubtoken': run(askForToken(editor, plugins)); break;
+        case 'install': run(installApp(editor)); break;
       }
     },
   });
@@ -235,6 +257,10 @@ async function boot(): Promise<void> {
       () => editor.focus(),
     );
   }
+  // Files opened from the OS with the installed app (manifest file_handlers).
+  onLaunchFiles((handles) => {
+    files.openHandles(handles).catch((e) => editor.message(errorText(e), true));
+  });
   if (files.pendingCount) showReconnectHint(editor, files, hint);
   else if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
 
@@ -243,12 +269,18 @@ async function boot(): Promise<void> {
 }
 
 if (!crossOriginIsolated) {
-  showStatus(
-    'This page is not cross-origin isolated, so Neovim cannot run. ' +
-    'Serve it with the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp.',
-    true,
-  );
+  // The host doesn't send COOP/COEP. The service worker adds them, after one reload.
+  showStatus('Setting up…');
+  void isolateWithServiceWorker().then((reloading) => {
+    if (reloading) return;
+    showStatus(
+      'This page is not cross-origin isolated, so Neovim cannot run. ' +
+      'Serve it with the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp.',
+      true,
+    );
+  });
 } else {
+  registerServiceWorker();
   boot().catch((e) => {
     console.error(e);
     showStatus(`Neovim failed to start: ${errorText(e)}`, true);

@@ -171,15 +171,26 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 
 ## Phase 7 — PWA (optional install)
 
-- [ ] Web app manifest + service worker (offline cache of app + wasm)
-- [ ] Install prompt (opt-in, never forced)
-- [ ] Recommend installing on Chromium: the installed app window gets all keys incl. Ctrl+W/T/N (Phase 0)
-- [ ] Ship full-size PNG icons (192/512) so Chrome offers its own install prompt
-- [ ] File handling: register as handler for text files (`file_handlers`) where supported
+- [x] Web app manifest + service worker (offline cache of app + wasm). `scripts/vite-sw.mjs` writes
+      `dist/sw.js` with the file list at build time; Neovim's ~31 MB has its own cache, versioned by
+      content hash, so app updates don't download it again. Pages are network-first, everything else
+      cache-first. Production builds only (dev would cache Vite's modules)
+- [x] The service worker adds COOP/COEP to what it serves, so static hosts that can't set headers
+      (GitHub Pages) work after one automatic reload (guarded against reload loops)
+- [x] Install prompt (opt-in, never forced): `beforeinstallprompt` is kept for an **Install app** button in
+      the keys hint and `:VimAnywhereInstall`
+- [x] Recommend installing on Chromium: the keys hint offers it alongside fullscreen
+- [x] Icons: 192/512 PNG, maskable 512, SVG favicon, apple-touch-icon (`scripts/make-icons.mjs`)
+- [x] File handling: `file_handlers` for common text/code types + `launchQueue`; files open linked to
+      disk like a drop. `launch_handler: focus-existing` sends them to the open window
+- [ ] Test the install flow and "Open with" by hand (the built-in test browser has no install support)
+- [ ] Two windows (a tab and the app) run separate Neovims on the same `~` storage: last write wins.
+      Detect with BroadcastChannel / Web Locks and warn, or make the second one read-only
+- [ ] Tell the user when a new version is ready (a waiting service worker) instead of only on next load
 
 ## Phase 8 — Accounts & cloud (final step)
 
-- [ ] Choose backend / hosting (must send COOP/COEP headers)
+- [ ] Choose backend / hosting (COOP/COEP headers preferred; the service worker covers hosts without them)
 - [ ] Login
 - [ ] Per-user settings and config sync
 - [ ] Online file storage (storage layer already abstracted in Phase 3)

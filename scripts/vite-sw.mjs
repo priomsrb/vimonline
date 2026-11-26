@@ -1,0 +1,49 @@
+// Vite plugin: after a build, writes dist/sw.js from src/pwa/sw.js with the list of files to cache.
+// Neovim's files (nvim/*) and the rest of the app are versioned separately by content hash, so an
+// app update doesn't make every user download Neovim's ~31 MB again.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+
+/** Files never worth caching (the worker itself, checksum stamps, source maps). */
+const SKIP = [/^sw\.js$/, /(^|\/)\.[^/]*$/, /\.map$/];
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+function hashOf(root, files) {
+  const h = createHash('sha256');
+  for (const f of files) h.update(f).update('\0').update(readFileSync(join(root, f)));
+  return h.digest('hex').slice(0, 12);
+}
+
+/** @returns {import('vite').Plugin} */
+export function serviceWorker({ source }) {
+  let outDir = 'dist';
+  return {
+    name: 'vimanywhere-sw',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    closeBundle() {
+      const files = walk(outDir)
+        .map((p) => relative(outDir, p).split(sep).join('/'))
+        .filter((f) => !SKIP.some((re) => re.test(f)))
+        .sort();
+      const nvim = files.filter((f) => f.startsWith('nvim/'));
+      const app = files.filter((f) => !f.startsWith('nvim/'));
+      const sw = readFileSync(source, 'utf8')
+        .replace('// @ts-nocheck\n', '')
+        .replace('__APP_FILES__', JSON.stringify(app))
+        .replace('__NVIM_FILES__', JSON.stringify(nvim))
+        .replace('__APP_VERSION__', hashOf(outDir, app))
+        .replace('__NVIM_VERSION__', hashOf(outDir, nvim));
+      writeFileSync(join(outDir, 'sw.js'), sw);
+    },
+  };
+}

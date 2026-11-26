@@ -49,6 +49,12 @@ tick items off as they land, and add new items you discover.
   no proxy or backend). Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
   are replaced by `src/nvim/plug.vim`, which is sourced as `/vimanywhere/autoload/*.vim` (Vim requires
   `plug#begin` to live in `autoload/plug.vim`).
+- **PWA:** `public/manifest.webmanifest` + `src/pwa/sw.js` (plain JS, not bundled: `scripts/vite-sw.mjs`
+  copies it to `dist/sw.js` after a build and fills in the file lists and cache versions). It caches the
+  app and Neovim (separate caches, content-hashed) and adds COOP/COEP to what it serves, so header-less
+  hosts work after one reload (`src/pwa/pwa.ts`). It's off in dev. Cross-origin requests (plugin
+  downloads) are never touched. `src/pwa/pwa.ts` also keeps `beforeinstallprompt` (opt-in install) and
+  feeds `launchQueue` files (manifest `file_handlers`) to `FileManager.openHandles`.
 - **RPC gotcha:** while Neovim handles a request from the page, a `vim.wait()` inside it never sees a
   reply the page sends back as another request. Lua that must wait for the page uses `rpcrequest`
   (nested requests do work); keep page → Neovim requests short.
@@ -57,7 +63,8 @@ tick items off as they land, and add new items you discover.
 
 - **Static site only** for now. No server-side code.
 - **Cross-origin isolation is required** (SharedArrayBuffer): the dev server must send
-  `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
+  `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
+  (production builds also get them from the service worker).
 - **Chromium is the primary target**, but Firefox and Safari must still load and edit;
   feature-detect (File System Access API, Keyboard Lock, etc.) and degrade gracefully.
   Never gate the whole app on a Chromium-only API.

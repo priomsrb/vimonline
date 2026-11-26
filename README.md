@@ -6,7 +6,8 @@ Planned features: drag & drop files, save back to disk (Chromium) or browser sto
 session restore, `.vimrc` / `init.lua` support with automatic plugin install, optional PWA
 install. See [TODO.md](TODO.md) for the plan and status.
 
-Status: Phase 6: Neovim runs in the page with your files, session, config and plugins.
+Status: Phase 7: Neovim runs in the page with your files, session, config and plugins, works
+offline, and can be installed as an app.
 
 ## Files
 
@@ -63,6 +64,14 @@ In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. VimAnywher
 - **Install as an app** (Chrome/Edge): every key reaches Neovim without fullscreen.
 - `:VimAnywhereKeys` explains what applies right now.
 
+## Install and offline
+
+- **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or
+  the browser's own install icon. It's never required. The app window gets every key, and you can
+  open text files with it from your file manager ("Open with VimAnywhere"); they stay linked to disk.
+- **Offline:** after the first visit, VimAnywhere (Neovim included, about 31 MB) is cached and starts
+  without a network connection. Plugin downloads still need one.
+
 ## Run it
 
 Requires Node.js 20+.
@@ -72,12 +81,16 @@ npm install
 npm run dev      # http://localhost:5173
 ```
 
-`npm run build` writes a static site to `dist/`. It must be served with these headers, or
-Neovim can't start (it needs SharedArrayBuffer):
+`npm run build` writes a static site to `dist/`. Neovim needs SharedArrayBuffer, so the page must be
+served with these headers:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-`npm run preview` serves `dist/` with them.
+`npm run preview` serves `dist/` with them. On a host that can't set headers (GitHub Pages, for
+one), the service worker adds them: the first visit reloads once by itself. The service worker only
+runs in production builds, not in `npm run dev`.
+
+`node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
