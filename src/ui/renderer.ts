@@ -117,7 +117,14 @@ export class GridRenderer {
   /** Grid size that fits the given CSS pixel area. */
   fit(width: number, height: number): { cols: number; rows: number } {
     // Browser zoom changes devicePixelRatio, and the cell height is snapped to device pixels.
-    if ((window.devicePixelRatio || 1) !== this.dpr) this.measure();
+    // The canvas has to be reallocated at the new ratio too: the grid size may not change, and then
+    // nothing else would, leaving a canvas drawn at one ratio and sized for the other.
+    if ((window.devicePixelRatio || 1) !== this.dpr) {
+      this.measure();
+      this.resizeCanvas();
+      this.markAllDirty();
+      this.paint();
+    }
     return {
       cols: Math.max(10, Math.floor(width / this.cellWidth)),
       rows: Math.max(3, Math.floor(height / this.cellHeight)),
