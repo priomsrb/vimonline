@@ -29,7 +29,7 @@ Results: [docs/spikes.md](docs/spikes.md)
 ## Phase 1 — Core editor in the page
 
 - [x] Project scaffold: static site, Vite + TypeScript, dev/preview servers sending COOP/COEP headers
-- [x] Pinned Neovim wasm zip vendored in `vendor/nvim-wasm/` (sha256-checked); `npm run setup` extracts it to `public/nvim/`
+- [x] `npm run setup` downloads the latest Neovim wasm nightly into `public/nvim/` once (sha256-checked against GitHub's digest); `npm run nvim:update` replaces it
 - [x] Neovim in a Web Worker (`public/nvim-worker.js`, plain JS so Emscripten's pthread workers can reload it);
   own msgpack codec + RPC client with requests, notifications and Neovim→page requests
 - [x] Startup time: ~0.3 s to ready on a warm cache (was ~8.5 s in the upstream demo, mostly its logging)

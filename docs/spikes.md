@@ -13,7 +13,7 @@ prebuilt `nvim-wasm-emscripten.zip`:
   (`index.html`, `app.js`, `rpc.js`, `msgpackrpc.js`, `nvim-worker.js`).
 - Tested build: `NVIM v0.13.0-dev+zig`, nightly published 2026-11-25T05:21Z,
   zip sha256 `783b35fc71271237142f2033dba99aa546bd84e7ae13c32c1de6a09ee1ee8037`.
-  (Nightly is overwritten daily — we should mirror the exact zip we pin.)
+  (Nightly is overwritten daily, so we don't pin it: each checkout downloads it once and keeps it until `npm run nvim:update`.)
 - Built from source with Zig ≥ 0.17.0 + emsdk 6.0.2 (`.github/scripts/build_wasm.sh`). We only need
   this if we must patch Neovim; the source is shallow-cloned in `.toolchain/neovim` (git-ignored).
 - Hosting: needs COOP/COEP (SharedArrayBuffer + pthreads). `spikes/serve.mjs` sends them.

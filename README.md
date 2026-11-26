@@ -93,4 +93,12 @@ Cross-Origin-Embedder-Policy: require-corp
 one), the service worker adds them: the first visit reloads once by itself. The service worker only
 runs in production builds, not in `npm run dev`.
 
+The first `npm run dev`/`build` downloads Neovim's latest nightly wasm build (about 8 MB) into
+`public/nvim/` and keeps it. `npm run nvim:update` replaces it with the newest nightly.
+
 `node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
+
+## License
+
+[MIT](LICENSE). The Neovim build that VimAnywhere downloads and serves is Neovim's own, under the
+[Apache 2.0 and Vim licenses](https://github.com/neovim/neovim/blob/master/LICENSE.txt).

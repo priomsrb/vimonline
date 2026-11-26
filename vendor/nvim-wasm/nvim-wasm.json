@@ -1,8 +1,0 @@
-{
-  "file": "nvim-wasm-emscripten-2026-11-25.zip",
-  "sha256": "783b35fc71271237142f2033dba99aa546bd84e7ae13c32c1de6a09ee1ee8037",
-  "nvimVersion": "0.13.0-dev+zig",
-  "source": "https://github.com/neovim/neovim/releases/download/nightly/nvim-wasm-emscripten.zip",
-  "publishedAt": "2026-11-25T05:21:00Z",
-  "note": "Nightly is overwritten daily, so the exact zip is vendored here. Only nvim.js, nvim.wasm and nvim.data are used."
-}

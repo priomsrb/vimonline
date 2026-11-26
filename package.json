@@ -3,9 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "description": "Real Neovim in the browser, compiled to WebAssembly",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/priomsrb/vimanywhere.git"
+  },
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup-nvim.mjs",
+    "nvim:update": "node scripts/setup-nvim.mjs --update",
     "predev": "node scripts/setup-nvim.mjs",
     "dev": "vite",
     "prebuild": "node scripts/setup-nvim.mjs",

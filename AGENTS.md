@@ -12,9 +12,10 @@ tick items off as they land, and add new items you discover.
 
 ## Architecture
 
-- **Neovim wasm** is the official nightly `wasm32-emscripten` build, vendored as a zip in
-  `vendor/nvim-wasm/` (pinned by sha256). `npm run setup` (run automatically by `dev`/`build`)
-  extracts it to `public/nvim/` (git-ignored).
+- **Neovim wasm** is the official nightly `wasm32-emscripten` build. It isn't committed:
+  `npm run setup` (run automatically by `dev`/`build`) downloads the latest nightly into
+  `public/nvim/` (git-ignored) only when that folder is empty, so each checkout keeps its build until
+  `npm run nvim:update`. `public/nvim/.nightly.json` records which nightly it is.
 - **Worker:** `public/nvim-worker.js` is plain JS on purpose. Emscripten starts pthreads by loading
   the worker's own URL as a classic script, so it can't be bundled or contain ES imports, and it's
   wrapped in an IIFE because it shares the global scope with `nvim.js`.
@@ -79,8 +80,7 @@ tick items off as they land, and add new items you discover.
 ## Conventions
 
 - TypeScript, Vite. `npm run dev` (port 5173), `npm run build`, `npm run preview` (port 4173),
-  `npm run typecheck`. To update Neovim, replace the zip in `vendor/nvim-wasm/` and its sha256 in
-  `nvim-wasm.json`.
+  `npm run typecheck`. To move to the latest Neovim nightly, run `npm run nvim:update`.
 - Prefer small modules with clear boundaries under `src/`: `nvim/`, `ui/`, later `storage/`, `plugins/`.
 - Debugging: the page exposes `window.editor`; `editor.nvim.request('nvim_exec_lua', [code, args])`
   is the quickest way to inspect Neovim state.
