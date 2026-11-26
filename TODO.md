@@ -49,7 +49,10 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [ ] Test IME (CJK) and dead keys by hand
 - [x] Mouse → `nvim_input_mouse` (click, drag, wheel, right/middle)
 - [x] Clipboard: `+`/`*` registers ↔ Clipboard API via a `g:clipboard` provider (falls back to last yank)
-- [~] Fonts / theme / resize: resize ✅, DPR ✅ at load; follow DPR changes (moving between monitors), `guifont` support
+- [~] Fonts / theme / resize: resize ✅, DPR ✅ at load; follow DPR changes (moving between monitors)
+- [x] `guifont` (names + `:hN` in points) and `linespace`; zoom with Ctrl/Cmd +/-/0, Ctrl+wheel and pinch,
+  kept across reloads (`src/ui/font.ts`); `g:vimanywhere_zoom_keys = 0` turns the keys off
+  - [ ] `:b`/`:i` in `guifont`, and `guifontwide`
 - [x] Loading/status overlay and error reporting (incl. "not cross-origin isolated")
 - [ ] Safari check
 - [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose

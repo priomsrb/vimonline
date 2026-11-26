@@ -78,6 +78,16 @@ Change it with `g:vimanywhere_padding`, in px: a number sets every side (`0` rem
 some sides, e.g. `let g:vimanywhere_padding = {'top': 4, 'bottom': 4}` (the others keep their defaults).
 It takes effect as soon as you assign it.
 
+## Font
+
+Set the font and size with `guifont`, as in other Neovim GUIs: `set guifont=Cascadia\ Code,Consolas:h12`.
+Names are tried in order (write spaces as `\ ` or `_`), the size is in points, and fonts must be installed on
+your computer. `linespace` adds px between lines.
+
+**Ctrl +** / **Ctrl -** (**Cmd** on macOS), Ctrl + mouse wheel and trackpad pinch change the size, and
+**Ctrl 0** goes back to the size your config sets. The zoom is kept across reloads in this browser, and
+`:set guifont?` shows it. `let g:vimanywhere_zoom_keys = 0` leaves those keys to Neovim and the browser.
+
 ## Install and offline
 
 - **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or

@@ -31,6 +31,7 @@ export interface FontSettings {
   family: string;
   size: number; // CSS px
   lineHeight: number; // multiple of size
+  lineSpace?: number; // extra CSS px per line ('linespace')
 }
 
 export const DEFAULT_FONT: FontSettings = {
@@ -77,6 +78,8 @@ export class GridRenderer {
 
   onTitle: (title: string) => void = () => {};
   onDefaultColors: (fg: string, bg: string) => void = () => {};
+  /** A UI option changed ('guifont', 'linespace', …). */
+  onOption: (name: string, value: unknown) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -181,6 +184,7 @@ export class GridRenderer {
       case 'busy_start': this.busy = true; this.dirty.add(this.cursorRow); break;
       case 'busy_stop': this.busy = false; this.dirty.add(this.cursorRow); break;
       case 'set_title': this.onTitle(a[0] as string); break;
+      case 'option_set': this.onOption(a[0] as string, a[1]); break;
       case 'flush': this.paint(); break;
     }
   }
@@ -250,7 +254,7 @@ export class GridRenderer {
     // A whole number of device pixels, so row edges never fall mid-pixel. Otherwise, at
     // fractional zoom (125%, 150%…), the pixel two rows share gets antialiased against
     // whatever was under it and shows as a thin dark line between text lines.
-    this.cellHeight = Math.ceil(this.font.size * this.font.lineHeight * this.dpr) / this.dpr;
+    this.cellHeight = Math.ceil((this.font.size * this.font.lineHeight + (this.font.lineSpace ?? 0)) * this.dpr) / this.dpr;
     const ascent = m.fontBoundingBoxAscent ?? this.font.size * 0.8;
     const descent = m.fontBoundingBoxDescent ?? this.font.size * 0.2;
     this.glyphAscent = ascent;

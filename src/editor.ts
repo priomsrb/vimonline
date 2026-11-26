@@ -7,6 +7,7 @@ import SESSION_LUA from './nvim/session.lua?raw';
 import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import PLUG_VIM from './nvim/plug.vim?raw';
 import { GridRenderer } from './ui/renderer';
+import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
 
@@ -19,6 +20,8 @@ interface Padding {
   left: number;
 }
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+/** macOS zooms with Cmd, everything else with Ctrl. */
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 /** Default space (CSS px) between the window edge and the grid; g:vimanywhere_padding overrides it. */
 const PADDING: Padding = { top: 0, right: 6, bottom: 0, left: 6 };
 
@@ -59,6 +62,13 @@ export class Editor {
   private readonly input: HTMLTextAreaElement;
   private attached = false;
   private padding = PADDING;
+  private guifont = '';
+  /** Neovim's built-in 'guifont' (DejaVu Sans Mono,…), which we treat as unset so our default font shows. */
+  private nvimDefaultGuifont: unknown = null;
+  private linespace = 0;
+  private readonly zoom: FontZoom;
+  /** Ctrl/Cmd +/-/0 and Ctrl+wheel change the font size (g:vimanywhere_zoom_keys = 0 turns them off). */
+  private zoomKeys = true;
   /** Last text copied from Neovim; fallback when the Clipboard API can't be read. */
   private lastCopied: { lines: string[]; regtype: string } = { lines: [''], regtype: 'v' };
 
@@ -92,6 +102,21 @@ export class Editor {
       root.style.setProperty('--editor-fg', fg);
       root.style.setProperty('--editor-bg', bg);
     };
+
+    this.zoom = new FontZoom((value) => {
+      this.nvim.request('nvim_set_option_value', ['guifont', value, {}]).catch((e) => console.warn('guifont', e));
+    });
+    this.renderer.onOption = (name, value) => {
+      if (name === 'guifont') {
+        this.guifont = typeof value === 'string' && value !== this.nvimDefaultGuifont ? value : '';
+        this.applyFont();
+        this.zoom.update(this.guifont);
+      } else if (name === 'linespace') {
+        this.linespace = typeof value === 'number' ? value : 0;
+        this.applyFont();
+      }
+    };
+    this.nvim.on('vimanywhere_zoom_keys', ([on]) => (this.zoomKeys = on !== 0 && on !== false));
 
     this.nvim.on('vimanywhere_modified', ([n]) => this.shortcuts.setModifiedBuffers(n as number));
     this.nvim.on('vimanywhere_key_aliases', ([table]) => this.shortcuts.setAliases(table));
@@ -130,6 +155,8 @@ export class Editor {
     this.status('Starting Neovim…');
     const { cols, rows } = this.fit();
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
+    const info = await this.nvim.request<{ default?: unknown }>('nvim_get_option_info2', ['guifont', {}]).catch(() => null);
+    this.nvimDefaultGuifont = info?.default ?? null;
     await this.nvim.lua(BOOTSTRAP_LUA, [channel]);
     // Programs (git) and plugin managers, before the user's config can start any.
     await this.nvim.lua(PLUGINS_LUA, [channel, PLUG_VIM]);
@@ -178,6 +205,12 @@ export class Editor {
     this.resize();
   }
 
+  private applyFont(): void {
+    this.renderer.setFont(fontSettings(parseGuifont(this.guifont), this.linespace));
+    this.placeInput();
+    this.resize();
+  }
+
   /** Grid size that fits inside the root's padding. */
   private fit(): { cols: number; rows: number } {
     const p = this.padding;
@@ -215,6 +248,11 @@ export class Editor {
         this.toggleFullscreen();
         return;
       }
+      if (this.zoomKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const keys = translateKey(e);
       if (keys === null) return;
       e.preventDefault();
@@ -245,6 +283,17 @@ export class Editor {
       this.renderer.setFocused(false);
       if (this.attached) this.nvim.request('nvim_ui_set_focus', [false]).catch(() => {});
     });
+  }
+
+  /** Ctrl/Cmd with +, - or 0 (main row or numpad): zoom in, out, or back to the config's size. */
+  private zoomKey(e: KeyboardEvent): boolean {
+    if (!this.zoomKeys || e.altKey) return false;
+    if (IS_MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return false;
+    if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') this.zoom.step(1);
+    else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') this.zoom.step(-1);
+    else if ((e.key === '0' && !e.shiftKey) || e.code === 'Numpad0') this.zoom.reset();
+    else return false;
+    return true;
   }
 
   private bindMouse(canvas: HTMLCanvasElement): void {
@@ -284,6 +333,21 @@ export class Editor {
       dragButton = null;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Ctrl+wheel (and trackpad pinch, which Chromium sends as Ctrl+wheel; Cmd+wheel on macOS) zooms.
+    // Caught on the root so it also works over the padding, where the browser would zoom the page.
+    let zoomAccum = 0;
+    this.root.addEventListener('wheel', (e) => {
+      if (!this.zoomKeys || !(e.ctrlKey || (IS_MAC && e.metaKey))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // About one step per mouse-wheel notch; pinches send many small deltas.
+      zoomAccum += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 33 : e.deltaY;
+      const steps = Math.trunc(zoomAccum / 100);
+      if (!steps) return;
+      zoomAccum -= steps * 100;
+      this.zoom.step(-Math.sign(steps) * Math.min(Math.abs(steps), 3));
+    }, { capture: true, passive: false });
 
     let wheelAccum = 0;
     canvas.addEventListener('wheel', (e) => {

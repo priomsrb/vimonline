@@ -79,6 +79,17 @@ vim.cmd([[
   call dictwatcheradd(g:, 'vimanywhere_padding', 'VimAnywherePaddingChanged')
 ]])
 notify('padding', vim.g.vimanywhere_padding)
+
+-- Font size: set it with 'guifont' (e.g. `set guifont=Cascadia\ Code:h12`, size in points).
+-- Ctrl/Cmd +/-/0 and Ctrl+wheel zoom (kept across reloads; 0 goes back to 'guifont' from the config).
+-- let g:vimanywhere_zoom_keys = 0 leaves those keys to Neovim and the browser.
+vim.cmd([[
+  function! VimAnywhereZoomKeysChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_zoom_keys', get(g:, 'vimanywhere_zoom_keys', 1))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_zoom_keys', 'VimAnywhereZoomKeysChanged')
+]])
+notify('zoom_keys', vim.g.vimanywhere_zoom_keys == nil and 1 or vim.g.vimanywhere_zoom_keys)
 -- The page sees `grid_scroll` both for scrolling and for inserted/deleted lines. Tell it which
 -- windows' top line changed in this redraw; on_win runs before that redraw's events are flushed.
 local toplines = {}
