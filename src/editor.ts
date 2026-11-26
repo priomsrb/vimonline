@@ -12,6 +12,29 @@ import { Shortcuts } from './browser/shortcuts';
 
 /** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
 const SMOOTH_SCROLL_MS = 200;
+interface Padding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+/** Default space (CSS px) between the window edge and the grid; g:vimanywhere_padding overrides it. */
+const PADDING: Padding = { top: 0, right: 6, bottom: 0, left: 6 };
+
+/** g:vimanywhere_padding: a number (every side) or a dict of sides; missing/invalid sides keep the default. */
+function parsePadding(value: unknown): Padding {
+  const valid = (v: unknown): v is number => typeof v === 'number' && v >= 0;
+  if (valid(value)) return { top: value, right: value, bottom: value, left: value };
+  const p = { ...PADDING };
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const side of SIDES) {
+      const v = (value as Record<string, unknown>)[side];
+      if (valid(v)) p[side] = v;
+    }
+  }
+  return p;
+}
 
 export interface EditorOptions {
   /** Called with a short human-readable status while starting up; null when ready. */
@@ -35,6 +58,7 @@ export class Editor {
   private readonly root: HTMLElement;
   private readonly input: HTMLTextAreaElement;
   private attached = false;
+  private padding = PADDING;
   /** Last text copied from Neovim; fallback when the Clipboard API can't be read. */
   private lastCopied: { lines: string[]; regtype: string } = { lines: [''], regtype: 'v' };
 
@@ -84,6 +108,8 @@ export class Editor {
       smoothSetting = value;
       applySmooth();
     });
+    this.setPadding(PADDING);
+    this.nvim.on('vimanywhere_padding', ([value]) => this.setPadding(parsePadding(value)));
     this.nvim.on('vimanywhere_scrolled', ([row, col, height, width]) => {
       const [top, left] = [row as number, col as number];
       this.renderer.scrollHint({ top, left, bot: top + (height as number), right: left + (width as number) });
@@ -102,7 +128,7 @@ export class Editor {
 
   async start(): Promise<void> {
     this.status('Starting Neovim…');
-    const { cols, rows } = this.renderer.fit(this.root.clientWidth, this.root.clientHeight);
+    const { cols, rows } = this.fit();
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
     await this.nvim.lua(BOOTSTRAP_LUA, [channel]);
     // Programs (git) and plugin managers, before the user's config can start any.
@@ -145,9 +171,22 @@ export class Editor {
     this.opts.onStatus?.(s);
   }
 
+  /** Space around the grid, in CSS px. */
+  private setPadding(p: Padding): void {
+    this.padding = p;
+    for (const side of SIDES) this.root.style.setProperty(`--editor-pad-${side}`, `${p[side]}px`);
+    this.resize();
+  }
+
+  /** Grid size that fits inside the root's padding. */
+  private fit(): { cols: number; rows: number } {
+    const p = this.padding;
+    return this.renderer.fit(this.root.clientWidth - p.left - p.right, this.root.clientHeight - p.top - p.bottom);
+  }
+
   private resize(): void {
     if (!this.attached) return;
-    const { cols, rows } = this.renderer.fit(this.root.clientWidth, this.root.clientHeight);
+    const { cols, rows } = this.fit();
     if (cols !== this.renderer.cols || rows !== this.renderer.rows) {
       this.nvim.request('nvim_ui_try_resize', [cols, rows]).catch(() => {});
     }

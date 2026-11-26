@@ -71,6 +71,13 @@ of jumping. Only the picture moves; Neovim itself scrolls instantly. `let g:vima
 turns it off, any other number sets how long a scroll takes in ms (default 200). It's off by default
 when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, `G`, searches) don't animate.
 
+## Padding
+
+There's a 6px margin left and right of the text (none above or below), in your colorscheme's background.
+Change it with `g:vimanywhere_padding`, in px: a number sets every side (`0` removes it), and a dict sets
+some sides, e.g. `let g:vimanywhere_padding = {'top': 4, 'bottom': 4}` (the others keep their defaults).
+It takes effect as soon as you assign it.
+
 ## Install and offline
 
 - **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or

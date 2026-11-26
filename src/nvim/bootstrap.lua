@@ -68,6 +68,17 @@ vim.cmd([[
   call dictwatcheradd(g:, 'vimanywhere_smooth_scroll', 'VimAnywhereSmoothScrollChanged')
 ]])
 notify('smooth_scroll', vim.g.vimanywhere_smooth_scroll)
+
+-- Space in px between the window edge and the grid (painted in Normal's background).
+-- A number sets every side (0 removes it); a dict sets some sides, e.g. {'top': 4, 'left': 10}, and the
+-- rest keep the page's default (left/right 6, top/bottom 0). Reassign the variable to apply a change.
+vim.cmd([[
+  function! VimAnywherePaddingChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_padding', get(g:, 'vimanywhere_padding', v:null))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_padding', 'VimAnywherePaddingChanged')
+]])
+notify('padding', vim.g.vimanywhere_padding)
 -- The page sees `grid_scroll` both for scrolling and for inserted/deleted lines. Tell it which
 -- windows' top line changed in this redraw; on_win runs before that redraw's events are flushed.
 local toplines = {}

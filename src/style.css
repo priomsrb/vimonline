@@ -17,6 +17,9 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* Space around the grid; set from g:vimanywhere_padding. Painted in Normal's background. */
+  padding: var(--editor-pad-top, 0) var(--editor-pad-right, 6px) var(--editor-pad-bottom, 0)
+    var(--editor-pad-left, 6px);
   background: var(--editor-bg);
   cursor: text;
 }
@@ -28,8 +31,8 @@ body {
 /* Invisible but focusable; moved to the cursor so IME popups appear in the right place. */
 .editor-input {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: var(--editor-pad-top, 0);
+  left: var(--editor-pad-left, 6px);
   width: 1px;
   padding: 0;
   border: 0;

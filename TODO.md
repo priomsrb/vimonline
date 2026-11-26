@@ -58,6 +58,8 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [ ] Try it by hand at full frame rate (the built-in browser's hidden pane throttles animation frames)
   - [ ] Jumps longer than a screen (`Ctrl-F`, `G`, `n`) don't animate: Neovim redraws them in full. Needs
         `ext_multigrid` (`win_viewport` scroll deltas), or faking the travel from the topline hint
+- [x] Padding around the grid: `g:vimanywhere_padding` (px; number or
+  `{top,right,bottom,left}` dict; default left/right 6, top/bottom 0; live), in Normal's background
 
 ## Phase 2 — Browser shortcut handling
 
