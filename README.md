@@ -64,6 +64,20 @@ In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. VimAnywher
 - **Install as an app** (Chrome/Edge): every key reaches Neovim without fullscreen.
 - `:VimAnywhereKeys` explains what applies right now.
 
+## Copy and paste
+
+**Ctrl+C**, **Ctrl+X** and **Ctrl+V** (**Cmd** on macOS) use the system clipboard, depending on the mode:
+
+- With a visual or select-mode selection, Ctrl+C copies it and Ctrl+X cuts it (like `"+y` / `"+d`).
+  **Ctrl+Shift+C** copies too.
+- Ctrl+V pastes in insert, command-line and terminal mode, and replaces a selection. Cmd+V also pastes
+  in normal mode (after the cursor, like `"+p`). **Ctrl+Shift+V** always pastes.
+- Otherwise the keys do what they do in Vim: Ctrl+C interrupts, Ctrl+V in normal mode starts a visual
+  block. In insert mode, Ctrl+Q inserts the next key literally (what Ctrl+V does in Vim).
+
+`let g:vimanywhere_clipboard_shortcuts = 0` leaves Ctrl/Cmd+C/X/V to Neovim (Ctrl+Shift+V still pastes).
+The `+` and `*` registers always use the system clipboard, so `"+y` and `"+p` work either way.
+
 ## Smooth scrolling
 
 Scrolling (`Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`, `j`/`k` at the edge, the mouse wheel) glides instead

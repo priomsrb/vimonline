@@ -55,6 +55,12 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [ ] Test IME (CJK) and dead keys by hand
 - [x] Mouse → `nvim_input_mouse` (click, drag, wheel, right/middle)
 - [x] Clipboard: `+`/`*` registers ↔ Clipboard API via a `g:clipboard` provider (falls back to last yank)
+  - [x] Ctrl+C/X/V (Cmd on macOS), mode-aware: copy/cut a visual or select selection, paste in insert,
+        cmdline, terminal and visual mode (and normal mode with Cmd+V); otherwise the key goes to Neovim.
+        Paste uses the browser's paste event (no permission prompt); copy starts a `ClipboardItem` write
+        in the key event and fills it when Neovim has yanked. `g:vimanywhere_clipboard_shortcuts = 0`
+  - [ ] Check the real system-clipboard write by hand in Chrome, Firefox and Safari (the browser pane
+        denies `clipboard-write`, so only the Neovim side was tested there)
 - [~] Fonts / theme / resize: resize ✅, DPR ✅ at load; follow DPR changes (moving between monitors)
 - [x] `guifont` (names + `:hN` in points) and `linespace`; zoom with Ctrl/Cmd +/-/0, Ctrl+wheel and pinch,
   kept across reloads (`src/ui/font.ts`); `g:vimanywhere_zoom_keys = 0` turns the keys off

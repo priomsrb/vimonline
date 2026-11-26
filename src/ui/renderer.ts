@@ -87,6 +87,8 @@ export class GridRenderer {
   private lastCursorRow = 0;
   private modeInfo: ModeInfo[] = [];
   private modeIdx = 0;
+  /** Neovim's current mode as `mode_change` names it ('normal', 'insert', 'visual', 'cmdline_insert', …). */
+  mode = 'normal';
   private busy = false;
   focused = true;
   /** While held, the visible canvas keeps what it shows (a snapshot); the grid still updates. */
@@ -230,7 +232,11 @@ export class GridRenderer {
         break;
       case 'grid_scroll': this.scroll(...(a.slice(1, 6) as [number, number, number, number, number])); break;
       case 'mode_info_set': this.modeInfo = a[1] as ModeInfo[]; break;
-      case 'mode_change': this.modeIdx = a[1] as number; this.dirty.add(this.cursorRow); break;
+      case 'mode_change':
+        this.mode = a[0] as string;
+        this.modeIdx = a[1] as number;
+        this.dirty.add(this.cursorRow);
+        break;
       case 'busy_start': this.busy = true; this.dirty.add(this.cursorRow); break;
       case 'busy_stop': this.busy = false; this.dirty.add(this.cursorRow); break;
       case 'set_title': this.onTitle(a[0] as string); break;

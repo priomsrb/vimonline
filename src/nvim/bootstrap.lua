@@ -21,6 +21,28 @@ vim.g.clipboard = {
   cache_enabled = 0,
 }
 
+-- Copy/paste shortcuts (handled by the page): Ctrl+C/X/V, or Cmd+C/X/V on macOS. They copy or cut
+-- a visual/select selection to + and paste in insert, command-line, terminal and visual mode;
+-- otherwise the keys reach Neovim as usual (Ctrl+C interrupts, Ctrl+V starts a visual block).
+-- let g:vimanywhere_clipboard_shortcuts = 0 leaves them all to Neovim.
+_G.VimAnywhere = _G.VimAnywhere or {}
+VimAnywhere.clipboard = {
+  -- Yank (or delete) the selection into +, like "+y / "+d. False when nothing is selected.
+  copy = function(cut)
+    if vim.fn.mode():match('^[sS\19]') then vim.cmd('normal! \7') end -- select -> visual
+    if not vim.fn.mode():match('^[vV\22]') then return false end
+    vim.cmd('normal! "+' .. (cut and 'd' or 'y'))
+    return true
+  end,
+}
+vim.cmd([[
+  function! VimAnywhereClipboardShortcutsChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_clipboard_shortcuts', get(g:, 'vimanywhere_clipboard_shortcuts', 1))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_clipboard_shortcuts', 'VimAnywhereClipboardShortcutsChanged')
+]])
+notify('clipboard_shortcuts', vim.g.vimanywhere_clipboard_shortcuts == nil and 1 or vim.g.vimanywhere_clipboard_shortcuts)
+
 -- Report how many listed buffers have unsaved changes, so the page can warn before closing.
 local group = vim.api.nvim_create_augroup('vimanywhere', { clear = true })
 local last_modified = -1

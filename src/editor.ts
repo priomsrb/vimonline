@@ -97,6 +97,10 @@ export class Editor {
   private zoomKeys = true;
   /** Last text copied from Neovim; fallback when the Clipboard API can't be read. */
   private lastCopied: { lines: string[]; regtype: string } = { lines: [''], regtype: 'v' };
+  /** Ctrl/Cmd+C/X/V copy, cut and paste (g:vimanywhere_clipboard_shortcuts = 0 leaves them to Neovim). */
+  private clipboardShortcuts = true;
+  /** Set while a copy shortcut waits for Neovim's text: hands it to the clipboard write already started. */
+  private pendingCopy: ((text: string) => void) | null = null;
 
   constructor(root: HTMLElement, private readonly opts: EditorOptions = {}) {
     this.root = root;
@@ -156,6 +160,7 @@ export class Editor {
       }
     };
     this.nvim.on('vimanywhere_zoom_keys', ([on]) => (this.zoomKeys = on !== 0 && on !== false));
+    this.nvim.on('vimanywhere_clipboard_shortcuts', ([on]) => (this.clipboardShortcuts = on !== 0 && on !== false));
 
     this.nvim.on('vimanywhere_modified', ([n]) => this.shortcuts.setModifiedBuffers(n as number));
     this.nvim.on('vimanywhere_key_aliases', ([table]) => this.shortcuts.setAliases(table));
@@ -358,9 +363,16 @@ export class Editor {
   private bindKeyboard(): void {
     const input = this.input;
     input.addEventListener('keydown', (e) => {
-      // Let the browser turn these into a paste event.
-      const k = e.key.toLowerCase();
-      if ((e.ctrlKey && e.shiftKey && k === 'v') || (e.metaKey && !e.ctrlKey && k === 'v')) return;
+      // Ctrl+Shift+V always pastes (the terminal convention): let the browser fire a paste event.
+      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v') return;
+      const clip = this.clipboardKey(e);
+      if (clip === 'paste') return; // the browser fires a paste event (no permission prompt)
+      if (clip) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.copySelection(clip === 'cut', translateKey(e));
+        return;
+      }
       // F11: our own fullscreen, which (unlike the browser's) can use Keyboard Lock.
       if (e.key === 'F11' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
         e.preventDefault();
@@ -395,9 +407,7 @@ export class Editor {
     input.addEventListener('paste', (e) => {
       e.preventDefault();
       const text = e.clipboardData?.getData('text/plain');
-      if (text) {
-        this.whenLive(() => this.nvim.request('nvim_paste', [text, true, -1]).catch((err) => console.error('paste', err)));
-      }
+      if (text) this.whenLive(() => this.paste(text));
     });
     input.addEventListener('focus', () => {
       this.renderer.setFocused(true);
@@ -407,6 +417,63 @@ export class Editor {
       this.renderer.setFocused(false);
       if (this.attached) this.nvim.request('nvim_ui_set_focus', [false]).catch(() => {});
     });
+  }
+
+  /**
+   * Ctrl+C/X/V (Cmd on macOS) as copy, cut and paste, depending on Neovim's mode; null leaves the key
+   * to Neovim (Ctrl+C without a selection interrupts, Ctrl+V in normal mode starts a visual block).
+   * Ctrl+Shift+C copies too.
+   */
+  private clipboardKey(e: KeyboardEvent): 'copy' | 'cut' | 'paste' | null {
+    if (!this.clipboardShortcuts || !this.live || e.altKey || e.isComposing) return null;
+    if (IS_MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return null;
+    const mode = this.renderer.mode;
+    // Visual and select mode ('visual_select' is visual with 'selection' exclusive).
+    const selecting = mode.startsWith('visual');
+    const k = e.key.toLowerCase();
+    if (k === 'c' && selecting && (!e.shiftKey || !IS_MAC)) return 'copy';
+    if (k === 'x' && selecting && !e.shiftKey) return 'cut';
+    if (k === 'v' && !e.shiftKey) {
+      const typing = mode === 'insert' || mode === 'replace' || mode.startsWith('cmdline_') || mode === 'terminal';
+      // Cmd+V is free on macOS, so it pastes in normal mode too (after the cursor, like "+p).
+      if (typing || selecting || (IS_MAC && mode === 'normal')) return 'paste';
+    }
+    return null;
+  }
+
+  /**
+   * Copy (or cut) the selection to the system clipboard. The clipboard write starts now, while the
+   * key event still counts as a user gesture (Safari refuses one started after Neovim replies), and
+   * gets its text once Neovim has yanked it. If nothing was selected after all, `keys` goes to Neovim.
+   */
+  private copySelection(cut: boolean, keys: string | null): void {
+    let resolve: (blob: Blob) => void = () => {};
+    let reject: (err: Error) => void = () => {};
+    const blob = new Promise<Blob>((res, rej) => ((resolve = res), (reject = rej)));
+    blob.catch(() => {}); // rejected when nothing was copied
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      try {
+        navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch((err) => {
+          console.warn('Clipboard write failed; text kept inside the editor only.', err);
+        });
+        this.pendingCopy = (text) => resolve(new Blob([text], { type: 'text/plain' }));
+      } catch (err) {
+        console.warn('ClipboardItem write unavailable; using writeText.', err);
+      }
+    }
+    // The provider's clipboard_copy notification arrives before this request's reply.
+    this.nvim
+      .lua<boolean>('return VimAnywhere.clipboard.copy(...)', [cut])
+      .then((copied) => {
+        if (copied) return;
+        reject(new Error('nothing selected'));
+        if (keys) this.send(this.shortcuts.rewrite(keys));
+      })
+      .catch((err) => {
+        reject(err);
+        console.error('copy', err);
+      })
+      .finally(() => (this.pendingCopy = null));
   }
 
   /** Ctrl/Cmd with +, - or 0 (main row or numpad): zoom in, out, or back to the config's size. */
@@ -491,19 +558,51 @@ export class Editor {
   private bindClipboard(): void {
     this.nvim.on('vimanywhere_clipboard_copy', ([lines, regtype]) => {
       this.lastCopied = { lines: lines as string[], regtype: regtype as string };
-      navigator.clipboard?.writeText((lines as string[]).join('\n')).catch((e) => {
+      // Linewise registers already end in an empty line, so the text ends in a newline.
+      const text = (lines as string[]).join('\n');
+      const pending = this.pendingCopy;
+      if (pending) {
+        this.pendingCopy = null;
+        pending(text);
+        return;
+      }
+      navigator.clipboard?.writeText(text).catch((e) => {
         console.warn('Clipboard write failed; text kept inside the editor only.', e);
       });
     });
     this.nvim.handle('vimanywhere_clipboard_paste', async () => {
       try {
-        const text = await navigator.clipboard.readText();
-        const lines = text.replace(/\r\n/g, '\n').split('\n');
-        if (text === this.lastCopied.lines.join('\n')) return [this.lastCopied.lines, this.lastCopied.regtype];
-        return [lines, text.endsWith('\n') ? 'V' : 'v'];
+        return this.clipboardRegister(await navigator.clipboard.readText());
       } catch {
         return [this.lastCopied.lines, this.lastCopied.regtype];
       }
     });
+  }
+
+  /**
+   * Clipboard text as a register for the provider: ours as Neovim copied it, anything else linewise if it
+   * ends in a newline (the provider's format: linewise lines end with an empty one).
+   */
+  private clipboardRegister(text: string): [string[], string] {
+    text = text.replace(/\r\n/g, '\n');
+    const ours = this.lastCopied;
+    if (text === ours.lines.join('\n')) return [ours.lines, ours.regtype];
+    return [text.split('\n'), text.endsWith('\n') ? 'V' : 'v'];
+  }
+
+  /** Text from a paste event: typed in like a paste, or in normal mode put after the cursor like "+p. */
+  private paste(text: string): void {
+    if (this.renderer.mode !== 'normal') {
+      this.nvim.request('nvim_paste', [text, true, -1]).catch((err) => console.error('paste', err));
+      return;
+    }
+    const [reg, regtype] = this.clipboardRegister(text);
+    const lines = [...reg]; // may be lastCopied's own array
+    const linewise = regtype === 'V' && lines.length > 1 && lines[lines.length - 1] === '';
+    if (linewise) lines.pop();
+    const type = linewise ? 'l' : regtype.startsWith('\x16') ? 'b' : 'c';
+    // Like p, a linewise put leaves the cursor on the first new line (`follow` would go past them, like gp).
+    const put = "local lines, type = ...; vim.api.nvim_put(lines, type, true, type ~= 'l'); if type == 'l' then vim.cmd('normal! ^') end";
+    this.nvim.lua(put, [lines, type]).catch((err) => console.error('paste', err));
   }
 }
