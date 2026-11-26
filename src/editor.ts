@@ -8,6 +8,7 @@ import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import PLUG_VIM from './nvim/plug.vim?raw';
 import { GridRenderer } from './ui/renderer';
 import { PaddingFrame } from './ui/padding-frame';
+import { Scrollbars, type WinScroll } from './ui/scrollbars';
 import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
@@ -60,6 +61,10 @@ export class Editor {
   readonly renderer: GridRenderer;
   /** Paints the padding in the edge cells' colours (g:vimanywhere_padding_follow_cells). */
   private readonly frame = new PaddingFrame();
+  /** Overlay scrollbar per window (g:vimanywhere_scrollbar = 0 hides them). */
+  private readonly scrollbars: Scrollbars;
+  /** Scrolls the grid under the pointer (canvas and scrollbars). */
+  private wheel: (e: WheelEvent) => void = () => {};
   readonly shortcuts = new Shortcuts();
   private readonly root: HTMLElement;
   private readonly input: HTMLTextAreaElement;
@@ -84,6 +89,13 @@ export class Editor {
     root.append(this.frame.canvas, canvas);
     this.renderer = new GridRenderer(canvas);
     this.renderer.onPainted = () => this.updateFrame();
+    this.scrollbars = new Scrollbars({
+      scrollTo: (win, top) => this.scrollbarCall('scroll_to', win, top),
+      page: (win, dir) => this.scrollbarCall('page', win, dir),
+      wheel: (e) => this.wheel(e),
+      focus: () => this.focus(),
+    });
+    root.append(this.scrollbars.layer);
 
     // Hidden textarea: receives focus, keyboard, IME composition and paste events.
     this.input = document.createElement('textarea');
@@ -130,6 +142,7 @@ export class Editor {
       const s = smoothSetting;
       const ms = typeof s === 'number' ? s : s === false ? 0 : reducedMotion?.matches ? 0 : SMOOTH_SCROLL_MS;
       this.renderer.setSmoothScroll(ms);
+      this.scrollbars.setTransition(ms);
     };
     reducedMotion?.addEventListener?.('change', applySmooth);
     applySmooth();
@@ -147,6 +160,7 @@ export class Editor {
       const [top, left] = [row as number, col as number];
       this.renderer.scrollHint({ top, left, bot: top + (height as number), right: left + (width as number) });
     });
+    this.nvim.on('vimanywhere_scrollbars', ([wins]) => this.scrollbars.update(wins as WinScroll[]));
     this.nvim.on('vimanywhere_command', ([name]) => {
       if (name === 'fullscreen') this.toggleFullscreen();
       else this.opts.onCommand?.(name as string);
@@ -215,6 +229,7 @@ export class Editor {
 
   private updateFrame(): void {
     const r = this.renderer;
+    this.scrollbars.setCellSize(r.cellWidth, r.cellHeight);
     this.frame.update(r.edgeColors(), {
       width: this.root.clientWidth,
       height: this.root.clientHeight,
@@ -246,6 +261,12 @@ export class Editor {
     }
     // The leftover strip changes size even when the grid doesn't.
     this.updateFrame();
+  }
+
+  /** VimAnywhere.scrollbar.<fn>(win, n) in bootstrap.lua. */
+  private scrollbarCall(fn: 'scroll_to' | 'page', win: number, n: number): void {
+    if (!this.attached) return;
+    this.nvim.lua(`VimAnywhere.scrollbar.${fn}(...)`, [win, n]).catch((e) => console.warn('scrollbar', e));
   }
 
   private send(keys: string): void {
@@ -373,7 +394,7 @@ export class Editor {
     }, { capture: true, passive: false });
 
     let wheelAccum = 0;
-    canvas.addEventListener('wheel', (e) => {
+    this.wheel = (e) => {
       e.preventDefault();
       const step = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * this.renderer.cellHeight : e.deltaY;
       wheelAccum += step;
@@ -381,7 +402,8 @@ export class Editor {
       if (!lines) return;
       wheelAccum -= lines * this.renderer.cellHeight;
       for (let i = 0; i < Math.min(Math.abs(lines), 10); i++) mouse('wheel', lines > 0 ? 'down' : 'up', e);
-    }, { passive: false });
+    };
+    canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
   }
 
   private bindClipboard(): void {

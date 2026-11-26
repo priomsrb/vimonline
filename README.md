@@ -71,6 +71,11 @@ of jumping. Only the picture moves; Neovim itself scrolls instantly. `let g:vima
 turns it off, any other number sets how long a scroll takes in ms (default 200). It's off by default
 when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, `G`, searches) don't animate.
 
+## Scrollbars
+
+Each window gets a thin scrollbar on its right edge that shows while it scrolls or when you point at it.
+Drag it to scroll, or click above or below it to page up or down. `let g:vimanywhere_scrollbar = 0` hides them.
+
 ## Padding
 
 There's a 6px margin left and right of the text (none above or below). It takes the background colour of

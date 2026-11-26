@@ -43,6 +43,58 @@ body {
   display: block;
 }
 
+/* Over the grid, same origin; only the tracks take the pointer. */
+.editor-scrollbars {
+  position: absolute;
+  top: var(--editor-pad-top, 0);
+  left: var(--editor-pad-left, 6px);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.editor-scrollbar {
+  position: absolute;
+  pointer-events: auto;
+  cursor: default;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.editor-scrollbar[hidden] {
+  display: none;
+}
+
+.editor-scrollbar.visible,
+.editor-scrollbar:hover,
+.editor-scrollbar.dragging {
+  opacity: 1;
+  transition-duration: 0.1s;
+}
+
+.editor-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 5px;
+  border-radius: 3px;
+  background: rgb(128 128 128 / 45%);
+  background: color-mix(in srgb, var(--editor-fg) 35%, transparent);
+  transition: transform var(--scrollbar-transition, 0ms) cubic-bezier(0.16, 1, 0.3, 1),
+    height var(--scrollbar-transition, 0ms) cubic-bezier(0.16, 1, 0.3, 1), width 0.1s;
+}
+
+.editor-scrollbar:hover .editor-scrollbar-thumb,
+.editor-scrollbar.dragging .editor-scrollbar-thumb {
+  width: 7px;
+  right: 1px;
+  background: color-mix(in srgb, var(--editor-fg) 55%, transparent);
+}
+
+.editor-scrollbar.dragging .editor-scrollbar-thumb {
+  transition: none;
+}
+
 /* Invisible but focusable; moved to the cursor so IME popups appear in the right place. */
 .editor-input {
   position: absolute;

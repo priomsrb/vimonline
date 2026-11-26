@@ -119,6 +119,75 @@ vim.api.nvim_create_autocmd('WinClosed', {
   callback = function(ev) toplines[tonumber(ev.match)] = nil end,
 })
 
+-- Scrollbars (drawn by the page over each window's last column). After every redraw, send where each
+-- window's text area is and which buffer lines it shows, when that changed.
+-- let g:vimanywhere_scrollbar = 0 hides them.
+_G.VimAnywhere = _G.VimAnywhere or {}
+local last_bars
+local function report_scrollbars()
+  local bars, key = {}, {}
+  local setting = vim.g.vimanywhere_scrollbar
+  if setting ~= 0 and setting ~= false then
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      if vim.api.nvim_win_get_config(win).relative == '' then
+        local info = vim.fn.getwininfo(win)[1]
+        local bar = {
+          win = win,
+          -- winrow/wincol are 1-based and include the winbar; height doesn't.
+          row = info.winrow - 1 + (info.winbar or 0),
+          col = info.wincol - 1,
+          height = info.height,
+          width = info.width,
+          top = info.topline,
+          bot = info.botline,
+          lines = vim.api.nvim_buf_line_count(info.bufnr),
+        }
+        bars[#bars + 1] = bar
+        key[#key + 1] = table.concat({ win, bar.row, bar.col, bar.height, bar.width, bar.top, bar.bot, bar.lines }, ',')
+      end
+    end
+  end
+  local k = table.concat(key, ';')
+  if k ~= last_bars then
+    last_bars = k
+    notify('scrollbars', bars)
+  end
+end
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimanywhere_scrollbar'), {
+  on_end = function() report_scrollbars() end,
+})
+VimAnywhere.scrollbar = {
+  refresh = function()
+    last_bars = nil
+    report_scrollbars()
+  end,
+  -- Make `top` the window's first line (dragging the thumb). CTRL-E/CTRL-Y with a count, which move
+  -- the cursor along like the mouse wheel; setting the topline alone is undone to keep the cursor visible.
+  scroll_to = function(win, top)
+    if not vim.api.nvim_win_is_valid(win) then return end
+    vim.api.nvim_win_call(win, function()
+      top = math.max(1, math.min(vim.api.nvim_buf_line_count(0), top))
+      local delta = top - vim.fn.line('w0')
+      if delta ~= 0 then
+        vim.cmd('normal! ' .. math.abs(delta) .. (delta > 0 and '\5' or '\25'))
+      end
+    end)
+  end,
+  -- A page down (dir > 0, CTRL-F) or up (CTRL-B): clicking the track.
+  page = function(win, dir)
+    if not vim.api.nvim_win_is_valid(win) then return end
+    vim.api.nvim_win_call(win, function()
+      vim.cmd('normal! ' .. (dir > 0 and '\6' or '\2'))
+    end)
+  end,
+}
+vim.cmd([[
+  function! VimAnywhereScrollbarChanged(dict, key, change) abort
+    call luaeval('VimAnywhere.scrollbar.refresh()')
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_scrollbar', 'VimAnywhereScrollbarChanged')
+]])
+
 -- 'autoread' file watching needs OS file-watch APIs this build doesn't have (ENOSYS on every
 -- write). Skip runtime/plugin/autoread.lua; 'autoread' still works via :checktime.
 vim.g.loaded_autoread = 1
