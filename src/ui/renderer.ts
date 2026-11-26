@@ -113,6 +113,8 @@ export class GridRenderer {
 
   /** Grid size that fits the given CSS pixel area. */
   fit(width: number, height: number): { cols: number; rows: number } {
+    // Browser zoom changes devicePixelRatio, and the cell height is snapped to device pixels.
+    if ((window.devicePixelRatio || 1) !== this.dpr) this.measure();
     return {
       cols: Math.max(10, Math.floor(width / this.cellWidth)),
       rows: Math.max(3, Math.floor(height / this.cellHeight)),
@@ -245,7 +247,10 @@ export class GridRenderer {
     this.ctx.font = this.fontString(false, false);
     const m = this.ctx.measureText('M');
     this.cellWidth = m.width;
-    this.cellHeight = Math.ceil(this.font.size * this.font.lineHeight);
+    // A whole number of device pixels, so row edges never fall mid-pixel. Otherwise, at
+    // fractional zoom (125%, 150%…), the pixel two rows share gets antialiased against
+    // whatever was under it and shows as a thin dark line between text lines.
+    this.cellHeight = Math.ceil(this.font.size * this.font.lineHeight * this.dpr) / this.dpr;
     const ascent = m.fontBoundingBoxAscent ?? this.font.size * 0.8;
     const descent = m.fontBoundingBoxDescent ?? this.font.size * 0.2;
     this.glyphAscent = ascent;
@@ -254,7 +259,7 @@ export class GridRenderer {
   }
 
   private resizeCanvas(): void {
-    this.dpr = window.devicePixelRatio || 1;
+    if ((window.devicePixelRatio || 1) !== this.dpr) this.measure();
     const w = this.cols * this.cellWidth;
     const h = this.rows * this.cellHeight;
     this.canvas.style.width = `${w}px`;
