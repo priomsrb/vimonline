@@ -159,3 +159,13 @@ intro screen renders.
   URL works. Start test servers through `.claude/launch.json` / `preview_start`.
 - `beforeinstallprompt` doesn't fire in the built-in browser, so the install flow and file handlers
   were tested by hand in Chrome: both work (2026-11-26).
+
+## Smooth scrolling findings
+
+- With a single grid, `grid_scroll` is used both for scrolling a window and for inserting/deleting lines.
+  A decoration provider's `on_win` sees each redrawn window's `toprow`; an `rpcnotify` from it reaches
+  the page *before* that redraw's `grid_scroll` (on_win runs during the redraw, while the UI events are
+  still buffered until `flush`). Comparing `toprow` with the last one tells real scrolls apart.
+- At `flush` the visible canvas still shows the previous frame, so the renderer paints into a back
+  buffer and the old pixels of a scrolled region can be snapshotted from the visible canvas first.
+- Scrolls longer than the window arrive as a full redraw with no `grid_scroll`, so they don't animate.

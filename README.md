@@ -64,6 +64,13 @@ In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. VimAnywher
 - **Install as an app** (Chrome/Edge): every key reaches Neovim without fullscreen.
 - `:VimAnywhereKeys` explains what applies right now.
 
+## Smooth scrolling
+
+Scrolling (`Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`, `j`/`k` at the edge, the mouse wheel) glides instead
+of jumping. Only the picture moves; Neovim itself scrolls instantly. `let g:vimanywhere_smooth_scroll = 0`
+turns it off, any other number sets how long a scroll takes in ms (default 200). It's off by default
+when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, `G`, searches) don't animate.
+
 ## Install and offline
 
 - **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or

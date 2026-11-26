@@ -59,6 +59,35 @@ vim.cmd([[
 ]])
 notify('key_aliases', vim.g.vimanywhere_key_aliases)
 
+-- Smooth scrolling (done by the page). g:vimanywhere_smooth_scroll is the settle time in ms;
+-- 0 or v:false turns it off; unset means the page's default (off under prefers-reduced-motion).
+vim.cmd([[
+  function! VimAnywhereSmoothScrollChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_smooth_scroll', get(g:, 'vimanywhere_smooth_scroll', v:null))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_smooth_scroll', 'VimAnywhereSmoothScrollChanged')
+]])
+notify('smooth_scroll', vim.g.vimanywhere_smooth_scroll)
+-- The page sees `grid_scroll` both for scrolling and for inserted/deleted lines. Tell it which
+-- windows' top line changed in this redraw; on_win runs before that redraw's events are flushed.
+local toplines = {}
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimanywhere_scroll'), {
+  on_win = function(_, win, _, toprow)
+    local prev = toplines[win]
+    toplines[win] = toprow
+    local setting = vim.g.vimanywhere_smooth_scroll
+    if prev and prev ~= toprow and setting ~= 0 and setting ~= false then
+      local pos = vim.api.nvim_win_get_position(win)
+      notify('scrolled', pos[1], pos[2], vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win))
+    end
+    return false
+  end,
+})
+vim.api.nvim_create_autocmd('WinClosed', {
+  group = group,
+  callback = function(ev) toplines[tonumber(ev.match)] = nil end,
+})
+
 -- 'autoread' file watching needs OS file-watch APIs this build doesn't have (ENOSYS on every
 -- write). Skip runtime/plugin/autoread.lua; 'autoread' still works via :checktime.
 vim.g.loaded_autoread = 1

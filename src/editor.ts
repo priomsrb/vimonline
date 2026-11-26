@@ -10,6 +10,9 @@ import { GridRenderer } from './ui/renderer';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
 
+/** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
+const SMOOTH_SCROLL_MS = 200;
+
 export interface EditorOptions {
   /** Called with a short human-readable status while starting up; null when ready. */
   onStatus?: (status: string | null) => void;
@@ -68,6 +71,23 @@ export class Editor {
 
     this.nvim.on('vimanywhere_modified', ([n]) => this.shortcuts.setModifiedBuffers(n as number));
     this.nvim.on('vimanywhere_key_aliases', ([table]) => this.shortcuts.setAliases(table));
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let smoothSetting: unknown = null;
+    const applySmooth = () => {
+      const s = smoothSetting;
+      const ms = typeof s === 'number' ? s : s === false ? 0 : reducedMotion?.matches ? 0 : SMOOTH_SCROLL_MS;
+      this.renderer.setSmoothScroll(ms);
+    };
+    reducedMotion?.addEventListener?.('change', applySmooth);
+    applySmooth();
+    this.nvim.on('vimanywhere_smooth_scroll', ([value]) => {
+      smoothSetting = value;
+      applySmooth();
+    });
+    this.nvim.on('vimanywhere_scrolled', ([row, col, height, width]) => {
+      const [top, left] = [row as number, col as number];
+      this.renderer.scrollHint({ top, left, bot: top + (height as number), right: left + (width as number) });
+    });
     this.nvim.on('vimanywhere_command', ([name]) => {
       if (name === 'fullscreen') this.toggleFullscreen();
       else this.opts.onCommand?.(name as string);

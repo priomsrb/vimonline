@@ -43,6 +43,12 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [~] Fonts / theme / resize: resize ✅, DPR ✅ at load; follow DPR changes (moving between monitors), `guifont` support
 - [x] Loading/status overlay and error reporting (incl. "not cross-origin isolated")
 - [ ] Safari check
+- [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose
+  top line changed (hint from a decoration provider in bootstrap.lua), so `dd`/`o` don't animate.
+  `g:vimanywhere_smooth_scroll` (ms, 0 = off, live); off under prefers-reduced-motion
+  - [ ] Try it by hand at full frame rate (the built-in browser's hidden pane throttles animation frames)
+  - [ ] Jumps longer than a screen (`Ctrl-F`, `G`, `n`) don't animate: Neovim redraws them in full. Needs
+        `ext_multigrid` (`win_viewport` scroll deltas), or faking the travel from the topline hint
 
 ## Phase 2 — Browser shortcut handling
 

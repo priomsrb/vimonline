@@ -1,5 +1,8 @@
 // Canvas renderer for Neovim's ext_linegrid UI protocol (single grid; no ext_multigrid).
-// Redraw events update an in-memory grid; the canvas is repainted for dirty rows on "flush".
+// Redraw events update an in-memory grid; dirty rows are repainted into a back buffer on "flush",
+// which SmoothScroll then copies to the visible canvas (animating scrolled regions).
+
+import { SmoothScroll, type CellRect } from './smooth-scroll';
 
 export interface HlAttr {
   foreground?: number;
@@ -40,7 +43,10 @@ const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 export class GridRenderer {
   readonly canvas: HTMLCanvasElement;
+  /** Back buffer: always holds Neovim's current screen. */
+  private readonly back = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly smooth: SmoothScroll;
   private font = DEFAULT_FONT;
   private dpr = 1;
   /** Cell size in CSS px. */
@@ -74,10 +80,27 @@ export class GridRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = this.back.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2D canvas not supported');
     this.ctx = ctx;
+    this.smooth = new SmoothScroll(canvas, this.back, () => ({
+      width: this.cellWidth,
+      height: this.cellHeight,
+      dpr: this.dpr,
+      bg: hex(this.defaultBg),
+    }));
     this.measure();
+  }
+
+  /** Smooth-scroll settle time in ms (0 = off). */
+  setSmoothScroll(ms: number): void {
+    this.smooth.duration = Math.max(0, ms);
+    if (!ms) this.smooth.cancel();
+  }
+
+  /** Neovim says this window's top line changed (screen cells), so its scrolls may animate. */
+  scrollHint(rect: CellRect): void {
+    this.smooth.hint(rect);
   }
 
   setFont(font: FontSettings): void {
@@ -132,6 +155,7 @@ export class GridRenderer {
         if (bg >= 0) this.defaultBg = bg;
         if (sp >= 0) this.defaultSp = sp;
         this.onDefaultColors(hex(this.defaultFg), hex(this.defaultBg));
+        this.smooth.cancel();
         this.markAllDirty();
         break;
       }
@@ -140,6 +164,7 @@ export class GridRenderer {
       case 'grid_clear':
         this.chars.fill(' ');
         this.hls.fill(0);
+        this.smooth.cancel();
         this.markAllDirty();
         break;
       case 'grid_cursor_goto':
@@ -208,6 +233,7 @@ export class GridRenderer {
       for (let r = bot - 1; r >= top - rows; r--) copyRow(r + rows, r);
     }
     for (let r = top; r < bot; r++) this.dirty.add(r);
+    this.smooth.scrolled({ top, bot, left, right }, rows);
   }
 
   private markAllDirty(): void {
@@ -233,8 +259,9 @@ export class GridRenderer {
     const h = this.rows * this.cellHeight;
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
-    this.canvas.width = Math.ceil(w * this.dpr);
-    this.canvas.height = Math.ceil(h * this.dpr);
+    this.canvas.width = this.back.width = Math.ceil(w * this.dpr);
+    this.canvas.height = this.back.height = Math.ceil(h * this.dpr);
+    this.smooth.cancel();
   }
 
   private fontString(bold: boolean, italic: boolean): string {
@@ -261,6 +288,7 @@ export class GridRenderer {
     this.dirty.clear();
     this.paintCursor();
     this.lastCursorRow = this.cursorRow;
+    this.smooth.present();
   }
 
   private paintRow(row: number): void {
