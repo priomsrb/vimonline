@@ -44,6 +44,10 @@ export class PaddingFrame {
     this.key = '';
   }
 
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
   /** Repaint if the edge colours or layout changed since last time. */
   update(edges: EdgeColors, l: FrameLayout): void {
     if (!this.enabled) return;

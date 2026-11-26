@@ -1,6 +1,6 @@
 :root {
-  --editor-bg: #1e1e1e;
-  --editor-fg: #d4d4d4;
+  --editor-bg: #14161b; /* Neovim's default Normal (NvimDarkGrey2), so a first visit doesn't change colour */
+  --editor-fg: #e0e2ea; /* NvimLightGrey2 */
 }
 
 html,

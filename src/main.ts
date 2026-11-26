@@ -6,6 +6,7 @@ import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
 import { LiveUnsaved } from './storage/live-unsaved';
+import { loadLastScreen } from './storage/last-screen';
 import { askToApplyConfig, confirmRemoveConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
@@ -228,7 +229,9 @@ async function boot(): Promise<void> {
   const home = new HomeStore();
   const links = new DiskLinks();
 
-  showStatus('Loading saved files…');
+  // With the last session's screen to show (Editor.restoreScreen), the startup steps aren't worth a word.
+  const quiet = !fresh && loadLastScreen() !== null;
+  showStatus(quiet ? null : 'Loading saved files…');
   let preload: PreloadEntry[] = [];
   let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
   if (!fresh) {
@@ -252,6 +255,7 @@ async function boot(): Promise<void> {
   const editor = new Editor(root, {
     preload,
     session: !fresh,
+    restoreScreen: !fresh,
     pendingMounts: pendingLinks.map((l) => l.mount),
     extraArgs: safe ? ['-u', 'NORC'] : [],
     onStatus: (s) => showStatus(s),
@@ -291,6 +295,7 @@ async function boot(): Promise<void> {
     // written synchronously (always completes); the full session save is best effort.
     const saveNow = () => {
       live.persist();
+      editor.saveScreen();
       void editor.saveSession().then(() => sync.flush()).catch(() => {});
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#1e1e1e" />
+    <meta name="theme-color" content="#14161b" />
     <title>VimAnywhere</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
@@ -13,6 +13,19 @@
   <body>
     <main id="editor"></main>
     <div id="status" role="status" aria-live="polite">Loading…</div>
+    <script>
+      // Runs before the first paint, long before the app: with a screen saved from the last visit
+      // (src/storage/last-screen.ts, same key), use its background and don't say "Loading…", so the
+      // page looks like the editor from the first frame.
+      try {
+        const saved = JSON.parse(localStorage.getItem('vimanywhere.lastScreen') || 'null');
+        const bg = saved && !/[?&]fresh\b/.test(location.search) && saved.screen.colors[1];
+        if (typeof bg === 'number') {
+          document.documentElement.style.setProperty('--editor-bg', '#' + bg.toString(16).padStart(6, '0'));
+          document.getElementById('status').hidden = true;
+        }
+      } catch {}
+    </script>
     <div id="drop" hidden><div>Drop files or folders to edit them</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

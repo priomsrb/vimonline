@@ -38,6 +38,10 @@ tick items off as they land, and add new items you discover.
 - **Leaving the page:** nothing asynchronous finishes during unload, and anything that goes through
   Neovim is asynchronous. Data that must survive a reload has to already be on the page and be
   written synchronously in `pagehide`/`visibilitychange` (see `src/storage/live-unsaved.ts`).
+- **Startup screen:** the screen is saved the same way (`src/storage/last-screen.ts`) and painted on the
+  next load before Neovim is up. The renderer holds its paints until the first flush after VimEnter, and
+  `Editor` queues input until then (`whenLive`): input sent earlier would reach Neovim before the
+  config and session are loaded.
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
   `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.

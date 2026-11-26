@@ -43,6 +43,12 @@ Results: [docs/spikes.md](docs/spikes.md)
         300 ms shows "Downloading Neovim runtime: syntax/ruby.vim" there (Neovim is frozen meanwhile)
   - [ ] Test lazy runtime loading in Firefox and Safari (sync XHR in a worker, `DecompressionStream`)
   - [ ] Maybe `wasm-opt -Oz` on `nvim.wasm` (2.2 MB gzipped, the biggest startup file now)
+  - [x] Reloads paint the last screen right away (~35 ms after navigation): saved to `localStorage` on
+        hide/unload (`src/storage/last-screen.ts`), drawn before Neovim starts and kept up until the first
+        screen after VimEnter (at most 1.5 s after attach). Keys, pastes and zoom typed meanwhile are queued
+        and sent once Neovim's screen shows; mouse clicks on the old screen are ignored. Off in `?fresh`
+  - [ ] An unsaved [No Name] buffer comes back with the cursor on line 1, so the screen jumps from the
+        snapshot (and keys typed early act there); restore its cursor like named buffers'
 - [x] `nvim_ui_attach` with `ext_linegrid`; canvas renderer — highlights, cursor shapes, underline/undercurl,
   wide chars, box-drawing stretched to cell height, resize
 - [x] Keyboard → `nvim_input` (key notation, modifiers, AltGr); IME/dead keys via hidden textarea

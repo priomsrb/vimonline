@@ -12,6 +12,7 @@ import { Scrollbars, type WinScroll } from './ui/scrollbars';
 import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
+import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 
 /** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
 const SMOOTH_SCROLL_MS = 200;
@@ -24,6 +25,11 @@ interface Padding {
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 /** macOS zooms with Cmd, everything else with Ctrl. */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/**
+ * Show Neovim's screen at the latest this long after the UI attached, even if VimEnter hasn't come
+ * (a config waiting at a prompt, or downloading plugins).
+ */
+const SNAPSHOT_MAX_MS = 1500;
 /** Default space (CSS px) between the window edge and the grid; g:vimanywhere_padding overrides it. */
 const PADDING: Padding = { top: 0, right: 6, bottom: 0, left: 6 };
 
@@ -52,6 +58,8 @@ export interface EditorOptions {
   session?: boolean;
   /** Disk-link mounts that still need permission; their files open read-only. */
   pendingMounts?: string[];
+  /** Show the last session's screen until Neovim has drawn its own (off in ?fresh mode). */
+  restoreScreen?: boolean;
   /** Extra Neovim command-line arguments (e.g. ['-u', 'NORC'] for safe mode). */
   extraArgs?: string[];
 }
@@ -69,6 +77,16 @@ export class Editor {
   private readonly root: HTMLElement;
   private readonly input: HTMLTextAreaElement;
   private attached = false;
+  /**
+   * Neovim's screen is up: the user's config has loaded and the session is restored (or it took
+   * too long). Until then the last session's screen may be showing, and input waits in `queued`.
+   */
+  private live = false;
+  private readonly queued: (() => void)[] = [];
+  private vimEntered = false;
+  private liveTimer = 0;
+  /** The last session's screen is showing (see restoreScreen). */
+  showingSnapshot = false;
   private padding = PADDING;
   private guifont = '';
   /** Neovim's built-in 'guifont' (DejaVu Sans Mono,…), which we treat as unset so our default font shows. */
@@ -111,12 +129,17 @@ export class Editor {
     this.nvim.on('redraw', (batches) => {
       this.renderer.redraw(batches);
       this.placeInput();
+      // The first screen after VimEnter has the session restored: show it, and send what was typed.
+      if (!this.live && this.vimEntered && (batches as unknown[][]).some((b) => b[0] === 'flush')) this.goLive();
     });
+    this.nvim.on('vimanywhere_ready', () => (this.vimEntered = true));
     this.nvim.onExit = (code) => this.status(`Neovim exited (code ${code}). Reload the page to start again.`);
     this.renderer.onTitle = (t) => (document.title = t || 'VimAnywhere');
+    // On the document, not just the editor: the page's background follows too (index.html sets it
+    // from the saved screen before anything loads).
     this.renderer.onDefaultColors = (fg, bg) => {
-      root.style.setProperty('--editor-fg', fg);
-      root.style.setProperty('--editor-bg', bg);
+      document.documentElement.style.setProperty('--editor-fg', fg);
+      document.documentElement.style.setProperty('--editor-bg', bg);
     };
 
     this.zoom = new FontZoom((value) => {
@@ -171,10 +194,60 @@ export class Editor {
     this.bindMouse(canvas);
     this.bindClipboard();
     new ResizeObserver(() => this.resize()).observe(root);
+    if (opts.restoreScreen) this.restoreScreen();
+    // Focused already, so keys typed while Neovim starts are kept (sent once it's live).
+    this.focus();
+  }
+
+  /** Paint the screen saved when the page was last left, until Neovim has drawn its own. */
+  private restoreScreen(): void {
+    const saved = loadLastScreen();
+    if (!saved) return;
+    this.guifont = saved.guifont;
+    this.linespace = saved.linespace;
+    this.renderer.setFont(fontSettings(parseGuifont(this.guifont), this.linespace));
+    this.setPadding(saved.padding);
+    this.frame.setEnabled(saved.followCells);
+    const { cols, rows } = this.fit();
+    this.renderer.restore(saved.screen, cols, rows);
+    this.placeInput();
+    document.title = saved.title || 'VimAnywhere';
+    this.renderer.hold();
+    this.showingSnapshot = true;
+  }
+
+  /** Save what's on screen for the next load to show right away (see restoreScreen). */
+  saveScreen(): void {
+    if (!this.live) return;
+    saveLastScreen({
+      screen: this.renderer.snapshot(),
+      guifont: this.guifont,
+      linespace: this.linespace,
+      padding: this.padding,
+      followCells: this.frame.isEnabled,
+      title: document.title,
+    });
+  }
+
+  /** Show Neovim's screen and send the input that waited for it. */
+  private goLive(): void {
+    if (this.live) return;
+    this.live = true;
+    clearTimeout(this.liveTimer);
+    this.showingSnapshot = false;
+    this.renderer.release();
+    this.updateFrame();
+    for (const fn of this.queued.splice(0)) fn();
+  }
+
+  /** Run now if Neovim's screen is up, otherwise once it is. */
+  private whenLive(fn: () => void): void {
+    if (this.live) fn();
+    else this.queued.push(fn);
   }
 
   async start(): Promise<void> {
-    this.status('Starting Neovim…');
+    if (!this.showingSnapshot) this.status('Starting Neovim…');
     const { cols, rows } = this.fit();
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
     const info = await this.nvim.request<{ default?: unknown }>('nvim_get_option_info2', ['guifont', {}]).catch(() => null);
@@ -189,6 +262,7 @@ export class Editor {
     }
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
     this.attached = true;
+    this.liveTimer = window.setTimeout(() => this.goLive(), SNAPSHOT_MAX_MS);
     this.resize();
     this.status(null);
     this.focus();
@@ -228,6 +302,7 @@ export class Editor {
   }
 
   private updateFrame(): void {
+    if (this.renderer.holding) return; // the snapshot's frame stays until Neovim's screen shows
     const r = this.renderer;
     this.scrollbars.setCellSize(r.cellWidth, r.cellHeight);
     this.frame.update(r.edgeColors(), {
@@ -301,23 +376,28 @@ export class Editor {
       if (keys === null) return;
       e.preventDefault();
       e.stopPropagation();
-      this.send(this.shortcuts.rewrite(keys));
+      // Rewritten when sent: the aliases come from the user's config.
+      this.whenLive(() => this.send(this.shortcuts.rewrite(keys)));
     });
     // Text that didn't come through keydown: IME commits and dead-key compositions.
     input.addEventListener('compositionend', (e) => {
-      if (e.data) this.send(escapeInput(e.data));
+      const data = e.data;
+      if (data) this.whenLive(() => this.send(escapeInput(data)));
       input.value = '';
     });
     input.addEventListener('input', (e) => {
       const ev = e as InputEvent;
       if (ev.isComposing) return;
-      if (ev.inputType === 'insertText' && ev.data) this.send(escapeInput(ev.data));
+      const data = ev.data;
+      if (ev.inputType === 'insertText' && data) this.whenLive(() => this.send(escapeInput(data)));
       input.value = '';
     });
     input.addEventListener('paste', (e) => {
       e.preventDefault();
       const text = e.clipboardData?.getData('text/plain');
-      if (text) this.nvim.request('nvim_paste', [text, true, -1]).catch((err) => console.error('paste', err));
+      if (text) {
+        this.whenLive(() => this.nvim.request('nvim_paste', [text, true, -1]).catch((err) => console.error('paste', err)));
+      }
     });
     input.addEventListener('focus', () => {
       this.renderer.setFocused(true);
@@ -333,9 +413,10 @@ export class Editor {
   private zoomKey(e: KeyboardEvent): boolean {
     if (!this.zoomKeys || e.altKey) return false;
     if (IS_MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return false;
-    if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') this.zoom.step(1);
-    else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') this.zoom.step(-1);
-    else if ((e.key === '0' && !e.shiftKey) || e.code === 'Numpad0') this.zoom.reset();
+    // Once live: the zoom works from the config's 'guifont'.
+    if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') this.whenLive(() => this.zoom.step(1));
+    else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') this.whenLive(() => this.zoom.step(-1));
+    else if ((e.key === '0' && !e.shiftKey) || e.code === 'Numpad0') this.whenLive(() => this.zoom.reset());
     else return false;
     return true;
   }
@@ -350,7 +431,7 @@ export class Editor {
       return this.renderer.cellAt(e.clientX - r.left, e.clientY - r.top);
     };
     const mouse = (button: string, action: string, e: MouseEvent) => {
-      if (!this.attached) return;
+      if (!this.live) return; // a click on the last session's screen would land somewhere else
       const { row, col } = cell(e);
       this.nvim.request('nvim_input_mouse', [button, action, mods(e), 0, row, col]).catch(() => {});
     };
@@ -390,7 +471,8 @@ export class Editor {
       const steps = Math.trunc(zoomAccum / 100);
       if (!steps) return;
       zoomAccum -= steps * 100;
-      this.zoom.step(-Math.sign(steps) * Math.min(Math.abs(steps), 3));
+      const n = -Math.sign(steps) * Math.min(Math.abs(steps), 3);
+      this.whenLive(() => this.zoom.step(n));
     }, { capture: true, passive: false });
 
     let wheelAccum = 0;

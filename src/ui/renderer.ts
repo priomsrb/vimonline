@@ -21,7 +21,7 @@ export interface HlAttr {
   blend?: number;
 }
 
-interface ModeInfo {
+export interface ModeInfo {
   name?: string;
   cursor_shape?: 'block' | 'horizontal' | 'vertical';
   cell_percentage?: number;
@@ -40,6 +40,19 @@ export const DEFAULT_FONT: FontSettings = {
   size: 15,
   lineHeight: 1.25,
 };
+
+/** The screen as it was, to show on the next load until Neovim has drawn its own (see Editor). */
+export interface ScreenSnapshot {
+  cols: number;
+  rows: number;
+  /** Each row as grid_line cells: [text, hl, repeat]. */
+  lines: [string, number, number][][];
+  attrs: [number, HlAttr][];
+  colors: [fg: number, bg: number, sp: number];
+  cursor: [row: number, col: number];
+  modeInfo: ModeInfo[];
+  modeIdx: number;
+}
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
@@ -64,8 +77,8 @@ export class GridRenderer {
   private hls: Int32Array = new Int32Array(0);
   private dirty = new Set<number>();
 
-  private defaultFg = 0xd4d4d4;
-  private defaultBg = 0x1e1e1e;
+  private defaultFg = 0xe0e2ea; // Neovim's defaults, until default_colors_set
+  private defaultBg = 0x14161b;
   private defaultSp = 0xff0000;
   private readonly attrs = new Map<number, HlAttr>();
 
@@ -76,6 +89,8 @@ export class GridRenderer {
   private modeIdx = 0;
   private busy = false;
   focused = true;
+  /** While held, the visible canvas keeps what it shows (a snapshot); the grid still updates. */
+  private held = false;
 
   onTitle: (title: string) => void = () => {};
   onDefaultColors: (fg: string, bg: string) => void = () => {};
@@ -194,7 +209,7 @@ export class GridRenderer {
         if (fg >= 0) this.defaultFg = fg;
         if (bg >= 0) this.defaultBg = bg;
         if (sp >= 0) this.defaultSp = sp;
-        this.onDefaultColors(hex(this.defaultFg), hex(this.defaultBg));
+        if (!this.held) this.onDefaultColors(hex(this.defaultFg), hex(this.defaultBg));
         this.smooth.cancel();
         this.markAllDirty();
         break;
@@ -222,6 +237,68 @@ export class GridRenderer {
       case 'option_set': this.onOption(a[0] as string, a[1]); break;
       case 'flush': this.paint(); break;
     }
+  }
+
+  /** The current screen, small enough for localStorage (cells in runs, only the highlights used). */
+  snapshot(): ScreenSnapshot {
+    const used = new Set<number>();
+    const lines: [string, number, number][][] = [];
+    for (let r = 0; r < this.rows; r++) {
+      const cells: [string, number, number][] = [];
+      for (let c = 0; c < this.cols; c++) {
+        const i = r * this.cols + c;
+        const last = cells[cells.length - 1];
+        if (last && last[0] === this.chars[i] && last[1] === this.hls[i]) last[2]++;
+        else cells.push([this.chars[i], this.hls[i], 1]);
+        used.add(this.hls[i]);
+      }
+      lines.push(cells);
+    }
+    for (const m of this.modeInfo) if (m.attr_id) used.add(m.attr_id);
+    return {
+      cols: this.cols,
+      rows: this.rows,
+      lines,
+      attrs: [...used].flatMap((id) => (this.attrs.has(id) ? [[id, this.attrs.get(id)!] as [number, HlAttr]] : [])),
+      colors: [this.defaultFg, this.defaultBg, this.defaultSp],
+      cursor: [this.cursorRow, this.cursorCol],
+      modeInfo: this.modeInfo,
+      modeIdx: this.modeIdx,
+    };
+  }
+
+  /** Show a snapshot at `cols` x `rows` (cropped or padded if the window changed size since). */
+  restore(s: ScreenSnapshot, cols: number, rows: number): void {
+    [this.defaultFg, this.defaultBg, this.defaultSp] = s.colors;
+    for (const [id, attr] of s.attrs) this.attrs.set(id, attr);
+    this.modeInfo = s.modeInfo;
+    this.modeIdx = s.modeIdx;
+    this.resize(cols, rows);
+    s.lines.forEach((cells, row) => this.line(row, 0, cells));
+    this.cursorRow = Math.min(s.cursor[0], rows - 1);
+    this.cursorCol = Math.min(s.cursor[1], cols - 1);
+    this.onDefaultColors(hex(this.defaultFg), hex(this.defaultBg));
+    this.paint();
+  }
+
+  /** Keep showing what's on screen while Neovim draws its first screens off-screen. */
+  hold(): void {
+    this.held = true;
+  }
+
+  get holding(): boolean {
+    return this.held;
+  }
+
+  /** Show Neovim's screen again (see hold). */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    this.sizeVisible();
+    this.onDefaultColors(hex(this.defaultFg), hex(this.defaultBg));
+    this.smooth.cancel();
+    this.markAllDirty();
+    this.paint();
   }
 
   private resize(cols: number, rows: number): void {
@@ -299,13 +376,25 @@ export class GridRenderer {
 
   private resizeCanvas(): void {
     if ((window.devicePixelRatio || 1) !== this.dpr) this.measure();
-    const w = this.cols * this.cellWidth;
-    const h = this.rows * this.cellHeight;
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
-    this.canvas.width = this.back.width = Math.ceil(w * this.dpr);
-    this.canvas.height = this.back.height = Math.ceil(h * this.dpr);
+    const w = Math.ceil(this.cols * this.cellWidth * this.dpr);
+    const h = Math.ceil(this.rows * this.cellHeight * this.dpr);
+    // Setting a canvas's size clears it, even to the same size: only when it changes.
+    if (this.back.width !== w || this.back.height !== h) {
+      this.back.width = w;
+      this.back.height = h;
+    }
+    if (!this.held) this.sizeVisible();
     this.smooth.cancel();
+  }
+
+  /** Give the visible canvas the back buffer's size. */
+  private sizeVisible(): void {
+    this.canvas.style.width = `${this.cols * this.cellWidth}px`;
+    this.canvas.style.height = `${this.rows * this.cellHeight}px`;
+    if (this.canvas.width !== this.back.width || this.canvas.height !== this.back.height) {
+      this.canvas.width = this.back.width;
+      this.canvas.height = this.back.height;
+    }
   }
 
   private fontString(bold: boolean, italic: boolean): string {
@@ -322,7 +411,7 @@ export class GridRenderer {
 
   /** Repaint dirty rows and the cursor. */
   paint(): void {
-    if (!this.rows) return;
+    if (!this.rows || this.held) return;
     this.dirty.add(this.lastCursorRow);
     this.dirty.add(this.cursorRow);
     const ctx = this.ctx;
