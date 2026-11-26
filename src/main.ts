@@ -9,7 +9,7 @@ import { LiveUnsaved } from './storage/live-unsaved';
 import { askToApplyConfig, confirmRemoveConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
-import { Progress } from './ui/progress';
+import { Progress, type ProgressTask } from './ui/progress';
 import { PluginService } from './plugins/plugins';
 import { askForToken, installPluginsAfterRestart, watchMissingPlugins } from './plugins/plugins-ui';
 import { install, isolateWithServiceWorker, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
@@ -46,6 +46,36 @@ function renderStatus(text: string | null, isError = false, action?: StatusActio
     b.addEventListener('click', action.run);
     statusEl.append(' ', b);
   }
+}
+
+/** Only mention a runtime file being fetched on first read if it's slow (usually it takes ~20 ms). */
+const LAZY_NOTE_DELAY_MS = 300;
+/** Opening a file often fetches several in a row (ftplugin, indent, syntax): keep one note up meanwhile. */
+const LAZY_NOTE_LINGER_MS = 400;
+let lazyShowTimer = 0;
+let lazyHideTimer = 0;
+let lazyTask: ProgressTask | null = null;
+
+/** Neovim is frozen while it waits for a runtime file: say why if it takes a while. */
+function showLazyFetch(path: string, loading: boolean): void {
+  const name = path.replace(/^\/runtime\//, '');
+  clearTimeout(lazyShowTimer);
+  clearTimeout(lazyHideTimer);
+  if (!loading) {
+    lazyHideTimer = window.setTimeout(() => {
+      lazyTask?.done();
+      lazyTask = null;
+    }, LAZY_NOTE_LINGER_MS);
+    return;
+  }
+  if (lazyTask) {
+    lazyTask(name);
+    return;
+  }
+  lazyShowTimer = window.setTimeout(() => {
+    lazyTask = progress.task('Neovim runtime', { background: true });
+    lazyTask(name);
+  }, LAZY_NOTE_DELAY_MS);
 }
 
 /** Don't show the bar when the download is quick (e.g. from the offline cache). */
@@ -241,6 +271,7 @@ async function boot(): Promise<void> {
     },
   });
   editor.nvim.onDownload = showDownload;
+  editor.nvim.onLazyFetch = showLazyFetch;
   hint = new Hint(document.body);
   files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
   files.setPending(pendingLinks);

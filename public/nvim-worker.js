@@ -317,11 +317,15 @@ function installRuntime(runtime) {
       enumerable: true,
       get() {
         let data;
+        // The page shows a note if this takes a while (Neovim is frozen until it's done).
+        post({ type: 'lazy-fetch', path, loading: true });
         try {
           data = fetchLazy(path);
         } catch (e) {
           log(`couldn't load ${path}: ${/** @type {any} */ (e)?.message ?? e}`, 'error');
           throw new FS.ErrnoError(29); // EIO
+        } finally {
+          post({ type: 'lazy-fetch', path, loading: false });
         }
         lazyLoaded++;
         if (self.VIMANYWHERE_LOG_LAZY) log(`lazy load #${lazyLoaded}: ${path}`);

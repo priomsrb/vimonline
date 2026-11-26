@@ -40,6 +40,10 @@ So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
   and logged; Neovim carries on (e.g. no syntax highlighting for that filetype). Responses with
   `Content-Type: text/html` count as missing: single-page-app hosts and Vite answer 404s with
   `index.html`, which Neovim would otherwise source.
+- **Slow lazy fetches are explained.** Neovim is frozen while it waits, so the worker posts
+  `lazy-fetch` start/end messages; if one takes over 300 ms the page's corner indicator names the file.
+  It lingers 400 ms between fetches, since opening a buffer usually fetches several in a row. (No
+  percentage: a synchronous XHR doesn't report progress.)
 - **Which files are core** is the `CORE` list in `setup-nvim.mjs`: everything under `lua/vim` except
   the `_meta` stubs, `plugin/`, packaged plugins' `plugin/` files, the filetype/syntax/indent on-off
   scripts and the default colorscheme. Open the app with `?loglazy` to log every lazy load; a plain

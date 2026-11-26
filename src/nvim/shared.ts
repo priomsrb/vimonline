@@ -55,6 +55,8 @@ export type WorkerOutMessage =
   | { type: 'started' }
   /** Bytes of Neovim's startup files downloaded so far (loaded === total when done). */
   | { type: 'download'; loaded: number; total: number }
+  /** A runtime file is being fetched on first read (Neovim waits for it). */
+  | { type: 'lazy-fetch'; path: string; loading: boolean }
   | { type: 'stdout'; bytes: Uint8Array }
   | { type: 'stderr'; text: string }
   | { type: 'log'; level: 'info' | 'error'; text: string }

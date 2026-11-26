@@ -39,7 +39,8 @@ Results: [docs/spikes.md](docs/spikes.md)
         fetches them in the background for offline use
   - [x] Loading bar: "Downloading Neovim… 1.2 of 3.4 MB" in the status box if the startup download takes
         over 300 ms (the worker counts bytes against `startup.json`); the background offline download
-        shows a percentage in the corner indicator
+        shows a percentage in the corner indicator. A runtime file fetched on first read that takes over
+        300 ms shows "Downloading Neovim runtime: syntax/ruby.vim" there (Neovim is frozen meanwhile)
   - [ ] Test lazy runtime loading in Firefox and Safari (sync XHR in a worker, `DecompressionStream`)
   - [ ] Maybe `wasm-opt -Oz` on `nvim.wasm` (2.2 MB gzipped, the biggest startup file now)
 - [x] `nvim_ui_attach` with `ext_linegrid`; canvas renderer — highlights, cursor shapes, underline/undercurl,

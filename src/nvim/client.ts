@@ -34,6 +34,8 @@ export class NvimClient {
   onStderr: (text: string) => void = (t) => console.warn('[nvim]', t);
   /** Progress of the startup download (Neovim's wasm and runtime); loaded === total when done. */
   onDownload: (loaded: number, total: number) => void = () => {};
+  /** A runtime file started or finished downloading on first read; Neovim waits meanwhile. */
+  onLazyFetch: (path: string, loading: boolean) => void = () => {};
   /** A file changed inside Neovim under a watched root (see FsOp). */
   onFsChange: (change: FsOp) => void = () => {};
 
@@ -102,6 +104,9 @@ export class NvimClient {
         break;
       case 'download':
         this.onDownload(msg.loaded, msg.total);
+        break;
+      case 'lazy-fetch':
+        this.onLazyFetch(msg.path, msg.loading);
         break;
       case 'fs':
         this.onFsChange(msg.change);
