@@ -73,10 +73,13 @@ when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, 
 
 ## Padding
 
-There's a 6px margin left and right of the text (none above or below), in your colorscheme's background.
+There's a 6px margin left and right of the text (none above or below). It takes the background colour of
+the cells next to it, so a statusline or cursorline runs out to the window edge; the few pixels left over
+when the window isn't a whole number of characters do the same.
 Change it with `g:vimanywhere_padding`, in px: a number sets every side (`0` removes it), and a dict sets
 some sides, e.g. `let g:vimanywhere_padding = {'top': 4, 'bottom': 4}` (the others keep their defaults).
-It takes effect as soon as you assign it.
+`let g:vimanywhere_padding_follow_cells = 0` paints it in your colorscheme's background instead.
+Both take effect as soon as you assign them.
 
 ## Font
 

@@ -62,7 +62,8 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [ ] Jumps longer than a screen (`Ctrl-F`, `G`, `n`) don't animate: Neovim redraws them in full. Needs
         `ext_multigrid` (`win_viewport` scroll deltas), or faking the travel from the topline hint
 - [x] Padding around the grid: `g:vimanywhere_padding` (px; number or
-  `{top,right,bottom,left}` dict; default left/right 6, top/bottom 0; live), in Normal's background
+  `{top,right,bottom,left}` dict; default left/right 6, top/bottom 0; live). Padding and leftover pixels
+  take the edge cells' background (`src/ui/padding-frame.ts`); `g:vimanywhere_padding_follow_cells = 0` → Normal's
 
 ## Phase 2 — Browser shortcut handling
 

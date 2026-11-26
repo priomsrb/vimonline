@@ -3,6 +3,7 @@
 // which SmoothScroll then copies to the visible canvas (animating scrolled regions).
 
 import { SmoothScroll, type CellRect } from './smooth-scroll';
+import type { EdgeColors } from './padding-frame';
 
 export interface HlAttr {
   foreground?: number;
@@ -80,6 +81,8 @@ export class GridRenderer {
   onDefaultColors: (fg: string, bg: string) => void = () => {};
   /** A UI option changed ('guifont', 'linespace', …). */
   onOption: (name: string, value: unknown) => void = () => {};
+  /** Called after each repaint (the edge cells may have changed colour). */
+  onPainted: () => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -137,6 +140,31 @@ export class GridRenderer {
       row: Math.min(this.rows - 1, Math.max(0, Math.floor(y / this.cellHeight))),
       col: Math.min(this.cols - 1, Math.max(0, Math.floor(x / this.cellWidth))),
     };
+  }
+
+  /** Device pixel ratio the grid is drawn at. */
+  get pixelRatio(): number {
+    return this.dpr;
+  }
+
+  /** Background colours of the outermost cells (for painting the padding around the grid). */
+  edgeColors(): EdgeColors {
+    const bg = (r: number, c: number) => this.colors(this.hls[r * this.cols + c]).bg;
+    const left: number[] = [];
+    const right: number[] = [];
+    const top: number[] = [];
+    const bottom: number[] = [];
+    for (let r = 0; r < this.rows; r++) {
+      left.push(bg(r, 0));
+      right.push(bg(r, this.cols - 1));
+    }
+    if (this.rows) {
+      for (let c = 0; c < this.cols; c++) {
+        top.push(bg(0, c));
+        bottom.push(bg(this.rows - 1, c));
+      }
+    }
+    return { left, right, top, bottom };
   }
 
   /** CSS-pixel position of the cursor cell, relative to the canvas. */
@@ -305,6 +333,7 @@ export class GridRenderer {
     this.paintCursor();
     this.lastCursorRow = this.cursorRow;
     this.smooth.present();
+    this.onPainted();
   }
 
   private paintRow(row: number): void {

@@ -17,14 +17,29 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  /* Space around the grid; set from g:vimanywhere_padding. Painted in Normal's background. */
+  /* Space around the grid; set from g:vimanywhere_padding. Normal's background shows here only when
+     .editor-frame (edge cells' colours) is off. */
   padding: var(--editor-pad-top, 0) var(--editor-pad-right, 6px) var(--editor-pad-bottom, 0)
     var(--editor-pad-left, 6px);
   background: var(--editor-bg);
   cursor: text;
 }
 
+/* Behind the grid; fills the whole editor (padding and leftover pixels). */
+.editor-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+
+.editor-frame[hidden] {
+  display: none;
+}
+
 .editor-canvas {
+  /* Positioned so it stacks above .editor-frame. */
+  position: relative;
   display: block;
 }
 

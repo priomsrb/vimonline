@@ -7,6 +7,7 @@ import SESSION_LUA from './nvim/session.lua?raw';
 import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import PLUG_VIM from './nvim/plug.vim?raw';
 import { GridRenderer } from './ui/renderer';
+import { PaddingFrame } from './ui/padding-frame';
 import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
@@ -57,6 +58,8 @@ export interface EditorOptions {
 export class Editor {
   readonly nvim: NvimClient;
   readonly renderer: GridRenderer;
+  /** Paints the padding in the edge cells' colours (g:vimanywhere_padding_follow_cells). */
+  private readonly frame = new PaddingFrame();
   readonly shortcuts = new Shortcuts();
   private readonly root: HTMLElement;
   private readonly input: HTMLTextAreaElement;
@@ -78,8 +81,9 @@ export class Editor {
 
     const canvas = document.createElement('canvas');
     canvas.className = 'editor-canvas';
-    root.append(canvas);
+    root.append(this.frame.canvas, canvas);
     this.renderer = new GridRenderer(canvas);
+    this.renderer.onPainted = () => this.updateFrame();
 
     // Hidden textarea: receives focus, keyboard, IME composition and paste events.
     this.input = document.createElement('textarea');
@@ -135,6 +139,10 @@ export class Editor {
     });
     this.setPadding(PADDING);
     this.nvim.on('vimanywhere_padding', ([value]) => this.setPadding(parsePadding(value)));
+    this.nvim.on('vimanywhere_padding_follow_cells', ([on]) => {
+      this.frame.setEnabled(on !== 0 && on !== false);
+      this.updateFrame();
+    });
     this.nvim.on('vimanywhere_scrolled', ([row, col, height, width]) => {
       const [top, left] = [row as number, col as number];
       this.renderer.scrollHint({ top, left, bot: top + (height as number), right: left + (width as number) });
@@ -205,6 +213,19 @@ export class Editor {
     this.resize();
   }
 
+  private updateFrame(): void {
+    const r = this.renderer;
+    this.frame.update(r.edgeColors(), {
+      width: this.root.clientWidth,
+      height: this.root.clientHeight,
+      left: this.padding.left,
+      top: this.padding.top,
+      cellWidth: r.cellWidth,
+      cellHeight: r.cellHeight,
+      dpr: r.pixelRatio,
+    });
+  }
+
   private applyFont(): void {
     this.renderer.setFont(fontSettings(parseGuifont(this.guifont), this.linespace));
     this.placeInput();
@@ -223,6 +244,8 @@ export class Editor {
     if (cols !== this.renderer.cols || rows !== this.renderer.rows) {
       this.nvim.request('nvim_ui_try_resize', [cols, rows]).catch(() => {});
     }
+    // The leftover strip changes size even when the grid doesn't.
+    this.updateFrame();
   }
 
   private send(keys: string): void {

@@ -69,9 +69,18 @@ vim.cmd([[
 ]])
 notify('smooth_scroll', vim.g.vimanywhere_smooth_scroll)
 
--- Space in px between the window edge and the grid (painted in Normal's background).
+-- Space in px between the window edge and the grid.
 -- A number sets every side (0 removes it); a dict sets some sides, e.g. {'top': 4, 'left': 10}, and the
 -- rest keep the page's default (left/right 6, top/bottom 0). Reassign the variable to apply a change.
+-- The padding takes the background of the cells next to it; g:vimanywhere_padding_follow_cells = 0
+-- paints it in Normal's background instead.
+vim.cmd([[
+  function! VimAnywherePaddingFollowChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_padding_follow_cells', get(g:, 'vimanywhere_padding_follow_cells', 1))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_padding_follow_cells', 'VimAnywherePaddingFollowChanged')
+]])
+notify('padding_follow_cells', vim.g.vimanywhere_padding_follow_cells == nil and 1 or vim.g.vimanywhere_padding_follow_cells)
 vim.cmd([[
   function! VimAnywherePaddingChanged(dict, key, change) abort
     call rpcnotify(g:vimanywhere_channel, 'vimanywhere_padding', get(g:, 'vimanywhere_padding', v:null))
