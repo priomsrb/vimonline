@@ -1,17 +1,29 @@
-// Tiny IndexedDB helpers. One database for the whole app.
+// Tiny IndexedDB helpers. One database per profile (src/storage/profile.ts).
 
-const DB_NAME = 'vimanywhere';
+import { dbNameOf, profileId } from './profile';
+
 const DB_VERSION = 1;
 
 /** Object stores. */
 export const FILES = 'files'; // Neovim's /home/user tree: { path, data?, mtime? } (no data = directory)
 export const LINKS = 'links'; // Disk links: { mount, kind, name, handle }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+const dbs = new Map<string, Promise<IDBDatabase>>();
 
-export function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+/** This profile's database, or another profile's (by id; '' is the user's own). */
+export function openDb(profile = profileId): Promise<IDBDatabase> {
+  const name = dbNameOf(profile);
+  let p = dbs.get(name);
+  if (!p) {
+    p = openNamed(name);
+    dbs.set(name, p);
+  }
+  return p;
+}
+
+function openNamed(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES, { keyPath: 'path' });
@@ -21,7 +33,6 @@ export function openDb(): Promise<IDBDatabase> {
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('IndexedDB is blocked by another open tab of an older version'));
   });
-  return dbPromise;
 }
 
 export function promisify<T>(req: IDBRequest<T>): Promise<T> {
@@ -39,8 +50,8 @@ export function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export async function getAll<T>(store: string): Promise<T[]> {
-  const db = await openDb();
+export async function getAll<T>(store: string, profile = profileId): Promise<T[]> {
+  const db = await openDb(profile);
   return promisify(db.transaction(store).objectStore(store).getAll() as IDBRequest<T[]>);
 }
 

@@ -168,7 +168,22 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   and doesn't answer (a "Press ENTER" prompt doesn't count as stuck), or Neovim exits while starting
 - [x] `:VimAnywhereConfig` opens the config Neovim actually loads (the `.vimrc` behind the shim);
   `:VimAnywhereConfigRemove` moves it to backups and restarts
+- [x] Try a config from GitHub by URL: `<host>/<owner>/<repo>` (also `/tree/<ref>/<folder>` and
+  `/blob/<ref>/<file>`; `src/config/repo-config.ts`). Runs in its own profile (`src/storage/profile.ts`:
+  separate IndexedDB database and per-profile localStorage keys), so the user's own config, files and
+  session aren't touched. Downloaded once before Neovim starts; `:VimAnywhereConfigUpdate` pulls new
+  commits, `:VimAnywhereConfigKeep` installs it in the user's own profile (usual dialog and backups).
+  Recognises init.lua/init.vim at the top, `nvim` folders in dotfiles repos (`.config/nvim`, stow),
+  `.vimrc`+`.vim` (also `vimrc`/`vim`, `_vimrc`/`vimfiles`), a repo that is `~/.vim`, and a lone vimrc.
+  `dist/404.html` is the app (GitHub Pages-style hosts), and the service worker answers every navigation
+  with the app
+  - [ ] Test the service worker routing by hand (the built-in browser pane can't register service workers)
+  - [ ] Submodules (e.g. `.vim/bundle/*` with Pathogen) aren't downloaded; the hint says so
+  - [ ] Refs with a slash (`/tree/feature/x/...`) are read as ref `feature` + path `x/...`
+  - [ ] No way to list or delete trial profiles (each is an IndexedDB database `vimanywhere@<owner>/<repo>`)
 - [ ] `:VimAnywhereConfigRestore` to bring a backup back (today: rename it by hand, e.g. in netrw)
+- [ ] Startup watchdog says "hasn't finished starting" while a `confirm()` prompt waits (vim.pack's
+  "Proceed? [Y]es, (N)o" in kickstart.nvim); it only knows about "Press ENTER"
 - [ ] Vim-only options (`ttymouse`, `ttyfast`…) show errors; consider silencing the common ones in the shim
 
 ## Phase 6 — Plugins (no proxy, no backend)

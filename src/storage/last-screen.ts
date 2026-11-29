@@ -4,9 +4,10 @@
 
 import type { ScreenSnapshot } from '../ui/renderer';
 import { prefGet, prefRemove, prefSet } from './prefs';
+import { profileKey } from './profile';
 
 /** index.html reads it too, before the app loads (background colour, no "Loading…"). */
-const KEY = 'vimanywhere.lastScreen';
+const KEY = profileKey('vimanywhere.lastScreen');
 const VERSION = 1;
 
 export interface LastScreen {

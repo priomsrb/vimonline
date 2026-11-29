@@ -115,7 +115,9 @@ async function respond(req, url) {
     // it is. A new deploy still gets here: it comes with a new sw.js (which names every file's hash),
     // the browser checks for one on each navigation, and once it's installed the page offers a reload
     // (onAppUpdated in pwa.ts).
-    const page = (path === '' || path === 'index.html') && (await cached('index.html'));
+    // Every page is the app: /<owner>/<repo> tries a config from GitHub (src/storage/profile.ts).
+    // Real files (the manifest, icons) opened directly still come as themselves.
+    const page = !APP_FILES.includes(path) || path === 'index.html' ? await cached('index.html') : undefined;
     if (page) return isolate(page);
     try {
       return isolate(await fetch(req));

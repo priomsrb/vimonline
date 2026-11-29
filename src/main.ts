@@ -13,6 +13,12 @@ import type { PreloadEntry } from './nvim/shared';
 import { Progress, type ProgressTask } from './ui/progress';
 import { PluginService } from './plugins/plugins';
 import { askForToken, installPluginsAfterRestart, watchMissingPlugins } from './plugins/plugins-ui';
+import { GitHub } from './plugins/github';
+import {
+  configFromProfile, fetchRepoConfig, readMarker, repoConfigEntries, requestKeep, shortCommit, takeKeepRequest,
+  updateRepoConfig, type RepoConfigMarker,
+} from './config/repo-config';
+import { mainProfileUrl, profileId, profileRepo, repoLabel } from './storage/profile';
 import { install, isolateWithServiceWorker, onAppUpdated, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
 
 const root = document.getElementById('editor')!;
@@ -112,8 +118,21 @@ function showDownload(loaded: number, total: number): void {
   statusEl.append(bar);
 }
 
+/** The "Trying the config from GitHub" hint is still to be shown (it waits for plugin installs and restarts). */
+const TRIAL_HINT = `vimanywhere.trialHint@${profileId}`;
+
+function storageSessionSet(key: string, value: string | null): void {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch { /* storage blocked */ }
+}
+
 function storageGet(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
+}
+function sessionGet(key: string): string | null {
+  try { return sessionStorage.getItem(key); } catch { return null; }
 }
 function storageSet(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* private mode etc. */ }
@@ -247,6 +266,31 @@ async function boot(): Promise<void> {
     }
   }
 
+  // /<owner>/<repo>: this page is a separate profile trying a config from GitHub. The first visit
+  // downloads it into the profile's ~ before Neovim starts; later visits use that copy.
+  let repoConfig: { marker: RepoConfigMarker | null; error?: string } | null = null;
+  if (profileRepo) {
+    repoConfig = { marker: readMarker(preload) };
+    if (!repoConfig.marker) {
+      try {
+        const fetched = await fetchRepoConfig(new GitHub(), profileRepo, (t) => showStatus(t));
+        const entries = repoConfigEntries(fetched);
+        preload.push(...entries);
+        if (!fresh) {
+          for (const e of entries) home.writeFile(e.path, e.data!);
+          await home.flush(); // before the worker takes the buffers
+        }
+        installPluginsAfterRestart(); // vim-plug/Vundle: install its plugins once Neovim is up
+        repoConfig = { marker: fetched.marker };
+        storageSessionSet(TRIAL_HINT, '1');
+      } catch (e) {
+        console.error('downloading the config failed', e);
+        repoConfig.error = errorText(e);
+      }
+      showStatus(null);
+    }
+  }
+
   let hint: Hint;
   let files: FileManager;
   let plugins: PluginService;
@@ -269,11 +313,41 @@ async function boot(): Promise<void> {
         case 'download': run(files.download()); break;
         case 'reconnect': run(files.reconnect()); break;
         case 'configremove': run(confirmRemoveConfig(editor, () => restart())); break;
+        case 'configupdate': run(updateConfigFromGitHub()); break;
+        case 'configkeep': run(keepConfigFromGitHub()); break;
         case 'githubtoken': run(askForToken(editor, plugins)); break;
         case 'install': run(installApp(editor)); break;
       }
     },
   });
+  const notTrying = () => editor.message(
+    'This page runs your own config. To try one from GitHub, open ' +
+      `${location.origin}${import.meta.env.BASE_URL}<owner>/<repo>.`,
+  );
+  const updateConfigFromGitHub = async () => {
+    if (!profileRepo) return notTrying();
+    const task = progress.task('Config');
+    try {
+      editor.message(`Checking github.com/${repoLabel(profileRepo)} for changes…`);
+      const res = await updateRepoConfig(editor.nvim, plugins.gh, profileRepo, (t) => task(t));
+      if (!res) {
+        editor.message('The config is already up to date.');
+        return;
+      }
+      editor.message(`Updated the config to ${shortCommit(res.to)} (${res.to.subject}). Restarting…`);
+      installPluginsAfterRestart();
+      setTimeout(() => void restart(), 800);
+    } finally {
+      task.done();
+    }
+  };
+  const keepConfigFromGitHub = async () => {
+    if (!profileRepo) return notTrying();
+    // The user's own profile offers to install it (with backups), from this profile's copy.
+    requestKeep(profileId);
+    await restart(mainProfileUrl());
+  };
+
   editor.nvim.onDownload = showDownload;
   editor.nvim.onLazyFetch = showLazyFetch;
   hint = new Hint(document.body);
@@ -352,9 +426,65 @@ async function boot(): Promise<void> {
     [{ label: 'Reload', run: () => void restart(location.href) }],
     () => editor.focus(),
   ));
-  if (files.pendingCount) showReconnectHint(editor, files, hint);
-  // (Touch devices have the extra keys row instead: its Ctrl reaches Neovim in every mode.)
-  else if (editor.shortcuts.reservedKeysLost && !editor.mobileKeysVisible && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
+  let repoHint = false;
+  if (repoConfig && profileRepo) {
+    const label = `github.com/${repoLabel(profileRepo)}`;
+    const mine = { label: 'Back to my config', run: () => void restart(mainProfileUrl()) };
+    if (repoConfig.error) {
+      repoHint = true;
+      hint.show(
+        [`Couldn't load the config from ${label}: ${repoConfig.error}`],
+        [{ label: 'Try again', run: () => void restart(location.href) }, mine],
+        () => editor.focus(),
+      );
+    } else if (repoConfig.marker && sessionGet(TRIAL_HINT)) {
+      // Just downloaded. Plugin installs, their restart and startup error hints come first.
+      repoHint = true;
+      const m = repoConfig.marker;
+      const showTrialHint = () => {
+        if (hint.visible || plugins.busy || missingPlugins.pluginsMissing()) {
+          setTimeout(showTrialHint, 2000);
+          return;
+        }
+        storageSessionSet(TRIAL_HINT, null);
+        hint.show(
+          [
+            `Trying the config from ${label} (${shortCommit(m.commit)}: ${m.commit.subject}).`,
+            'This page keeps its own files and session; your own config is untouched.',
+            ...(m.submodules ? ["Its git submodules weren't downloaded."] : []),
+          ],
+          [{ label: 'Keep this config', run: () => void keepConfigFromGitHub() }, mine],
+          () => editor.focus(),
+        );
+      };
+      setTimeout(showTrialHint, 1500);
+    } else if (repoConfig.marker) {
+      editor.message(
+        `Config from ${label} (${shortCommit(repoConfig.marker.commit)}). ` +
+          ':VimAnywhereConfigUpdate gets new commits, :VimAnywhereConfigKeep makes it yours.',
+      );
+    }
+  }
+  // Coming back from a trial profile's :VimAnywhereConfigKeep: offer to install its config.
+  const keepFrom = !profileId && !fresh ? takeKeepRequest() : null;
+  if (keepFrom) {
+    const c = await configFromProfile(keepFrom).catch(() => null);
+    if (c) {
+      void askToApplyConfig(editor, c, () => {
+        installPluginsAfterRestart();
+        return restart();
+      }, { openButton: false });
+    } else {
+      editor.message(`Couldn't find the config from ${keepFrom} any more.`, true);
+    }
+  } else if (repoHint) {
+    // That hint matters more here than the ones below.
+  } else if (files.pendingCount) {
+    showReconnectHint(editor, files, hint);
+  } else if (editor.shortcuts.reservedKeysLost && !editor.mobileKeysVisible && !storageGet(KEYS_HINT_DISMISSED)) {
+    // (Touch devices have the extra keys row instead: its Ctrl reaches Neovim in every mode.)
+    showKeysHint(editor, hint);
+  }
 
   // Handy for debugging from the devtools console.
   Object.assign(window, { editor, files, home, links, plugins });

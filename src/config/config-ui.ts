@@ -14,6 +14,7 @@ export async function askToApplyConfig(
   editor: Editor,
   c: ConfigCandidate,
   restart: () => Promise<void>,
+  opts: { openButton?: boolean } = {},
 ): Promise<'apply' | 'open' | 'cancel'> {
   const existing = await existingConfig(editor.nvim, c).catch(() => []);
   const managers = detectPluginManagers(c);
@@ -38,7 +39,7 @@ export async function askToApplyConfig(
     body,
     buttons: [
       { label: 'Cancel', value: 'cancel' },
-      { label: 'Just open the file', value: 'open' },
+      ...(opts.openButton === false ? [] : [{ label: 'Just open the file', value: 'open' as const }]),
       { label: 'Apply and restart', value: 'apply', primary: true },
     ],
     cancelValue: 'cancel',

@@ -18,7 +18,13 @@
       // (src/storage/last-screen.ts, same key), use its background and don't say "Loading…", so the
       // page looks like the editor from the first frame.
       try {
-        const saved = JSON.parse(localStorage.getItem('vimanywhere.lastScreen') || 'null');
+        // Per profile (src/storage/profile.ts, profileIdOf): /<owner>/<repo> tries a config from GitHub.
+        let profile = location.pathname;
+        try { profile = decodeURIComponent(profile); } catch {}
+        profile = profile.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').toLowerCase();
+        if (profile.split('/').length < 2) profile = '';
+        const key = 'vimanywhere.lastScreen' + (profile ? '@' + profile : '');
+        const saved = JSON.parse(localStorage.getItem(key) || 'null');
         const bg = saved && !/[?&]fresh\b/.test(location.search) && saved.screen.colors[1];
         if (typeof bg === 'number') {
           document.documentElement.style.setProperty('--editor-bg', '#' + bg.toString(16).padStart(6, '0'));

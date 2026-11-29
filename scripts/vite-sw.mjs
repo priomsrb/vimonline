@@ -3,11 +3,11 @@
 // app update doesn't make every user download Neovim again. Neovim's lazily loaded runtime files
 // (nvim/lazy/*) are listed separately: they're cached on use and in the background, not on install.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 /** Files never worth caching (the worker itself, checksum stamps, source maps). */
-const SKIP = [/^sw\.js$/, /(^|\/)\.[^/]*$/, /\.map$/];
+const SKIP = [/^sw\.js$/, /^404\.html$/, /(^|\/)\.[^/]*$/, /\.map$/];
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -32,6 +32,9 @@ export function serviceWorker({ source }) {
       outDir = config.build.outDir;
     },
     closeBundle() {
+      // Hosts like GitHub Pages serve 404.html for unknown paths: make it the app, so /<owner>/<repo>
+      // (try a config from GitHub) works on the first visit, before the service worker is installed.
+      copyFileSync(join(outDir, 'index.html'), join(outDir, '404.html'));
       const files = walk(outDir)
         .map((p) => relative(outDir, p).split(sep).join('/'))
         .filter((f) => !SKIP.some((re) => re.test(f)))

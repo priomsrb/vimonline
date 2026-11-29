@@ -333,6 +333,8 @@ end, { desc = 'Edit your Neovim/Vim config' })
 -- Commands that act on the browser.
 local commands = {
   ConfigRemove = 'Remove your config (a backup is kept) and restart',
+  ConfigUpdate = 'Download the config from GitHub again if it changed (on a /<owner>/<repo> page)',
+  ConfigKeep = 'Make the config from GitHub your own (on a /<owner>/<repo> page)',
   Fullscreen = 'Toggle fullscreen (captures Ctrl+W/T/N in Chromium)',
   Keys = 'Explain which keys the browser reserves right now',
   Open = 'Open files from your computer',

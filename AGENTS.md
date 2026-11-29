@@ -45,6 +45,10 @@ tick items off as they land, and add new items you discover.
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
   `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.
+- **Profiles:** `/<owner>/<repo>` URLs try a config from GitHub in a separate profile
+  (`src/storage/profile.ts`, `src/config/repo-config.ts`): its own IndexedDB database and its own
+  localStorage keys (`profileKey()`). Anything new that saves per-user state must be per profile too.
+  `index.html` computes the profile id itself (for the last screen): keep it in sync with `profileIdOf`.
 - **Storage layer** is an abstraction (OPFS / IndexedDB now, cloud later). Nothing else should
   talk to storage APIs directly.
 - **Plugins:** `src/nvim/plugins.lua` (runs after bootstrap, before the user's config) replaces

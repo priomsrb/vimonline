@@ -7,7 +7,11 @@ import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
 import { writeIntoNvim } from '../files/inject';
 
-export type ConfigKind = 'vimrc' | 'init.vim' | 'init.lua' | 'nvim-folder' | 'vim-folder';
+/**
+ * 'vim-home' is a .vimrc and a .vim folder together (from a GitHub dotfiles repo): its files' paths
+ * are relative to ~, i.e. `.vimrc` and `.vim/...`.
+ */
+export type ConfigKind = 'vimrc' | 'init.vim' | 'init.lua' | 'nvim-folder' | 'vim-folder' | 'vim-home';
 
 export interface ConfigFile {
   /** Path relative to the dropped folder (or just the file name). */
@@ -58,6 +62,7 @@ export const KIND_LABEL: Record<ConfigKind, string> = {
   'init.lua': 'a Neovim config',
   'nvim-folder': 'a Neovim config folder',
   'vim-folder': 'a Vim config folder',
+  'vim-home': 'a Vim config (.vimrc and .vim folder)',
 };
 
 /** Plugin managers we can spot in config text. */
@@ -66,7 +71,7 @@ const MANAGERS: [string, RegExp][] = [
   ['packer.nvim', /packer\.nvim|require\s*\(?\s*["']packer["']/],
   ['paq-nvim', /paq-nvim|require\s*\(?\s*["']paq["']/],
   ['vim-plug', /^\s*Plug\s+['"]|plug#begin/m],
-  ['Vundle', /^\s*Plugin\s+['"]|vundle#begin/m],
+  ['Vundle', /^\s*(Plugin|Bundle)\s+['"]|vundle#(begin|rc)/m],
   ['dein.vim', /dein#(begin|add)/],
   ['minpac', /minpac#(init|add)/],
   ['Pathogen', /pathogen#(infect|incubate)/],
@@ -118,30 +123,37 @@ function layout(c: ConfigCandidate): { entries: PreloadEntry[]; replaces: string
   return { entries: entries.map((e) => (e.data ? { ...e, data: toUnixLineEndings(e.path, e.data) } : e)), replaces };
 }
 
+/** Where a config file (by its path in the candidate) is installed. */
+export function installPath(kind: ConfigKind, rel: string): string {
+  switch (kind) {
+    case 'vimrc': return VIMRC;
+    case 'vim-folder': return `${VIM_DIR}/${rel}`;
+    case 'vim-home': return `${HOME}/${rel}`;
+    case 'init.vim':
+    case 'init.lua': return `${NVIM_DIR}/${kind}`;
+    case 'nvim-folder': return `${NVIM_DIR}/${rel}`;
+  }
+}
+
 function rawLayout(c: ConfigCandidate): { entries: PreloadEntry[]; replaces: string[] } {
-  const enc = new TextEncoder();
+  const files = c.files.map((f) => ({ path: installPath(c.kind, f.rel), data: f.data }));
   switch (c.kind) {
     case 'vimrc':
-      return {
-        entries: [{ path: VIMRC, data: c.main.data }, { path: `${NVIM_DIR}/init.vim`, data: enc.encode(vimShim(VIMRC)) }],
-        replaces: [VIMRC, NVIM_DIR],
-      };
-    case 'vim-folder': {
-      const main = `${VIM_DIR}/${c.main.rel}`;
-      return {
-        entries: [
-          ...c.files.map((f) => ({ path: `${VIM_DIR}/${f.rel}`, data: f.data })),
-          { path: `${NVIM_DIR}/init.vim`, data: enc.encode(vimShim(main)) },
-        ],
-        replaces: [VIM_DIR, VIMRC, NVIM_DIR],
-      };
+    case 'vim-folder':
+    case 'vim-home': {
+      const shim = { path: `${NVIM_DIR}/init.vim`, data: new TextEncoder().encode(vimShim(installPath(c.kind, c.main.rel))) };
+      return { entries: [...files, shim], replaces: c.kind === 'vimrc' ? [VIMRC, NVIM_DIR] : [VIM_DIR, VIMRC, NVIM_DIR] };
     }
     case 'init.vim':
     case 'init.lua':
-      return { entries: [{ path: `${NVIM_DIR}/${c.kind}`, data: c.main.data }], replaces: [NVIM_DIR] };
     case 'nvim-folder':
-      return { entries: c.files.map((f) => ({ path: `${NVIM_DIR}/${f.rel}`, data: f.data })), replaces: [NVIM_DIR] };
+      return { entries: files, replaces: [NVIM_DIR] };
   }
+}
+
+/** The files to write for a config (with the init.vim shim for Vim configs), without backing anything up. */
+export function configEntries(c: ConfigCandidate): PreloadEntry[] {
+  return layout(c).entries;
 }
 
 /** Existing config paths that applying this candidate would replace. */

@@ -4,8 +4,9 @@
 
 import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
+import { profileKey } from './profile';
 
-const KEY = 'vimanywhere.liveUnsaved';
+const KEY = profileKey('vimanywhere.liveUnsaved');
 /** Where session.lua looks for it (stdpath('state')/vimanywhere/live.json). */
 const LIVE_PATH = '/home/user/.local/state/nvim/vimanywhere/live.json';
 
