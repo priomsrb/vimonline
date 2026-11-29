@@ -88,39 +88,55 @@ export class FontZoom {
   /** The last 'guifont' that didn't come from us, and its size. */
   private baseValue = '';
   private base = DEFAULT_SIZE_PT;
-  /** The value we last wrote, so its echo isn't taken for a new base. */
-  private written: string | null = null;
+  /**
+   * Values we wrote whose echo hasn't come back, so it isn't taken for a new base. More than one when
+   * steps come faster than Neovim answers (a pinch, a fast wheel).
+   */
+  private readonly written: string[] = [];
 
   constructor(private readonly setGuifont: (value: string) => void) {}
 
   /** Neovim's 'guifont' changed (option_set). */
   update(value: string): void {
+    const ours = this.written.indexOf(value);
+    if (ours !== -1) {
+      // Echoes come in order. value/size already say where the last step got to.
+      this.written.splice(0, ours + 1);
+      return;
+    }
+    this.written.length = 0;
     this.value = value;
     this.size = parseGuifont(value).size ?? DEFAULT_SIZE_PT;
-    if (value === this.written) return;
-    this.written = null;
     this.baseValue = value;
     this.base = this.size;
     const stored = loadZoom();
     if (stored && stored.base === this.base && stored.size !== this.size) this.write(stored.size);
   }
 
+  /** Current font size in points. */
+  get points(): number {
+    return this.size;
+  }
+
   /** Grow (steps > 0) or shrink by whole points. */
   step(steps: number): void {
     const from = this.size;
-    const to = steps > 0 ? Math.floor(from) + steps : Math.ceil(from) + steps;
+    let to = steps > 0 ? Math.floor(from) + steps : Math.ceil(from) + steps;
+    // Stop at the config's size on the way past (it may be fractional): a pinch back lands on it.
+    if ((from - this.base) * (to - this.base) < 0) to = this.base;
     const size = Math.min(MAX_PT, Math.max(MIN_PT, to));
     if (size === from) return;
+    if (size === this.base) return this.reset(); // the config's own 'guifont' back
     this.write(size);
-    if (size === this.base) prefRemove(ZOOM_KEY);
-    else prefSet(ZOOM_KEY, JSON.stringify({ base: this.base, size } satisfies StoredZoom));
+    prefSet(ZOOM_KEY, JSON.stringify({ base: this.base, size } satisfies StoredZoom));
   }
 
   /** Back to the config's 'guifont'. */
   reset(): void {
     prefRemove(ZOOM_KEY);
     if (this.value === this.baseValue) return;
-    this.value = this.written = this.baseValue;
+    this.value = this.baseValue;
+    this.written.push(this.baseValue);
     this.size = this.base;
     this.setGuifont(this.baseValue);
   }
@@ -128,7 +144,8 @@ export class FontZoom {
   private write(size: number): void {
     const value = withSize(this.value, size);
     // Updated now, not on the echo, so quick repeated presses each take a step.
-    this.value = this.written = value;
+    this.value = value;
+    this.written.push(value);
     this.size = size;
     this.setGuifont(value);
   }

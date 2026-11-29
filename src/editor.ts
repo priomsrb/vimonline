@@ -13,7 +13,8 @@ import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
 import { MobileKeys } from './ui/mobile-keys';
-import { TouchScroll, type Cell } from './ui/touch-scroll';
+import { TouchGestures, type Cell } from './ui/touch';
+import { TouchMenu } from './ui/touch-menu';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 
 /** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
@@ -107,6 +108,8 @@ export class Editor {
   private readonly mobileKeys: MobileKeys;
   /** The IME composition was cut short to send a key with the sticky Ctrl: its compositionend is stale. */
   private dropComposition = false;
+  /** Copy / Cut / Paste for a touch selection. */
+  private readonly touchMenu = new TouchMenu();
 
   constructor(root: HTMLElement, private readonly opts: EditorOptions = {}) {
     this.root = root;
@@ -137,10 +140,18 @@ export class Editor {
 
     // Before the last screen is painted: the row takes space at the bottom.
     this.mobileKeys = new MobileKeys({
-      send: (keys) => this.whenLive(() => this.send(this.shortcuts.rewrite(keys))),
+      send: (keys) => {
+        this.touchMenu.hide();
+        this.whenLive(() => this.send(this.shortcuts.rewrite(keys)));
+      },
       onToggle: () => this.resize(),
     });
     root.after(this.mobileKeys.bar);
+    document.body.append(this.touchMenu.el);
+    // Anything else done in the editor closes the menu.
+    root.addEventListener('pointerdown', () => this.touchMenu.hide(), { capture: true });
+    root.addEventListener('wheel', () => this.touchMenu.hide(), { capture: true, passive: true });
+    window.addEventListener('resize', () => this.touchMenu.hide());
 
     this.nvim = new NvimClient(['nvim', '--embed', ...(opts.extraArgs ?? [])], opts.preload);
     this.nvim.on('redraw', (batches) => {
@@ -383,6 +394,7 @@ export class Editor {
     const input = this.input;
     input.addEventListener('keydown', (e) => {
       this.mobileKeys.sawKey(e);
+      this.touchMenu.hide();
       // Ctrl+Shift+V always pastes (the terminal convention): let the browser fire a paste event.
       if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v') return;
       const clip = this.clipboardKey(e);
@@ -457,6 +469,38 @@ export class Editor {
       this.renderer.setFocused(false);
       if (this.attached) this.nvim.request('nvim_ui_set_focus', [false]).catch(() => {});
     });
+  }
+
+  /** Run `fn` once Neovim reports visual mode, if it does within a moment (the mouse input is still on its way). */
+  private whenVisual(fn: () => void): void {
+    const until = performance.now() + 500;
+    const check = () => {
+      if (this.renderer.mode.startsWith('visual')) fn();
+      else if (performance.now() < until) setTimeout(check, 30);
+    };
+    setTimeout(check, 30);
+  }
+
+  /** Copy / Cut / Paste for the selection, near `client` (viewport px). */
+  private showTouchMenu(client: { x: number; y: number }): void {
+    this.touchMenu.show(
+      [
+        { label: 'Copy', run: () => this.copySelection(false, null) },
+        { label: 'Cut', run: () => this.copySelection(true, null) },
+        {
+          label: 'Paste',
+          // Read now, in the tap's user gesture; the last copy if the browser says no.
+          run: () => {
+            const fallback = () => this.lastCopied.lines.join('\n');
+            const read = navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'));
+            read.catch(fallback).then((text) => this.paste(text || fallback()));
+          },
+        },
+      ],
+      client.x,
+      client.y,
+      this.renderer.cellHeight,
+    );
   }
 
   /**
@@ -566,20 +610,44 @@ export class Editor {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // Touch: drag scrolls the window under the finger, a tap clicks (touch-action: none in style.css).
-    new TouchScroll(canvas, {
+    // Touch: tap clicks, drag scrolls the window under the finger, long press + drag selects, pinch zooms
+    // (touch-action: none in style.css).
+    const leftMouse = (action: string, { row, col }: Cell, mods = '') => {
+      if (this.live) this.nvim.request('nvim_input_mouse', ['left', action, mods, 0, row, col]).catch(() => {});
+    };
+    let pinchBase = 0;
+    new TouchGestures(canvas, {
       cellAt: (x, y) => this.renderer.cellAt(x, y),
       cellWidth: () => this.renderer.cellWidth,
       cellHeight: () => this.renderer.cellHeight,
-      tap: ({ row, col }: Cell) => {
+      tap: (cell) => {
         this.focus();
-        if (!this.live) return;
-        for (const action of ['press', 'release']) {
-          this.nvim.request('nvim_input_mouse', ['left', action, '', 0, row, col]).catch(() => {});
-        }
+        leftMouse('press', cell);
+        leftMouse('release', cell);
       },
-      scroll: ({ row, col }: Cell, lines, cols) =>
+      scroll: ({ row, col }, lines, cols) =>
         this.live ? this.nvim.lua('VimAnywhere.scrollbar.touch(...)', [row, col, lines, cols]) : Promise.resolve(),
+      select: (action, cell, client) => {
+        if (action !== 'word') leftMouse(action, cell);
+        else {
+          // Held still: select the word there, as a double click does.
+          leftMouse('release', cell);
+          leftMouse('press', cell, '2');
+          leftMouse('release', cell, '2');
+        }
+        // Something was selected: offer to copy it.
+        if (action === 'release' || action === 'word') this.whenVisual(() => this.showTouchMenu(client));
+      },
+      inSelection: ({ row, col }) =>
+        this.live ? this.nvim.lua<boolean>('return VimAnywhere.touch.in_selection(...)', [row, col]) : Promise.resolve(false),
+      menu: (client) => this.showTouchMenu(client),
+      // Like Ctrl+wheel: whole points, kept across reloads, off with g:vimanywhere_zoom_keys = 0.
+      pinchStart: () => (pinchBase = this.zoom.points),
+      pinch: (scale) => {
+        if (!this.zoomKeys || !this.live) return;
+        const steps = Math.round(pinchBase * scale) - Math.round(this.zoom.points);
+        if (steps) this.zoom.step(steps);
+      },
     });
 
     // Ctrl+wheel (and trackpad pinch, which Chromium sends as Ctrl+wheel; Cmd+wheel on macOS) zooms.

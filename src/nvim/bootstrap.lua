@@ -188,6 +188,54 @@ end
 vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimanywhere_scrollbar'), {
   on_end = function() report_scrollbars() end,
 })
+-- The window at screen cell (row, col) (0-based); floats on top win.
+local function window_at(row, col)
+  local target, z = nil, -1
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local cfg = vim.api.nvim_win_get_config(win)
+    local zindex = cfg.relative == '' and 0 or (cfg.focusable ~= false and (cfg.zindex or 50) or -1)
+    local pos = vim.api.nvim_win_get_position(win)
+    local h, w = vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win)
+    if zindex > z and row >= pos[1] and row < pos[1] + h and col >= pos[2] and col < pos[2] + w then
+      target, z = win, zindex
+    end
+  end
+  return target
+end
+
+VimAnywhere.touch = {
+  -- Is screen cell (row, col) (0-based) inside the visual selection? A long press there opens the
+  -- copy menu instead of starting a new selection. Compared on screen, in reading order.
+  in_selection = function(row, col)
+    local mode = vim.fn.mode()
+    if not mode:match('^[vV\22]') then return false end
+    local win = vim.api.nvim_get_current_win()
+    if window_at(row, col) ~= win then return false end
+    local s, e = vim.fn.getpos('v'), vim.fn.getpos('.')
+    if s[2] > e[2] or (s[2] == e[2] and s[3] > e[3]) then s, e = e, s end
+    if mode == 'V' then
+      s[3] = 1
+      e[3] = math.max(1, vim.fn.col({ e[2], '$' }) - 1)
+    end
+    local top, bot = vim.fn.line('w0'), vim.fn.line('w$')
+    local function at(p, last) -- {row, col}, 0-based; off-screen ends are past the window's edges
+      if p[2] < top then return { -1, -1 } end
+      if p[2] > bot then return { math.huge, math.huge } end
+      local sp = vim.fn.screenpos(win, p[2], p[3])
+      if sp.row == 0 then return last and { math.huge, math.huge } or { -1, -1 } end
+      return { sp.row - 1, (last and sp.endcol or sp.col) - 1 }
+    end
+    local a, b = at(s, false), at(e, true)
+    if mode == '\22' then
+      local c1, c2 = math.min(a[2], b[2]), math.max(a[2], b[2])
+      return row >= a[1] and row <= b[1] and col >= c1 and col <= c2
+    end
+    if mode == 'V' then return row >= a[1] and row <= b[1] end
+    local key = function(r, c) return r * 1e6 + c end
+    return key(row, col) >= key(a[1], a[2]) and key(row, col) <= key(b[1], b[2])
+  end,
+}
+
 VimAnywhere.scrollbar = {
   refresh = function()
     last_bars = nil
@@ -208,16 +256,7 @@ VimAnywhere.scrollbar = {
   -- Touch drag on the grid: scroll the window at screen cell (row, col) (0-based) by `lines` (down > 0,
   -- CTRL-E/CTRL-Y) and `cols` (right > 0, zl/zh, only without 'wrap'). Floats on top win.
   touch = function(row, col, lines, cols)
-    local target, z = nil, -1
-    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-      local cfg = vim.api.nvim_win_get_config(win)
-      local zindex = cfg.relative == '' and 0 or (cfg.focusable ~= false and (cfg.zindex or 50) or -1)
-      local pos = vim.api.nvim_win_get_position(win)
-      local h, w = vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win)
-      if zindex > z and row >= pos[1] and row < pos[1] + h and col >= pos[2] and col < pos[2] + w then
-        target, z = win, zindex
-      end
-    end
+    local target = window_at(row, col)
     if not target then return end
     vim.api.nvim_win_call(target, function()
       if lines ~= 0 then vim.cmd('normal! ' .. math.abs(lines) .. (lines > 0 and '\5' or '\25')) end

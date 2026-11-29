@@ -98,10 +98,14 @@ Results: [docs/spikes.md](docs/spikes.md)
   once a hardware Esc/Ctrl/Alt/Cmd is pressed. Tested in Chrome mobile emulation only
   - [ ] Test on real Android (Gboard composes words: Ctrl + letter cuts the composition short) and iOS Safari
   - [ ] Backspace on Android with an empty textarea can send no event at all; may need a sentinel character
-- [x] Touch scrolling (`src/ui/touch-scroll.ts`): one finger drags the window under it 1:1 (CTRL-E/CTRL-Y,
-  `zl`/`zh` without 'wrap'), with momentum after a flick; a tap is a left click and opens the keyboard.
-  Tested with synthetic touch events in Chrome mobile emulation only
-  - [ ] Long-press + drag to select text (visual mode), pinch to change the font size
+- [x] Touch gestures (`src/ui/touch.ts`): one finger drags the window under it 1:1 (CTRL-E/CTRL-Y,
+  `zl`/`zh` without 'wrap'), with momentum after a flick; a tap is a left click and opens the keyboard;
+  long press (450 ms) + drag selects like a mouse drag (without a drag: the word, as a double click); pinch changes the font size like Ctrl+wheel (stops
+  at the config's size on the way past). Tested with synthetic touch events in Chrome mobile emulation only
+  - [ ] Dragging a selection to the window's edge doesn't scroll it
+- [x] Touch selection menu (`src/ui/touch-menu.ts`): Copy / Cut / Paste above the finger after a long-press
+  selection, or on a long press inside the visual selection (`VimAnywhere.touch.in_selection`). Paste reads
+  the clipboard in the tap's gesture and falls back to the last copy
 
 ## Phase 3 — Files & storage
 
