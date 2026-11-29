@@ -41,6 +41,8 @@ body {
   /* Positioned so it stacks above .editor-frame. */
   position: relative;
   display: block;
+  /* Touch scrolling and taps are handled in src/ui/touch-scroll.ts, not by the browser. */
+  touch-action: none;
 }
 
 /* Over the grid, same origin; only the tracks take the pointer. */

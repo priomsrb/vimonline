@@ -98,6 +98,10 @@ Results: [docs/spikes.md](docs/spikes.md)
   once a hardware Esc/Ctrl/Alt/Cmd is pressed. Tested in Chrome mobile emulation only
   - [ ] Test on real Android (Gboard composes words: Ctrl + letter cuts the composition short) and iOS Safari
   - [ ] Backspace on Android with an empty textarea can send no event at all; may need a sentinel character
+- [x] Touch scrolling (`src/ui/touch-scroll.ts`): one finger drags the window under it 1:1 (CTRL-E/CTRL-Y,
+  `zl`/`zh` without 'wrap'), with momentum after a flick; a tap is a left click and opens the keyboard.
+  Tested with synthetic touch events in Chrome mobile emulation only
+  - [ ] Long-press + drag to select text (visual mode), pinch to change the font size
 
 ## Phase 3 — Files & storage
 

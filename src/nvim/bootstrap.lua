@@ -205,6 +205,25 @@ VimAnywhere.scrollbar = {
       end
     end)
   end,
+  -- Touch drag on the grid: scroll the window at screen cell (row, col) (0-based) by `lines` (down > 0,
+  -- CTRL-E/CTRL-Y) and `cols` (right > 0, zl/zh, only without 'wrap'). Floats on top win.
+  touch = function(row, col, lines, cols)
+    local target, z = nil, -1
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local cfg = vim.api.nvim_win_get_config(win)
+      local zindex = cfg.relative == '' and 0 or (cfg.focusable ~= false and (cfg.zindex or 50) or -1)
+      local pos = vim.api.nvim_win_get_position(win)
+      local h, w = vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win)
+      if zindex > z and row >= pos[1] and row < pos[1] + h and col >= pos[2] and col < pos[2] + w then
+        target, z = win, zindex
+      end
+    end
+    if not target then return end
+    vim.api.nvim_win_call(target, function()
+      if lines ~= 0 then vim.cmd('normal! ' .. math.abs(lines) .. (lines > 0 and '\5' or '\25')) end
+      if cols ~= 0 and not vim.wo.wrap then vim.cmd('normal! ' .. math.abs(cols) .. (cols > 0 and 'zl' or 'zh')) end
+    end)
+  end,
   -- A page down (dir > 0, CTRL-F) or up (CTRL-B): clicking the track.
   page = function(win, dir)
     if not vim.api.nvim_win_is_valid(win) then return end

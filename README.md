@@ -114,6 +114,7 @@ On phones and tablets a row of extra keys sits above the on-screen keyboard: **E
 the symbols phone keyboards hide. Tap **Ctrl** and the next key gets Ctrl (Ctrl, w is `<C-w>`); double-tap
 it to keep it on until you tap it again. `let g:vimanywhere_mobile_keys = 1` shows the row everywhere, `0`
 never (the default, `'auto'`, shows it on touch devices until a hardware keyboard's Esc or Ctrl is used).
+Drag with one finger to scroll the window under it (sideways too, with `nowrap`); tap to move the cursor.
 
 ## Install and offline
 

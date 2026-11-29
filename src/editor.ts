@@ -13,6 +13,7 @@ import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
 import { MobileKeys } from './ui/mobile-keys';
+import { TouchScroll, type Cell } from './ui/touch-scroll';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 
 /** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
@@ -564,6 +565,22 @@ export class Editor {
       dragButton = null;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Touch: drag scrolls the window under the finger, a tap clicks (touch-action: none in style.css).
+    new TouchScroll(canvas, {
+      cellAt: (x, y) => this.renderer.cellAt(x, y),
+      cellWidth: () => this.renderer.cellWidth,
+      cellHeight: () => this.renderer.cellHeight,
+      tap: ({ row, col }: Cell) => {
+        this.focus();
+        if (!this.live) return;
+        for (const action of ['press', 'release']) {
+          this.nvim.request('nvim_input_mouse', ['left', action, '', 0, row, col]).catch(() => {});
+        }
+      },
+      scroll: ({ row, col }: Cell, lines, cols) =>
+        this.live ? this.nvim.lua('VimAnywhere.scrollbar.touch(...)', [row, col, lines, cols]) : Promise.resolve(),
+    });
 
     // Ctrl+wheel (and trackpad pinch, which Chromium sends as Ctrl+wheel; Cmd+wheel on macOS) zooms.
     // Caught on the root so it also works over the padding, where the browser would zoom the page.
