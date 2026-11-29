@@ -22,6 +22,24 @@ export function escapeInput(text: string): string {
 }
 
 /**
+ * Add Ctrl to one key in Neovim notation ('w', '<lt>', '<CR>', '<A-x>'); for longer text, to its
+ * first character only. Upper-case letters keep Shift explicit (<C-S-a>), like translateKey.
+ */
+export function withCtrl(keys: string): string {
+  const m = /^<([^<>]+)>/.exec(keys);
+  if (m) {
+    const rest = keys.slice(m[0].length);
+    return /^([ACDMST]-)*C-/i.test(m[1]) ? keys : `<C-${m[1]}>${rest}`;
+  }
+  const [first, ...more] = [...keys];
+  if (!first) return keys;
+  const rest = more.join('');
+  let name = CHAR_NAMES[first] ?? first;
+  if (/^[A-Z]$/.test(first)) name = `S-${first.toLowerCase()}`;
+  return `<C-${name}>${rest}`;
+}
+
+/**
  * Neovim key notation for the event, or null if the browser should handle it
  * (modifier-only presses, IME composition, dead keys).
  */

@@ -353,7 +353,8 @@ async function boot(): Promise<void> {
     () => editor.focus(),
   ));
   if (files.pendingCount) showReconnectHint(editor, files, hint);
-  else if (editor.shortcuts.reservedKeysLost && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
+  // (Touch devices have the extra keys row instead: its Ctrl reaches Neovim in every mode.)
+  else if (editor.shortcuts.reservedKeysLost && !editor.mobileKeysVisible && !storageGet(KEYS_HINT_DISMISSED)) showKeysHint(editor, hint);
 
   // Handy for debugging from the devtools console.
   Object.assign(window, { editor, files, home, links, plugins });

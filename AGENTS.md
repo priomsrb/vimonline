@@ -87,6 +87,8 @@ tick items off as they land, and add new items you discover.
 
 - TypeScript, Vite. `npm run dev` (port 5173), `npm run build`, `npm run preview` (port 4173),
   `npm run typecheck`. To move to the latest Neovim nightly, run `npm run nvim:update`.
+  `npm run dev:lan` serves https://<LAN IP>:5174 (self-signed) for testing on a phone: plain http on a
+  LAN IP isn't a secure context, so SharedArrayBuffer is unavailable there.
 - Prefer small modules with clear boundaries under `src/`: `nvim/`, `ui/`, later `storage/`, `plugins/`.
 - Debugging: the page exposes `window.editor`; `editor.nvim.request('nvim_exec_lua', [code, args])`
   is the quickest way to inspect Neovim state.

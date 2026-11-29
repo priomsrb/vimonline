@@ -93,6 +93,11 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] Alternate bindings when Ctrl+W/T/N are reserved: Alt+W/T/N by default, configurable with
   `g:vimanywhere_key_aliases` (live; `{}` turns them off); inactive in fullscreen-locked and app modes
 - [x] Hint explaining reserved keys: shown once in tab mode, again with `:VimAnywhereKeys`
+- [x] Touch devices: extra keys row above the on-screen keyboard (`src/ui/mobile-keys.ts`): Esc, sticky Ctrl
+  (tap = next key, double-tap = lock), Tab, symbols. `g:vimanywhere_mobile_keys` ('auto' / 1 / 0); 'auto' hides it
+  once a hardware Esc/Ctrl/Alt/Cmd is pressed. Tested in Chrome mobile emulation only
+  - [ ] Test on real Android (Gboard composes words: Ctrl + letter cuts the composition short) and iOS Safari
+  - [ ] Backspace on Android with an empty textarea can send no event at all; may need a sentinel character
 
 ## Phase 3 — Files & storage
 

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 // @ts-expect-error plain JS build helper without type declarations
 import { serviceWorker } from './scripts/vite-sw.mjs';
 
@@ -9,9 +10,16 @@ const crossOriginIsolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
-export default defineConfig({
-  server: { headers: crossOriginIsolation, port: 5173, strictPort: true },
-  preview: { headers: crossOriginIsolation, port: 4173, strictPort: true },
-  build: { target: 'es2022' },
-  plugins: [serviceWorker({ source: 'src/pwa/sw.js' })],
+// `npm run dev:lan` (mode 'lan'): reachable from other devices (a phone on the same Wi-Fi) over HTTPS with
+// a self-signed certificate. Cross-origin isolation needs a secure context, and http://<LAN IP> isn't one.
+export default defineConfig(({ mode }) => {
+  const lan = mode === 'lan';
+  return {
+    server: lan
+      ? { headers: crossOriginIsolation, port: 5174, strictPort: true, host: true }
+      : { headers: crossOriginIsolation, port: 5173, strictPort: true },
+    preview: { headers: crossOriginIsolation, port: 4173, strictPort: true },
+    build: { target: 'es2022' },
+    plugins: [serviceWorker({ source: 'src/pwa/sw.js' }), ...(lan ? [basicSsl()] : [])],
+  };
 });

@@ -12,6 +12,7 @@ import { Scrollbars, type WinScroll } from './ui/scrollbars';
 import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts } from './browser/shortcuts';
+import { MobileKeys } from './ui/mobile-keys';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 
 /** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
@@ -101,6 +102,10 @@ export class Editor {
   private clipboardShortcuts = true;
   /** Set while a copy shortcut waits for Neovim's text: hands it to the clipboard write already started. */
   private pendingCopy: ((text: string) => void) | null = null;
+  /** Extra keys row on touch devices (g:vimanywhere_mobile_keys). */
+  private readonly mobileKeys: MobileKeys;
+  /** The IME composition was cut short to send a key with the sticky Ctrl: its compositionend is stale. */
+  private dropComposition = false;
 
   constructor(root: HTMLElement, private readonly opts: EditorOptions = {}) {
     this.root = root;
@@ -128,6 +133,13 @@ export class Editor {
     this.input.spellcheck = false;
     this.input.setAttribute('aria-label', 'Neovim editor');
     root.append(this.input);
+
+    // Before the last screen is painted: the row takes space at the bottom.
+    this.mobileKeys = new MobileKeys({
+      send: (keys) => this.whenLive(() => this.send(this.shortcuts.rewrite(keys))),
+      onToggle: () => this.resize(),
+    });
+    root.after(this.mobileKeys.bar);
 
     this.nvim = new NvimClient(['nvim', '--embed', ...(opts.extraArgs ?? [])], opts.preload);
     this.nvim.on('redraw', (batches) => {
@@ -160,6 +172,7 @@ export class Editor {
       }
     };
     this.nvim.on('vimanywhere_zoom_keys', ([on]) => (this.zoomKeys = on !== 0 && on !== false));
+    this.nvim.on('vimanywhere_mobile_keys', ([value]) => this.mobileKeys.setSetting(value));
     this.nvim.on('vimanywhere_clipboard_shortcuts', ([on]) => (this.clipboardShortcuts = on !== 0 && on !== false));
 
     this.nvim.on('vimanywhere_modified', ([n]) => this.shortcuts.setModifiedBuffers(n as number));
@@ -273,6 +286,11 @@ export class Editor {
     this.focus();
   }
 
+  /** The extra keys row for touch devices is showing. */
+  get mobileKeysVisible(): boolean {
+    return this.mobileKeys.visible;
+  }
+
   focus(): void {
     this.input.focus({ preventScroll: true });
   }
@@ -363,6 +381,7 @@ export class Editor {
   private bindKeyboard(): void {
     const input = this.input;
     input.addEventListener('keydown', (e) => {
+      this.mobileKeys.sawKey(e);
       // Ctrl+Shift+V always pastes (the terminal convention): let the browser fire a paste event.
       if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v') return;
       const clip = this.clipboardKey(e);
@@ -388,20 +407,40 @@ export class Editor {
       if (keys === null) return;
       e.preventDefault();
       e.stopPropagation();
+      const modified = this.mobileKeys.modify(keys);
       // Rewritten when sent: the aliases come from the user's config.
-      this.whenLive(() => this.send(this.shortcuts.rewrite(keys)));
+      this.whenLive(() => this.send(this.shortcuts.rewrite(modified)));
     });
     // Text that didn't come through keydown: IME commits and dead-key compositions.
+    // On-screen keyboards (Android's especially) send most keys this way, not as keydown.
+    const text = (data: string) => {
+      const keys = this.mobileKeys.modify(escapeInput(data));
+      this.whenLive(() => this.send(this.shortcuts.rewrite(keys)));
+    };
     input.addEventListener('compositionend', (e) => {
       const data = e.data;
-      if (data) this.whenLive(() => this.send(escapeInput(data)));
+      if (data && !this.dropComposition) text(data);
+      this.dropComposition = false;
       input.value = '';
     });
     input.addEventListener('input', (e) => {
       const ev = e as InputEvent;
-      if (ev.isComposing) return;
       const data = ev.data;
-      if (ev.inputType === 'insertText' && data) this.whenLive(() => this.send(escapeInput(data)));
+      if (ev.isComposing) {
+        // Sticky Ctrl: send the letter just typed with Ctrl now, not when the word is committed.
+        if (data && this.mobileKeys.ctrlActive) {
+          text([...data].pop()!);
+          this.dropComposition = true;
+          input.blur(); // ends the composition; the next keystroke starts fresh
+          input.value = '';
+          this.focus();
+        }
+        return;
+      }
+      if (ev.inputType === 'insertText' && data) text(data);
+      // Keys with no keydown of their own on some on-screen keyboards.
+      else if (ev.inputType === 'deleteContentBackward') this.whenLive(() => this.send('<BS>'));
+      else if (ev.inputType === 'insertLineBreak') this.whenLive(() => this.send('<CR>'));
       input.value = '';
     });
     input.addEventListener('paste', (e) => {

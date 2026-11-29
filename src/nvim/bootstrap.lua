@@ -121,6 +121,16 @@ vim.cmd([[
   call dictwatcheradd(g:, 'vimanywhere_zoom_keys', 'VimAnywhereZoomKeysChanged')
 ]])
 notify('zoom_keys', vim.g.vimanywhere_zoom_keys == nil and 1 or vim.g.vimanywhere_zoom_keys)
+
+-- Extra keys row on touch devices (Esc, sticky Ctrl, Tab, symbols). let g:vimanywhere_mobile_keys =
+-- 'auto' (default: touch devices without a hardware keyboard), 1 (always) or 0 (never).
+vim.cmd([[
+  function! VimAnywhereMobileKeysChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_mobile_keys', get(g:, 'vimanywhere_mobile_keys', 'auto'))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_mobile_keys', 'VimAnywhereMobileKeysChanged')
+]])
+notify('mobile_keys', vim.g.vimanywhere_mobile_keys == nil and 'auto' or vim.g.vimanywhere_mobile_keys)
 -- The page sees `grid_scroll` both for scrolling and for inserted/deleted lines. Tell it which
 -- windows' top line changed in this redraw; on_win runs before that redraw's events are flushed.
 local toplines = {}

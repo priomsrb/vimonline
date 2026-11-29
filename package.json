@@ -14,12 +14,15 @@
     "nvim:update": "node scripts/setup-nvim.mjs --update",
     "predev": "node scripts/setup-nvim.mjs",
     "dev": "vite",
+    "predev:lan": "node scripts/setup-nvim.mjs",
+    "dev:lan": "vite --mode lan",
     "prebuild": "node scripts/setup-nvim.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "fflate": "^0.8.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"

@@ -110,6 +110,11 @@ your computer. `linespace` adds px between lines.
 **Ctrl 0** goes back to the size your config sets. The zoom is kept across reloads in this browser, and
 `:set guifont?` shows it. `let g:vimanywhere_zoom_keys = 0` leaves those keys to Neovim and the browser.
 
+On phones and tablets a row of extra keys sits above the on-screen keyboard: **Esc**, **Ctrl**, **Tab** and
+the symbols phone keyboards hide. Tap **Ctrl** and the next key gets Ctrl (Ctrl, w is `<C-w>`); double-tap
+it to keep it on until you tap it again. `let g:vimanywhere_mobile_keys = 1` shows the row everywhere, `0`
+never (the default, `'auto'`, shows it on touch devices until a hardware keyboard's Esc or Ctrl is used).
+
 ## Install and offline
 
 - **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or
