@@ -95,6 +95,9 @@ export class Editor {
   /** Neovim's built-in 'guifont' (DejaVu Sans Mono,…), which we treat as unset so our default font shows. */
   private nvimDefaultGuifont: unknown = null;
   private linespace = 0;
+  /** Grid size last asked of Neovim. Its grid_resize can arrive after the next font change, so the
+   *  renderer's size can be stale: compare against this instead. */
+  private requested = { cols: 0, rows: 0 };
   private readonly zoom: FontZoom;
   /** Ctrl/Cmd +/-/0 and Ctrl+wheel change the font size (g:vimanywhere_zoom_keys = 0 turns them off). */
   private zoomKeys = true;
@@ -291,6 +294,7 @@ export class Editor {
       await this.nvim.lua(SESSION_LUA, [{ pending_mounts: this.opts.pendingMounts ?? [] }]);
     }
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
+    this.requested = { cols, rows };
     this.attached = true;
     this.liveTimer = window.setTimeout(() => this.goLive(), SNAPSHOT_MAX_MS);
     this.resize();
@@ -366,7 +370,9 @@ export class Editor {
   private resize(): void {
     if (!this.attached) return;
     const { cols, rows } = this.fit();
-    if (cols !== this.renderer.cols || rows !== this.renderer.rows) {
+    const r = this.renderer;
+    if (cols !== this.requested.cols || rows !== this.requested.rows || cols !== r.cols || rows !== r.rows) {
+      this.requested = { cols, rows };
       this.nvim.request('nvim_ui_try_resize', [cols, rows]).catch(() => {});
     }
     // The leftover strip changes size even when the grid doesn't.
