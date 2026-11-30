@@ -98,6 +98,9 @@ Results: [docs/spikes.md](docs/spikes.md)
   once a hardware Esc/Ctrl/Alt/Cmd is pressed. Tested in Chrome mobile emulation only
   - [ ] Test on real Android (Gboard composes words: Ctrl + letter cuts the composition short) and iOS Safari
   - [ ] Backspace on Android with an empty textarea can send no event at all; may need a sentinel character
+  - [ ] Gboard fills its suggestion strip with junk from Normal-mode keys (hjkl…). It ignores autocorrect/
+    spellcheck="off" and Android's no-suggestions flag, and clearing the field doesn't reset it. A password field
+    hides the strip but was dropped: no swipe or voice typing, and password managers (Bitwarden) offer to autofill
 - [x] Touch gestures (`src/ui/touch.ts`): one finger drags the window under it 1:1 (CTRL-E/CTRL-Y,
   `zl`/`zh` without 'wrap'), with momentum after a flick; a tap is a left click and opens the keyboard;
   long press (450 ms) + drag selects like a mouse drag (without a drag: the word, as a double click); pinch changes the font size like Ctrl+wheel (stops
