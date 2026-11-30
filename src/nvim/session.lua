@@ -194,6 +194,10 @@ local function restore_unsaved()
       end
     end
   end
+  -- Starting empty: unsaved changes come back as hidden buffers (:ls), not into the window.
+  if opts.empty then
+    return
+  end
   -- The session restores windows that showed unnamed buffers as empty [No Name] windows.
   -- Put the restored unnamed text back into them, in order.
   local function empty_noname(buf)
@@ -390,7 +394,8 @@ api.nvim_create_user_command('VimAnywhereForgetSession', function()
 end, { desc = 'Forget the saved session (windows, open files, unsaved changes)' })
 
 local function restore()
-  if vim.fn.argc() == 0 and vim.fn.filereadable(session_file) == 1 then
+  -- opts.empty: "Start again" after :q. The old session is replaced by this one at the next save.
+  if not opts.empty and vim.fn.argc() == 0 and vim.fn.filereadable(session_file) == 1 then
     local ok, err = pcall(vim.cmd, 'silent source ' .. vim.fn.fnameescape(session_file))
     if not ok then
       -- Keep the broken file for inspection, but don't trip over it again.

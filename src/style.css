@@ -383,6 +383,142 @@ body {
   outline-offset: 2px;
 }
 
+/* After :q (src/ui/exit-screen.ts): the last screen stays, dimmed, under a card. */
+.nvim-exited .editor {
+  filter: grayscale(0.6) brightness(0.55) blur(1.5px);
+  transition: filter 0.4s ease-out;
+  cursor: default;
+}
+
+.nvim-exited .mobile-keys {
+  display: none;
+}
+
+.exit-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  cursor: default;
+  animation: exit-fade 0.3s ease-out;
+}
+
+.exit-card {
+  width: min(22rem, 100%);
+  box-sizing: border-box;
+  padding: 26px 28px 22px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--editor-fg) 18%, transparent);
+  background: color-mix(in srgb, var(--editor-fg) 7%, var(--editor-bg));
+  color: var(--editor-fg);
+  box-shadow: 0 12px 48px rgb(0 0 0 / 55%);
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  animation: exit-rise 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.exit-card h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.exit-card p {
+  margin: 0 0 18px;
+  opacity: 0.75;
+}
+
+.exit-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.exit-actions button {
+  font: inherit;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+/* The selected choice is the focused one (hover selects too, see exit-screen.ts). */
+.exit-actions button:focus {
+  opacity: 1;
+  outline: 2px solid #8ab4f8;
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--editor-fg) 12%, transparent);
+}
+
+.exit-actions button.primary {
+  min-width: 12rem;
+  padding: 9px 18px;
+  border: 1px solid #3b82f6;
+  background: #2563eb;
+  color: #fff;
+  font-weight: 500;
+  opacity: 1;
+}
+
+.exit-actions button.primary:focus {
+  background: #2563eb;
+}
+
+.exit-actions button.primary:not(:focus) {
+  opacity: 0.75;
+}
+
+.exit-actions button.small {
+  margin-top: 2px;
+  padding: 2px 8px;
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+.exit-actions button.small:focus {
+  opacity: 1;
+}
+
+.exit-actions button.small kbd {
+  font-size: 10px;
+}
+
+.exit-actions button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.exit-actions kbd {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  font: 11px ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  vertical-align: 1px;
+}
+
+@keyframes exit-fade {
+  from { opacity: 0; }
+}
+
+@keyframes exit-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exit-screen,
+  .exit-card {
+    animation: none;
+  }
+}
+
 #drop {
   position: fixed;
   inset: 0;

@@ -151,6 +151,9 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimanywhere/` (s
 - [x] Disk files still waiting for permission open read-only, writes are blocked (no empty placeholder can
   overwrite the real file), and they reload after `:VimAnywhereReconnect`; pending folders get placeholders so `cd` works
 - [x] Escape hatches: `?fresh`; `:VimAnywhereForgetSession`; a session that fails to load is moved to `session.vim.bad`
+- [x] After `:q`, a card over the dimmed last screen instead of "reload the page" (`src/ui/exit-screen.ts`):
+  "Resume session" (Enter), "Start again" (one load without the session; unsaved changes come back as
+  hidden buffers), or safe mode; j/k (or arrows) choose, Enter runs. The close guard is off once Neovim has exited
 - [ ] Revisit the close guard: with hot exit, always confirming in tab mode may be more annoying than useful
 - [ ] Two tabs open at once would both write the same session; detect a second tab (BroadcastChannel) and make it read-only or warn
 

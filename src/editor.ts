@@ -59,6 +59,8 @@ export interface EditorOptions {
   preload?: PreloadEntry[];
   /** Save and restore the editing session (off in ?fresh mode). */
   session?: boolean;
+  /** Don't reopen the last session's windows and files; unsaved changes come back as hidden buffers. */
+  emptySession?: boolean;
   /** Disk-link mounts that still need permission; their files open read-only. */
   pendingMounts?: string[];
   /** Show the last session's screen until Neovim has drawn its own (off in ?fresh mode). */
@@ -291,7 +293,10 @@ export class Editor {
     // Before attaching: Neovim loads the user's config and plugins once a UI attaches, and the
     // session is restored on VimEnter after that.
     if (this.opts.session !== false) {
-      await this.nvim.lua(SESSION_LUA, [{ pending_mounts: this.opts.pendingMounts ?? [] }]);
+      await this.nvim.lua(SESSION_LUA, [{
+        pending_mounts: this.opts.pendingMounts ?? [],
+        empty: this.opts.emptySession ?? false,
+      }]);
     }
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
     this.requested = { cols, rows };

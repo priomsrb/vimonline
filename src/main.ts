@@ -2,6 +2,7 @@ import './style.css';
 import { Editor } from './editor';
 import { keyboardLockSupported } from './browser/shortcuts';
 import { Hint } from './ui/hint';
+import { showExitScreen } from './ui/exit-screen';
 import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
@@ -120,6 +121,8 @@ function showDownload(loaded: number, total: number): void {
 
 /** The "Trying the config from GitHub" hint is still to be shown (it waits for plugin installs and restarts). */
 const TRIAL_HINT = `vimanywhere.trialHint@${profileId}`;
+/** Set by the exit card's "Start again": the next load starts without the last session. */
+const START_EMPTY = `vimanywhere.startEmpty@${profileId}`;
 
 function storageSessionSet(key: string, value: string | null): void {
   try {
@@ -245,11 +248,15 @@ async function boot(): Promise<void> {
   const fresh = params.has('fresh');
   // ?safe starts without the user's config (-u NORC) but with their files and session.
   const safe = params.has('safe');
+  // "Start again" on the exit card: this one load skips the last session (a flag, not the URL, so
+  // a later reload resumes as usual).
+  const startEmpty = sessionGet(START_EMPTY) !== null;
+  storageSessionSet(START_EMPTY, null);
   const home = new HomeStore();
   const links = new DiskLinks();
 
   // With the last session's screen to show (Editor.restoreScreen), the startup steps aren't worth a word.
-  const quiet = !fresh && loadLastScreen() !== null;
+  const quiet = !fresh && !startEmpty && loadLastScreen() !== null;
   showStatus(quiet ? null : 'Loading saved files…');
   let preload: PreloadEntry[] = [];
   let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
@@ -296,10 +303,13 @@ async function boot(): Promise<void> {
   let plugins: PluginService;
   /** Save everything, then reload (optionally to another URL). Used after changing the config. */
   let restart = async (url = normalModeUrl()) => { location.href = url; };
+  /** Store what Neovim has written so far (nothing to do in ?fresh mode). */
+  let flushSaves = async () => {};
   const editor = new Editor(root, {
     preload,
     session: !fresh,
-    restoreScreen: !fresh,
+    emptySession: startEmpty,
+    restoreScreen: !fresh && !startEmpty,
     pendingMounts: pendingLinks.map((l) => l.mount),
     extraArgs: safe ? ['-u', 'NORC'] : [],
     onStatus: (s) => showStatus(s),
@@ -374,7 +384,11 @@ async function boot(): Promise<void> {
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
     window.addEventListener('pagehide', saveNow);
-    restart = async (url = normalModeUrl()) => {
+    flushSaves = async () => {
+      live.persist();
+      await sync.flush();
+    };
+    restart =async (url = normalModeUrl()) => {
       showStatus('Restarting…');
       // A stuck config means Neovim won't answer; don't let that block the restart.
       await Promise.race([editor.saveSession().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
@@ -387,13 +401,44 @@ async function boot(): Promise<void> {
 
   let started = false;
   editor.nvim.onExit = (code) => {
-    showStatus(
-      started
-        ? `Neovim exited (code ${code}). Reload the page to start again.`
-        : `Neovim stopped while starting (code ${code}). Your config may be the cause.`,
-      !started,
-      started ? undefined : { label: 'Start in safe mode', run: () => { location.href = safeModeUrl(); } },
-    );
+    if (!started) {
+      showStatus(
+        `Neovim stopped while starting (code ${code}). Your config may be the cause.`,
+        true,
+        { label: 'Start in safe mode', run: () => { location.href = safeModeUrl(); } },
+      );
+      return;
+    }
+    editor.shortcuts.stopGuardingClose();
+    hint.hide();
+    showStatus(null);
+    document.body.classList.add('nvim-exited');
+    // Neovim saved the session on its way out (VimLeavePre); make sure those writes are stored first.
+    const relaunch = (go: () => void) => () => void flushSaves().finally(go);
+    const startAgain = {
+      label: 'Start again',
+      run: relaunch(() => {
+        storageSessionSet(START_EMPTY, '1');
+        location.reload();
+      }),
+    };
+    const safeMode = { label: 'Start in safe mode', small: true, run: relaunch(() => { location.href = safeModeUrl(); }) };
+    const title = code === 0 ? 'Neovim has exited' : `Neovim exited with code ${code}`;
+    if (fresh) {
+      // Nothing was saved, so there's no session to resume: a reload starts fresh again.
+      showExitScreen({
+        title,
+        lines: ['This was a fresh start, so nothing was saved.'],
+        primary: { label: 'Start again', run: () => location.reload() },
+      });
+      return;
+    }
+    showExitScreen({
+      title,
+      lines: ['Your files and session are saved.'],
+      primary: { label: 'Resume session', run: relaunch(() => location.reload()) },
+      others: safe ? [startAgain] : [startAgain, safeMode],
+    });
   };
   watchStartup(editor, {
     safeMode: safe,

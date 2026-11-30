@@ -29,6 +29,7 @@ export class Shortcuts {
   private locked = false;
   private aliases = new Map<string, string>();
   private modifiedBuffers = 0;
+  private closeGuard = true;
   private readonly listeners = new Set<(mode: KeyMode) => void>();
 
   constructor() {
@@ -95,11 +96,17 @@ export class Shortcuts {
     this.modifiedBuffers = n;
   }
 
+  /** Neovim has exited (and saved on its way out): leaving the page loses nothing any more. */
+  stopGuardingClose(): void {
+    this.closeGuard = false;
+  }
+
   /**
    * Confirm before the page closes if there's unsaved work, or always in modes where
    * Ctrl+W/T/N go to the browser (an accidental Ctrl+W would close the tab).
    */
   shouldConfirmClose(): boolean {
+    if (!this.closeGuard) return false;
     return this.modifiedBuffers > 0 || this.reservedKeysLost;
   }
 
