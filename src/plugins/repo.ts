@@ -120,6 +120,8 @@ export class Repos {
       singleBranch?: boolean;
       checkout?: boolean;
       tags?: boolean;
+      /** A full commit id to check out if the branch can't be looked up (see above). */
+      commit?: string;
       progress?: RepoProgress;
     } = {},
   ): Promise<RepoMeta> {
@@ -127,7 +129,11 @@ export class Repos {
     // `clone -b` takes a branch or a tag: version-like names are taken to be tags.
     const isTag = !!opts.tag || (!!opts.branch && /^v?\d+(\.\d+)*([-+.].*)?$/.test(opts.branch));
     const ref = opts.tag ?? opts.branch ?? defaultBranch;
-    const commit = await this.gh.commit(id, ref);
+    const tip = await this.gh.commit(id, ref);
+    // Without GitHub's API the branch comes from jsDelivr's copy, which can be months old. When the
+    // caller knows the commit it will check out next (lazy.nvim's lock file), clone that instead:
+    // it can be listed exactly.
+    const commit = tip.pseudo && opts.commit ? await this.gh.commit(id, opts.commit).catch(() => tip) : tip;
     const meta: RepoMeta = {
       v: 1,
       url,
@@ -136,9 +142,9 @@ export class Repos {
       branch: isTag ? null : ref,
       defaultBranch,
       head: commit.sha,
-      remote: isTag ? {} : { [ref]: commit.sha },
-      tags: isTag ? { [ref]: commit.sha } : {},
-      commits: { [commit.sha]: commit },
+      remote: isTag ? {} : { [ref]: tip.sha },
+      tags: isTag ? { [ref]: tip.sha } : {},
+      commits: { [tip.sha]: tip, [commit.sha]: commit },
       files: {},
     };
     // A real clone fetches every branch. Plugin managers look for the default one (lazy.nvim reads
@@ -150,7 +156,7 @@ export class Repos {
         meta.remote[defaultBranch] = main.sha;
       }
     }
-    if (opts.tags !== false && !commit.pseudo && this.gh.canSpare) {
+    if (opts.tags !== false && !tip.pseudo && this.gh.canSpare) {
       meta.tags = { ...(await this.gh.tags(id).catch(() => ({}))), ...meta.tags };
     }
     if (opts.checkout !== false) await this.writeTree(dir, meta, commit, opts.progress);
@@ -265,7 +271,7 @@ export class Repos {
     progress?.(`0/${total} files`);
     const entries = await Promise.all(
       changed.map(async (f) => {
-        const data = await this.gh.file(id, ref, f.path);
+        const data = await this.gh.file(id, ref, f.path, f.hash);
         progress?.(`${++done}/${total} files`);
         return { path: `${dir}/${f.path}`, data };
       }),

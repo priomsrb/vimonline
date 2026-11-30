@@ -41,7 +41,8 @@ Plugins are downloaded from GitHub straight from your browser, with no git and n
   right away.
 - **Pathogen and `pack/`** plugins load from the `.vim` folder you drop in.
 - **Rate limit:** without a token, GitHub allows about 30 new plugins an hour. Set a token with
-  `:VimAnywhereGitHubToken` (it needs no permissions); it stays in your browser.
+  `:VimAnywhereGitHubToken` (it needs no permissions); it stays in your browser. Without one, plugins
+  pinned in `lazy-lock.json` still install once the limit is used up; others may have to wait.
 - **What can't work:** anything that runs a program (`make`, compilers, `fzf`, language servers,
   `:TSInstall`), and plugins hosted outside GitHub. Downloads have no git history.
 - This Neovim uses Lua 5.1 rather than LuaJIT. VimAnywhere fills in the LuaJIT features plugins usually

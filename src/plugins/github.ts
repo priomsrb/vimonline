@@ -5,8 +5,11 @@
 //   GitHub doesn't count those.
 // - The file list comes from jsDelivr (falling back to the API's tree listing), and the files
 //   from raw.githubusercontent.com (falling back to jsDelivr). Neither is rate limited.
-// - Once the API limit is used up, jsDelivr alone serves branches (it can lag by up to 12 hours)
-//   and the commit id is made up from the file hashes: see `CommitInfo.pseudo`.
+// - Once the API limit is used up, a full commit id still works (jsDelivr lists any commit), but
+//   a branch or tag can only be listed by name, and jsDelivr's copy of a branch can be months
+//   old (telescope.nvim's `master` was 18 months behind in Nov 2026). The commit id is then made
+//   up from the file hashes (`CommitInfo.pseudo`), and every download is checked against the
+//   listing's hash, so an out-of-date copy fails clearly instead of mixing old and new files.
 
 export interface RepoId {
   owner: string;
@@ -64,6 +67,16 @@ async function sha1Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** A file's hash the way jsDelivr's listing gives it (base64 SHA-256). */
+async function jsdelivrHash(data: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data as Uint8Array<ArrayBuffer>));
+  let bin = '';
+  for (const b of digest) bin += String.fromCharCode(b);
+  return `jsd:${btoa(bin)}`;
+}
+
+const FULL_SHA = /^[0-9a-f]{40}$/i;
+
 /** Limits how many downloads run at once (across all repositories). */
 class Semaphore {
   private waiting: (() => void)[] = [];
@@ -99,6 +112,9 @@ export class GitHub {
     this.rateRemaining = null;
     this.rateReset = 0;
   }
+
+  /** jsDelivr listings of exact commits, which never change. */
+  private readonly commitListings = new Map<string, Promise<RemoteFile[]>>();
 
   /** Is there API budget to spare for optional extras (like tag lists)? */
   get canSpare(): boolean {
@@ -183,7 +199,23 @@ export class GitHub {
     } catch (e) {
       if (e instanceof NotFound) throw new NotFound(`'${ref}' not found in ${r.owner}/${r.repo}`);
       if (!(e instanceof RateLimited)) throw e;
-      if (/^[0-9a-f]{7,40}$/i.test(ref)) {
+      // A full commit id (from a lock file) is exact: jsDelivr can list it without the API.
+      if (FULL_SHA.test(ref)) {
+        const sha = ref.toLowerCase();
+        await this.jsdelivrList(r, sha).catch(() => {
+          throw new GitError(
+            `can't look up commit ${sha} in ${r.owner}/${r.repo}: GitHub's rate limit is used up ` +
+              "and jsDelivr doesn't have it (set a token with :VimAnywhereGitHubToken)",
+          );
+        });
+        return {
+          sha,
+          date: new Date().toISOString(),
+          subject: "(no details: GitHub's rate limit is used up)",
+          author: '',
+        };
+      }
+      if (/^[0-9a-f]{7,39}$/i.test(ref)) {
         throw new GitError(
           `can't look up commit ${ref}: GitHub's rate limit is used up (set a token with :VimAnywhereGitHubToken)`,
         );
@@ -226,7 +258,19 @@ export class GitHub {
       .map((e) => ({ path: e.path, size: e.size ?? 0, hash: `git:${e.sha}` }));
   }
 
-  private async jsdelivrList(r: RepoId, ref: string): Promise<RemoteFile[]> {
+  private jsdelivrList(r: RepoId, ref: string): Promise<RemoteFile[]> {
+    if (!FULL_SHA.test(ref)) return this.fetchJsdelivrList(r, ref);
+    const key = `${r.owner}/${r.repo}@${ref}`.toLowerCase();
+    let listing = this.commitListings.get(key);
+    if (!listing) {
+      listing = this.fetchJsdelivrList(r, ref);
+      listing.catch(() => this.commitListings.delete(key));
+      this.commitListings.set(key, listing);
+    }
+    return listing;
+  }
+
+  private async fetchJsdelivrList(r: RepoId, ref: string): Promise<RemoteFile[]> {
     const url = `https://data.jsdelivr.com/v1/packages/gh/${r.owner}/${r.repo}@${encodeURIComponent(ref)}?structure=flat`;
     const res = await fetch(url).catch(() => null);
     if (!res?.ok) throw new GitError(`jsDelivr can't list ${r.owner}/${r.repo}@${ref} (${res?.status ?? 'offline'})`);
@@ -234,14 +278,48 @@ export class GitHub {
     return body.files.map((f) => ({ path: f.name.replace(/^\//, ''), size: f.size, hash: `jsd:${f.hash}` }));
   }
 
-  /** One file's contents at `ref`. */
-  file(r: RepoId, ref: string, path: string): Promise<Uint8Array> {
+  /**
+   * One file's contents at `ref`. `expected`: its hash in the listing, to check it against. For a
+   * branch or tag listed by jsDelivr, a missing or different file means jsDelivr's copy is out of
+   * date (the files come from GitHub, which has the latest commit).
+   */
+  async file(r: RepoId, ref: string, path: string, expected?: string): Promise<Uint8Array> {
+    let data: Uint8Array;
+    try {
+      data = await this.download(r, ref, path);
+    } catch (e) {
+      if (e instanceof NotFound && expected && !FULL_SHA.test(ref)) throw this.outOfDate(r, ref);
+      throw e;
+    }
+    if (expected?.startsWith('jsd:') && (await jsdelivrHash(data)) !== expected) {
+      if (!FULL_SHA.test(ref)) throw this.outOfDate(r, ref);
+      throw new GitError(`${path} from ${r.owner}/${r.repo} doesn't match its listing (try again)`);
+    }
+    return data;
+  }
+
+  private outOfDate(r: RepoId, ref: string): GitError {
+    const until = this.rateResetAt;
+    const when = until ? ` until ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+    return new GitError(
+      `jsDelivr's copy of ${r.owner}/${r.repo} '${ref}' is out of date, and GitHub's rate limit is used up${when} ` +
+        '(set a token with :VimAnywhereGitHubToken, or try again later)',
+    );
+  }
+
+  /** When the API limit resets, if it's used up. */
+  get rateResetAt(): Date | null {
+    return this.rateRemaining === 0 && this.rateReset > Date.now() / 1000 ? new Date(this.rateReset * 1000) : null;
+  }
+
+  private download(r: RepoId, ref: string, path: string): Promise<Uint8Array> {
     return this.downloads.run(async () => {
       const urls = [
         `https://raw.githubusercontent.com/${r.owner}/${r.repo}/${encodeURIComponent(ref)}/${encodePath(path)}`,
         `https://cdn.jsdelivr.net/gh/${r.owner}/${r.repo}@${encodeURIComponent(ref)}/${encodePath(path)}`,
       ];
       let last = '';
+      let missing = 0;
       for (const url of urls) {
         for (let attempt = 0; attempt < 2; attempt++) {
           const res = await fetch(url).catch((e: unknown) => {
@@ -251,11 +329,12 @@ export class GitHub {
           if (res?.ok) return new Uint8Array(await res.arrayBuffer());
           if (res) {
             last = `HTTP ${res.status}`;
-            if (res.status === 404) break;
+            if (res.status === 404) { missing++; break; }
           }
         }
       }
-      throw new GitError(`can't download ${path} from ${r.owner}/${r.repo} (${last})`);
+      const msg = `can't download ${path} from ${r.owner}/${r.repo} (${last})`;
+      throw missing === urls.length ? new NotFound(msg) : new GitError(msg);
     });
   }
 }

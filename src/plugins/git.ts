@@ -197,6 +197,8 @@ export class Git {
 
   private async clone(args: string[], cwd: string): Promise<GitResult> {
     const branch = takeOption(args, ['-b', '--branch']);
+    // Added by plugins.lua: the commit lazy-lock.json pins this plugin to.
+    const locked = takeOption(args, ['--vimanywhere-commit']);
     takeOption(args, ['--depth', '--filter', '--origin', '-o', '--jobs', '-j', '--reference', '--separate-git-dir', '-c', '--config']);
     const noCheckout = takeFlag(args, '-n', '--no-checkout');
     const singleBranch = takeFlag(args, '--single-branch');
@@ -214,7 +216,7 @@ export class Git {
     }
     const p = this.progress?.(id.repo);
     try {
-      await this.repos.clone(id, url, dir, { branch, singleBranch, checkout: !noCheckout, progress: p });
+      await this.repos.clone(id, url, dir, { branch, singleBranch, checkout: !noCheckout, commit: locked, progress: p });
     } catch (e) {
       // Like git, don't leave a half-cloned directory behind.
       await this.repos.remove(dir).catch(() => {});

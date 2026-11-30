@@ -138,6 +138,7 @@ export async function fetchRepoConfig(
   const ref = commit.pseudo ? commit.source! : commit.sha;
   const listing = await gh.listFiles(id, ref, commit.tree);
   const all = listing.map((f) => f.path);
+  const hashes = new Map(listing.map((f) => [f.path, f.hash]));
   const big = new Set(listing.filter((f) => f.size > MAX_FILE_BYTES).map((f) => f.path));
   const usable = all.filter((p) => !SKIP.test(p) && !big.has(p));
 
@@ -166,7 +167,7 @@ export async function fetchRepoConfig(
   const total = choice.files.length;
   progress(`Downloading the config from github.com/${label}… 0 of ${total} files`);
   const files = await Promise.all(choice.files.map(async (f) => {
-    const data = await gh.file(id, ref, f.remote);
+    const data = await gh.file(id, ref, f.remote, hashes.get(f.remote));
     progress(`Downloading the config from github.com/${label}… ${++done} of ${total} files`);
     return { rel: f.rel, data };
   }));

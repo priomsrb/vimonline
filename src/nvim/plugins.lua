@@ -202,6 +202,33 @@ local function unavailable(words)
   end)
 end
 
+--- The commit lazy-lock.json pins a plugin to, for `git clone … <dir>` run by lazy.nvim.
+--- lazy.nvim clones the branch and then checks out the locked commit. Once GitHub's API limit is
+--- used up, the page can only list a branch through jsDelivr, whose copy can be months old, but it
+--- can still list an exact commit. So the page clones the locked commit instead (Repos.clone).
+--- This covers configs bootstrapping lazy.nvim itself too (lazy isn't loaded yet: default paths).
+local function lazy_locked_commit(args)
+  if args[1] ~= 'clone' or #args < 3 then return nil end
+  local config = package.loaded['lazy.core.config']
+  local opts = config and type(config.options) == 'table' and config.options or {}
+  local root = type(opts.root) == 'string' and opts.root or vim.fn.stdpath('data') .. '/lazy'
+  local file = type(opts.lockfile) == 'string' and opts.lockfile or vim.fn.stdpath('config') .. '/lazy-lock.json'
+  local dir = vim.fs.normalize(args[#args])
+  if vim.fs.dirname(dir) ~= vim.fs.normalize(root) then return nil end
+  local ok, lock = pcall(function() return vim.json.decode(table.concat(vim.fn.readfile(file), '\n')) end)
+  local entry = ok and type(lock) == 'table' and lock[vim.fs.basename(dir)]
+  local sha = type(entry) == 'table' and entry.commit
+  return type(sha) == 'string' and sha:match('^%x+$') and #sha == 40 and sha or nil
+end
+
+--- The arguments to send to the page's git.
+local function git_args(words)
+  local args = vim.list_slice(words, 2)
+  local sha = lazy_locked_commit(args)
+  if sha then table.insert(args, 2, '--vimanywhere-commit=' .. sha) end
+  return args
+end
+
 local pending = {}
 local next_id = 0
 
@@ -209,7 +236,7 @@ local next_id = 0
 local function run_git(words, cwd, cb)
   next_id = next_id + 1
   pending[next_id] = cb
-  notify('git', next_id, vim.list_slice(words, 2), cwd or uv.cwd())
+  notify('git', next_id, git_args(words), cwd or uv.cwd())
 end
 
 --- Called by the page when a git command finishes.
@@ -221,7 +248,7 @@ end
 
 --- Run git and wait for it (blocks Neovim; the page keeps working).
 local function run_git_sync(words, cwd)
-  return vim.rpcrequest(chan, 'vimanywhere_git_sync', vim.list_slice(words, 2), cwd or uv.cwd())
+  return vim.rpcrequest(chan, 'vimanywhere_git_sync', git_args(words), cwd or uv.cwd())
 end
 
 local function lines(s)

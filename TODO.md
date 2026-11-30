@@ -203,6 +203,20 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         tags while the budget allows); file list from jsDelivr (API tree as fallback); files from
         raw.githubusercontent.com (jsDelivr as fallback). Tarballs/codeload have no CORS
   - [x] Rate limit used up → jsDelivr by branch name, with a made-up commit id (`pseudo`), and a message
+  - [x] jsDelivr's copy of a branch can be months old (telescope.nvim `master` was 18 months behind,
+        Nov 2026), so files from raw.githubusercontent.com are checked against the listing's hashes: an
+        out-of-date copy fails clearly instead of mixing old and new files
+  - [x] Full commit ids work without the API (jsDelivr lists them exactly); lazy.nvim clones get the
+        commit from lazy-lock.json (plugins.lua → `--vimanywhere-commit`), bootstrap clone included
+  - [ ] Share branch → commit lookups across profiles (lazy.nvim, telescope… are in most configs), so
+        trying a second config doesn't need the API again; one large config (LazyVim, ~45 plugins)
+        uses up the 60 requests an hour
+  - [ ] Async libuv calls (`uv.fs_*` with a callback, `uv.new_work`) deadlock Neovim: libuv's thread
+        pool waits for pthreads that can't start while Neovim blocks the worker. Hangs LazyVim
+        (nvim-treesitter's installer, blink.cmp)
+  - [ ] Dotfiles detection: copy `vimrc.*` siblings (thoughtbot's `vimrc.bundles`); explain
+        installer-based configs (amix/vimrc); report jsDelivr's 50 MB limit (SpaceVim) and missing repos
+        instead of "rate limit"
   - [x] Optional GitHub token (`:VimAnywhereGitHubToken`, kept in localStorage, sent only to api.github.com)
   - [x] Update = compare commits; only changed files are downloaded (hashes in `.git/vimanywhere.json`)
   - [ ] Optional user-configured CORS proxy (e.g. self-run `@isomorphic-git/cors-proxy`) → isomorphic-git

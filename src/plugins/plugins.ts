@@ -68,9 +68,9 @@ export class PluginService {
       const time = resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       message(
         hasToken
-          ? `GitHub's rate limit for your token is used up until ${time}. Downloads fall back to jsDelivr, which can be a few hours behind.`
+          ? `GitHub's rate limit for your token is used up until ${time}. Until then, plugins pinned to a commit still install, but jsDelivr's copy of a branch can be months old, so some may fail.`
           : `GitHub allows 60 requests an hour without a token, and they're used up until ${time}. ` +
-              'Downloads fall back to jsDelivr, which can be a few hours behind. ' +
+              "Until then, plugins pinned to a commit still install, but jsDelivr's copy of a branch can be months old, so some may fail. " +
               'A token raises the limit: :VimAnywhereGitHubToken',
         true,
       );

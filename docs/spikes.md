@@ -145,6 +145,11 @@ intro screen renders.
   `data.jsdelivr.com/v1/packages/gh/o/r@ref?structure=flat` (file list with hashes, no rate limit, can't
   resolve a branch to a commit), raw.githubusercontent.com (CORS ok). lazy.nvim with 4 plugins:
   installed during startup in about 10 s.
+- jsDelivr's listing by branch name is not "a few hours" behind: telescope.nvim `@master` was
+  exactly commit b4da76b (2025-05-12) in Nov 2026, 65 commits behind, even on a cache miss. Listings by
+  full commit id are exact. The listing's `hash` is base64 SHA-256 of the file, so downloads can be
+  checked against it. github.com's atom feeds, `info/refs` and codeload tarballs have no CORS, so
+  without the API (or a lock file) there's no way to learn a branch's current commit.
 - Silent failures (`silent! au! filetypedetect *` in `filetype off`) set `v:errmsg`: the startup error
   check now looks at the message history instead.
 
