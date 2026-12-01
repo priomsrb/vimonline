@@ -1,7 +1,7 @@
 import './style.css';
 import { Editor } from './editor';
 import { keyboardLockSupported } from './browser/shortcuts';
-import { Hint } from './ui/hint';
+import { Hint, type HintLine } from './ui/hint';
 import { showExitScreen } from './ui/exit-screen';
 import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
@@ -146,8 +146,7 @@ function storageSet(key: string, value: string): void {
 /** Explain which keys the browser keeps in the current mode, and what to do instead. */
 function showKeysHint(editor: Editor, hint: Hint): void {
   const s = editor.shortcuts;
-  const lines: string[] = [];
-  const actions = [];
+  const lines: HintLine[] = [];
   switch (s.mode) {
     case 'app':
       lines.push('Installed app: every key goes to Neovim, including Ctrl+W, Ctrl+T and Ctrl+N.');
@@ -159,19 +158,24 @@ function showKeysHint(editor: Editor, hint: Hint): void {
     case 'tab':
       lines.push('Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N for itself here.');
       if (keyboardLockSupported && s.mode === 'tab') {
-        lines.push('To get every key, install Vim Online as an app or go fullscreen (F11).');
-        if (install.available) actions.push({ label: 'Install app', run: () => void installApp(editor) });
-        actions.push({ label: 'Go fullscreen', run: () => editor.toggleFullscreen() });
+        // installApp explains what to do when the browser isn't offering its install dialog.
+        lines.push([
+          'To get every key, ',
+          { label: 'install', run: () => void installApp(editor) },
+          ' Vim Online as an app or ',
+          { label: 'go fullscreen', run: () => editor.toggleFullscreen() },
+          ' (F11).',
+        ]);
       }
       break;
   }
-  hint.show(lines, actions, () => {
+  hint.show(lines, [], () => {
     storageSet(KEYS_HINT_DISMISSED, '1');
     editor.focus();
   });
 }
 
-/** :VimOnlineInstall and the hint's Install button: the browser's own install dialog, if it has one. */
+/** :VimOnlineInstall and the keys hint's install link: the browser's own install dialog, if it has one. */
 async function installApp(editor: Editor): Promise<void> {
   if (editor.shortcuts.mode === 'app') {
     editor.message('Vim Online is already running as an installed app.');

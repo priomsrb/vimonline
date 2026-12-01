@@ -294,6 +294,20 @@ body {
   background: #474747;
 }
 
+.hint .hint-link {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #8ab4f8;
+  text-decoration: underline;
+}
+
+.hint .hint-link:hover {
+  background: none;
+  color: #aecbfa;
+}
+
 .hint[hidden] {
   display: none;
 }

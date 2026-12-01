@@ -5,6 +5,9 @@ export interface HintAction {
   run: () => void;
 }
 
+/** A line of text; actions in it are shown as links. */
+export type HintLine = string | (string | HintAction)[];
+
 export class Hint {
   private readonly el: HTMLDivElement;
 
@@ -20,11 +23,22 @@ export class Hint {
     return !this.el.hidden;
   }
 
-  show(lines: string[], actions: HintAction[] = [], onDismiss?: () => void): void {
+  show(lines: HintLine[], actions: HintAction[] = [], onDismiss?: () => void): void {
     this.el.replaceChildren();
     for (const line of lines) {
       const p = document.createElement('p');
-      p.textContent = line;
+      for (const part of typeof line === 'string' ? [line] : line) {
+        if (typeof part === 'string') {
+          p.append(part);
+          continue;
+        }
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'hint-link';
+        link.textContent = part.label;
+        link.addEventListener('click', () => { this.hide(); part.run(); });
+        p.append(link);
+      }
       this.el.append(p);
     }
     const bar = document.createElement('div');
