@@ -8,6 +8,8 @@ import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
 import { LiveUnsaved } from './storage/live-unsaved';
 import { loadLastScreen } from './storage/last-screen';
+import { clearAllStorage } from './storage/clear-all';
+import { showDialog } from './ui/dialog';
 import { askToApplyConfig, confirmRemoveConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
@@ -305,6 +307,8 @@ async function boot(): Promise<void> {
   let restart = async (url = normalModeUrl()) => { location.href = url; };
   /** Store what Neovim has written so far (nothing to do in ?fresh mode). */
   let flushSaves = async () => {};
+  /** :VimAnywhereClearAll ran: save nothing more, the page is about to reload. */
+  let cleared = false;
   const editor = new Editor(root, {
     preload,
     session: !fresh,
@@ -327,6 +331,7 @@ async function boot(): Promise<void> {
         case 'configkeep': run(keepConfigFromGitHub()); break;
         case 'githubtoken': run(askForToken(editor, plugins)); break;
         case 'install': run(installApp(editor)); break;
+        case 'clearall': run(confirmClearAll()); break;
       }
     },
   });
@@ -358,6 +363,40 @@ async function boot(): Promise<void> {
     await restart(mainProfileUrl());
   };
 
+  const confirmClearAll = async () => {
+    const choice = await showDialog<boolean>({
+      title: 'Delete everything VimAnywhere has saved?',
+      body: [
+        'This deletes, in this browser: your files in ~ (your config and plugins too), saved sessions and ' +
+          'unsaved changes, links to folders on your computer, configs you tried from GitHub, and settings ' +
+          'such as zoom and your GitHub token.',
+        'Files on your computer are not touched. The editor restarts as if you were opening it for the first ' +
+          "time. This can't be undone.",
+      ],
+      buttons: [
+        { label: 'Cancel', value: false, primary: true },
+        { label: 'Delete everything and restart', value: true },
+      ],
+      cancelValue: false,
+    });
+    if (!choice) { editor.focus(); return; }
+    cleared = true;
+    editor.nvim.onFsChange = () => {};
+    editor.shortcuts.stopGuardingClose();
+    showStatus('Deleting saved data…');
+    const { blocked } = await clearAllStorage();
+    if (blocked) {
+      showStatus(
+        'Deleted. VimAnywhere is still open in another tab or window: close it, or it may save its files ' +
+          'again, then restart.',
+        true,
+        { label: 'Restart', run: () => { location.href = mainProfileUrl(); } },
+      );
+      return;
+    }
+    location.href = mainProfileUrl();
+  };
+
   editor.nvim.onDownload = showDownload;
   editor.nvim.onLazyFetch = showLazyFetch;
   hint = new Hint(document.body);
@@ -378,6 +417,7 @@ async function boot(): Promise<void> {
     // Hidden = switching tabs, minimising, or about to close. The live copy of unsaved buffers is
     // written synchronously (always completes); the full session save is best effort.
     const saveNow = () => {
+      if (cleared) return;
       live.persist();
       editor.saveScreen();
       void editor.saveSession().then(() => sync.flush()).catch(() => {});

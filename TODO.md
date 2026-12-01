@@ -136,6 +136,9 @@ Results: [docs/spikes.md](docs/spikes.md)
   links are read from their raw copy. `:w` to a URL is refused with a `:saveas ~/…` hint
   - [ ] Archives (`.zip`/`.tar.gz` URLs) open as text; Neovim's net.lua browses them
 - [x] Disabled Neovim 0.13's autoread file watcher (`g:loaded_autoread`): no file-watch API in wasm (ENOSYS on every write)
+- [x] `:VimAnywhereClearAll` deletes everything saved in this browser after a confirmation: every
+  profile's IndexedDB database and the app's localStorage/sessionStorage keys (not disk files, not the
+  offline cache), then reloads. Other tabs close their database when it's deleted and stop saving
 - [ ] Forget old disk links (they accumulate; add `:VimAnywhereForget` or prune unused ones)
 - [ ] Storage quota: call `navigator.storage.persist()` and warn when close to quota
 - [ ] Notice when a linked file changed on disk (compare `lastModified` on focus, then `:checktime`)
@@ -318,11 +321,10 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - [x] Progress indicator for downloads (`src/ui/progress.ts`)
 - [x] Clear messages for what can't work: programs (make, cc, curl…) get one notice each; shell `do`
       hooks; non-GitHub hosts
-- [ ] Nerd Font icons (lazy.nvim and many UIs) show as boxes: bundle a Nerd Font or let the user pick one
 - [ ] Plugins using LuaJIT-only syntax (`goto`, hex escapes in strings) or real ffi can't load; consider
       detecting that and explaining it
-- [ ] `vim.wait()` inside a request from the page never sees the page's reply (stalls until timeout).
-      `vim.system():wait()` avoids it by running synchronously; keep page → Neovim calls short
+- Known limit (see AGENTS.md, "RPC gotcha"): `vim.wait()` inside a request from the page never sees the
+  page's reply; Lua that must wait for the page uses `rpcrequest`, and page → Neovim calls stay short
 
 ## Phase 7 — PWA (optional install)
 

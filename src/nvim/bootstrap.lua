@@ -416,6 +416,7 @@ local commands = {
   Reconnect = 'Re-grant access to disk files from an earlier session',
   GitHubToken = 'Set a GitHub token for plugin downloads (raises the rate limit)',
   Install = 'Install VimAnywhere as an app (every key reaches Neovim there)',
+  ClearAll = 'Delete everything VimAnywhere saved in this browser (asks first) and restart',
 }
 for name, desc in pairs(commands) do
   vim.api.nvim_create_user_command('VimAnywhere' .. name, function()
