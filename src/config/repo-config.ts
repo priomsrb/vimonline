@@ -2,8 +2,8 @@
 //
 // That URL runs in its own profile (src/storage/profile.ts), so the user's own config, files and
 // session aren't touched. The first visit downloads the config into the profile's ~ before Neovim
-// starts; later visits use that copy (fetch once). :VimAnywhereConfigUpdate pulls new commits, and
-// :VimAnywhereConfigKeep installs it as the user's own config (with the usual backups).
+// starts; later visits use that copy (fetch once). :VimOnlineConfigUpdate pulls new commits, and
+// :VimOnlineConfigKeep installs it as the user's own config (with the usual backups).
 //
 // Repositories come in many shapes; see chooseConfig for what's recognised.
 
@@ -16,7 +16,7 @@ import { repoLabel, type RepoSpec } from '../storage/profile';
 import { configEntries, configKindOfFile, installPath, type ConfigCandidate, type ConfigKind } from './config';
 
 /** What this profile's config is and where it came from (in the profile's ~, so it's saved with it). */
-export const MARKER_PATH = '/home/user/.local/state/nvim/vimanywhere/repo-config.json';
+export const MARKER_PATH = '/home/user/.local/state/nvim/vimonline/repo-config.json';
 
 export interface RepoConfigMarker {
   v: 1;
@@ -242,7 +242,7 @@ export async function currentMarker(nvim: NvimClient): Promise<RepoConfigMarker 
 }
 
 /**
- * :VimAnywhereConfigUpdate: download the config again if the repository has new commits.
+ * :VimOnlineConfigUpdate: download the config again if the repository has new commits.
  * Returns the new commit, or null when already up to date. Neovim must restart afterwards.
  */
 export async function updateRepoConfig(
@@ -261,7 +261,7 @@ export async function updateRepoConfig(
 }
 
 /**
- * :VimAnywhereConfigKeep, on the user's own profile: the config as it is in the trial profile
+ * :VimOnlineConfigKeep, on the user's own profile: the config as it is in the trial profile
  * `profile` (with any edits made there), ready for askToApplyConfig.
  */
 export async function configFromProfile(profile: string): Promise<ConfigCandidate | null> {
@@ -287,7 +287,7 @@ export function commitLabel(c: CommitInfo): string {
   return c.pseudo || !c.subject || c.subject === NO_DETAILS_SUBJECT ? short : `${short}: ${c.subject}`;
 }
 
-const KEEP_KEY = 'vimanywhere.keepConfigFrom';
+const KEEP_KEY = 'vimonline.keepConfigFrom';
 
 /** Ask the user's own profile (loaded next, in this tab) to offer installing this profile's config. */
 export function requestKeep(profile: string): void {

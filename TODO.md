@@ -1,4 +1,4 @@
-# VimAnywhere — TODO
+# Vim Online — TODO
 
 Real Neovim (compiled to WebAssembly) running in the browser, with file drag & drop,
 local saving, session restore, and `.vimrc` / `init.lua` + plugin support.
@@ -58,52 +58,52 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [x] Ctrl+C/X/V (Cmd on macOS), mode-aware: copy/cut a visual or select selection, paste in insert,
         cmdline, terminal and visual mode (and normal mode with Cmd+V); otherwise the key goes to Neovim.
         Paste uses the browser's paste event (no permission prompt); copy starts a `ClipboardItem` write
-        in the key event and fills it when Neovim has yanked. `g:vimanywhere_clipboard_shortcuts = 0`
+        in the key event and fills it when Neovim has yanked. `g:vimonline_clipboard_shortcuts = 0`
   - [ ] Check the real system-clipboard write by hand in Chrome, Firefox and Safari (the browser pane
         denies `clipboard-write`, so only the Neovim side was tested there)
 - [~] Fonts / theme / resize: resize ✅, DPR ✅ at load; follow DPR changes (moving between monitors)
 - [x] `guifont` (names + `:hN` in points) and `linespace`; zoom with Ctrl/Cmd +/-/0, Ctrl+wheel and pinch,
-  kept across reloads (`src/ui/font.ts`); `g:vimanywhere_zoom_keys = 0` turns the keys off
+  kept across reloads (`src/ui/font.ts`); `g:vimonline_zoom_keys = 0` turns the keys off
   - [ ] `:b`/`:i` in `guifont`, and `guifontwide`
 - [x] Loading/status overlay and error reporting (incl. "not cross-origin isolated")
-- [x] Start screen (`src/nvim/intro.lua`) in place of Neovim's `:intro`: title, VimAnywhere keys
+- [x] Start screen (`src/nvim/intro.lua`) in place of Neovim's `:intro`: title, Vim Online keys
   and commands, notes. Virtual lines in the empty startup buffer, cleared by the first edit, split or
   buffer change; descriptions stack under keys in narrow windows. Shown only in the user's own profile,
-  without a config, when the session left nothing open; `:VimAnywhereIntro` shows it again
-- [x] `:help vimanywhere` (`src/nvim/vimanywhere.txt`): user docs for every command, setting, and
-  the browser's limits. bootstrap.lua writes it to `/vimanywhere/doc` with helptags and keeps that
+  without a config, when the session left nothing open; `:VimOnlineIntro` shows it again
+- [x] `:help vimonline` (`src/nvim/vimonline.txt`): user docs for every command, setting, and
+  the browser's limits. bootstrap.lua writes it to `/vimonline/doc` with helptags and keeps that
   directory in 'runtimepath' after configs that reset it
 - [ ] Safari check
 - [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose
   top line changed (hint from a decoration provider in bootstrap.lua), so `dd`/`o` don't animate.
-  `g:vimanywhere_smooth_scroll` (ms, 0 = off, live); off under prefers-reduced-motion
+  `g:vimonline_smooth_scroll` (ms, 0 = off, live); off under prefers-reduced-motion
   - [ ] Try it by hand at full frame rate (the built-in browser's hidden pane throttles animation frames)
   - [ ] Jumps longer than a screen (`Ctrl-F`, `G`, `n`) don't animate: Neovim redraws them in full. Needs
         `ext_multigrid` (`win_viewport` scroll deltas), or faking the travel from the topline hint
 - [x] Overlay scrollbars, one per window (`src/ui/scrollbars.ts`): bootstrap.lua reports each window's
   text area and top/bottom line after a redraw; they fade in on scroll/hover. Drag the thumb (counted
-  CTRL-E/CTRL-Y) or click the track (page). `g:vimanywhere_scrollbar = 0` hides them (live)
+  CTRL-E/CTRL-Y) or click the track (page). `g:vimonline_scrollbar = 0` hides them (live)
   - [ ] Position counts buffer lines, so long wrapped lines and closed folds make the thumb approximate
   - [ ] Floating windows get none
-- [x] Padding around the grid: `g:vimanywhere_padding` (px; number or
+- [x] Padding around the grid: `g:vimonline_padding` (px; number or
   `{top,right,bottom,left}` dict; default left/right 6, top/bottom 0; live). Padding and leftover pixels
-  take the edge cells' background (`src/ui/padding-frame.ts`); `g:vimanywhere_padding_follow_cells = 0` → Normal's
+  take the edge cells' background (`src/ui/padding-frame.ts`); `g:vimonline_padding_follow_cells = 0` → Normal's
 
 ## Phase 2 — Browser shortcut handling
 
 - [x] Capture everything capturable with `preventDefault` while editor is focused (Phase 1)
 - [x] Key mode detection: tab / fullscreen / fullscreen + Keyboard Lock / installed app (`src/browser/shortcuts.ts`)
-- [x] Fullscreen toggle + Keyboard Lock (F11, `:VimAnywhereFullscreen`, hint button) — tested by hand in Chrome
+- [x] Fullscreen toggle + Keyboard Lock (F11, `:VimOnlineFullscreen`, hint button) — tested by hand in Chrome
   - [x] Firefox fullscreen: Ctrl+W still closes the tab (no Keyboard Lock), as expected; aliases + close guard apply
 - [x] `beforeunload` guard, only when closing would lose something: modified buffers hot exit can't bring
   back (`?fresh` mode, the live copy over the storage quota, 'buftype' acwrite buffers). Modified buffers
   are tracked via `OptionSet modified` (Neovim 0.13 removed `BufModifiedSet`).
-  `g:vimanywhere_confirm_close`: 'auto' (default), 1 = also always in tab mode (the old behaviour), 0 = never
+  `g:vimonline_confirm_close`: 'auto' (default), 1 = also always in tab mode (the old behaviour), 0 = never
 - [x] Alternate bindings when Ctrl+W/T/N are reserved: Alt+W/T/N by default, configurable with
-  `g:vimanywhere_key_aliases` (live; `{}` turns them off); inactive in fullscreen-locked and app modes
-- [x] Hint explaining reserved keys: shown once in tab mode, again with `:VimAnywhereKeys`
+  `g:vimonline_key_aliases` (live; `{}` turns them off); inactive in fullscreen-locked and app modes
+- [x] Hint explaining reserved keys: shown once in tab mode, again with `:VimOnlineKeys`
 - [x] Touch devices: extra keys row above the on-screen keyboard (`src/ui/mobile-keys.ts`): Esc, sticky Ctrl
-  (tap = next key, double-tap = lock), Tab, symbols. `g:vimanywhere_mobile_keys` ('auto' / 1 / 0); 'auto' hides it
+  (tap = next key, double-tap = lock), Tab, symbols. `g:vimonline_mobile_keys` ('auto' / 1 / 0); 'auto' hides it
   once a hardware Esc/Ctrl/Alt/Cmd is pressed. Tested in Chrome mobile emulation only
   - [ ] Test on real Android (Gboard composes words: Ctrl + letter cuts the composition short) and iOS Safari
   - [ ] Backspace on Android with an empty textarea can send no event at all; may need a sentinel character
@@ -116,7 +116,7 @@ Results: [docs/spikes.md](docs/spikes.md)
   at the config's size on the way past). Tested with synthetic touch events in Chrome mobile emulation only
   - [ ] Dragging a selection to the window's edge doesn't scroll it
 - [x] Touch selection menu (`src/ui/touch-menu.ts`): Copy / Cut / Paste above the finger after a long-press
-  selection, or on a long press inside the visual selection (`VimAnywhere.touch.in_selection`). Paste reads
+  selection, or on a long press inside the visual selection (`VimOnline.touch.in_selection`). Paste reads
   the clipboard in the tap's gesture and falls back to the last copy
 
 ## Phase 3 — Files & storage
@@ -134,10 +134,10 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [ ] Re-test by hand: `:e newfile.txt` + `:w` inside an opened real folder
 - [x] Neovim starts in `~`; writing anywhere outside `~` and `/disk` warns that it's memory-only
 - [x] Firefox/Safari fallback: dropped/opened files are copied to `~/files` (deduped by content) and `:w` saves there
-- [x] Commands: `:VimAnywhereOpen`, `:VimAnywhereOpenFolder`, `:VimAnywhereSaveAs`, `:VimAnywhereDownload`,
-  `:VimAnywhereReconnect`; browse stored files with `:e ~/files/` (netrw)
+- [x] Commands: `:VimOnlineOpen`, `:VimOnlineOpenFolder`, `:VimOnlineSaveAs`, `:VimOnlineDownload`,
+  `:VimOnlineReconnect`; browse stored files with `:e ~/files/` (netrw)
 - [x] Disk links survive reloads: re-read at startup if permission is still granted, otherwise a
-  "Reconnect" hint / `:VimAnywhereReconnect` (permission prompts need a click)
+  "Reconnect" hint / `:VimOnlineReconnect` (permission prompts need a click)
 - [x] `?fresh` URL starts without saved files and saves nothing (escape hatch)
 - [x] URLs: `:e`/`:r`/`:source https://…` and `vim.net.request` download with the page's `fetch()`
   (`src/nvim/net.lua`, `src/files/fetch-url.ts`) instead of curl; netrw's http(s) autocmds are dropped.
@@ -145,21 +145,21 @@ Results: [docs/spikes.md](docs/spikes.md)
   links are read from their raw copy. `:w` to a URL is refused with a `:saveas ~/…` hint
   - [ ] Archives (`.zip`/`.tar.gz` URLs) open as text; Neovim's net.lua browses them
 - [x] Disabled Neovim 0.13's autoread file watcher (`g:loaded_autoread`): no file-watch API in wasm (ENOSYS on every write)
-- [x] `:VimAnywhereClearAll` deletes everything saved in this browser after a confirmation: every
+- [x] `:VimOnlineClearAll` deletes everything saved in this browser after a confirmation: every
   profile's IndexedDB database and the app's localStorage/sessionStorage keys (not disk files, not the
   offline cache), then reloads. Other tabs close their database when it's deleted and stop saving
-- [ ] Forget old disk links (they accumulate; add `:VimAnywhereForget` or prune unused ones)
+- [ ] Forget old disk links (they accumulate; add `:VimOnlineForget` or prune unused ones)
 - [ ] Storage quota: call `navigator.storage.persist()` and warn when close to quota
 - [ ] Notice when a linked file changed on disk (compare `lastModified` on focus, then `:checktime`)
 
 ## Phase 4 — Session restore
 
-All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimanywhere/` (so it's in browser storage).
+All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimonline/` (so it's in browser storage).
 
 - [x] ShaDa (history, marks, registers) via `:wshada`; persistent undo on by default (`undofile`)
   - Swap files stay memory-only on purpose (hot exit below covers crash/reload recovery)
 - [x] Save every 5 s when something changed, on CursorHold/FocusLost/VimLeavePre, and when the tab is hidden/closed
-  (`visibilitychange`/`pagehide` → `VimAnywhere.session.save(true)` + flush)
+  (`visibilitychange`/`pagehide` → `VimOnline.session.save(true)` + flush)
   - Opening/closing files, windows, tabs saves within ~0.3 s: a save started during unload can't finish
     (it's async: Neovim → page → IndexedDB), so a reload right after a change used to lose it
 - [x] Restore on VimEnter, after the user's config: tabs, windows, buffers, cursor positions, cwd, folds
@@ -169,8 +169,8 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimanywhere/` (s
     reload survives. It wins over the 5 s stash; a copy identical to the file is ignored
   - [ ] Very large unsaved buffers can exceed the `localStorage` quota (~5 MB); then the 5 s stash is the fallback
 - [x] Disk files still waiting for permission open read-only, writes are blocked (no empty placeholder can
-  overwrite the real file), and they reload after `:VimAnywhereReconnect`; pending folders get placeholders so `cd` works
-- [x] Escape hatches: `?fresh`; `:VimAnywhereForgetSession`; a session that fails to load is moved to `session.vim.bad`
+  overwrite the real file), and they reload after `:VimOnlineReconnect`; pending folders get placeholders so `cd` works
+- [x] Escape hatches: `?fresh`; `:VimOnlineForgetSession`; a session that fails to load is moved to `session.vim.bad`
 - [x] After `:q`, a card over the dimmed last screen instead of "reload the page" (`src/ui/exit-screen.ts`):
   "Resume session" (Enter), "Start again" (one load without the session; unsaved changes come back as
   hidden buffers), or safe mode; j/k (or arrows) choose, Enter runs. The close guard is off once Neovim has exited
@@ -192,13 +192,13 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - [x] Safe mode `?safe` (`-u NORC`: no user config, but plugins, files and session load). Offered when:
   the config reports errors at startup (`v:errmsg` at VimEnter), Neovim hasn't reached VimEnter after 15 s
   and doesn't answer (a "Press ENTER" prompt doesn't count as stuck), or Neovim exits while starting
-- [x] `:VimAnywhereConfig` opens the config Neovim actually loads (the `.vimrc` behind the shim);
-  `:VimAnywhereConfigRemove` moves it to backups and restarts
+- [x] `:VimOnlineConfig` opens the config Neovim actually loads (the `.vimrc` behind the shim);
+  `:VimOnlineConfigRemove` moves it to backups and restarts
 - [x] Try a config from GitHub by URL: `<host>/<owner>/<repo>` (also `/tree/<ref>/<folder>` and
   `/blob/<ref>/<file>`; `src/config/repo-config.ts`). Runs in its own profile (`src/storage/profile.ts`:
   separate IndexedDB database and per-profile localStorage keys), so the user's own config, files and
-  session aren't touched. Downloaded once before Neovim starts; `:VimAnywhereConfigUpdate` pulls new
-  commits, `:VimAnywhereConfigKeep` installs it in the user's own profile (usual dialog and backups).
+  session aren't touched. Downloaded once before Neovim starts; `:VimOnlineConfigUpdate` pulls new
+  commits, `:VimOnlineConfigKeep` installs it in the user's own profile (usual dialog and backups).
   Recognises init.lua/init.vim at the top, `nvim` folders in dotfiles repos (`.config/nvim`, stow),
   `.vimrc`+`.vim` (also `vimrc`/`vim`, `_vimrc`/`vimfiles`), a repo that is `~/.vim`, and a lone vimrc.
   `dist/404.html` is the app (GitHub Pages-style hosts), and the service worker answers every navigation
@@ -206,8 +206,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   - [ ] Test the service worker routing by hand (the built-in browser pane can't register service workers)
   - [ ] Submodules (e.g. `.vim/bundle/*` with Pathogen) aren't downloaded; the hint says so
   - [ ] Refs with a slash (`/tree/feature/x/...`) are read as ref `feature` + path `x/...`
-  - [ ] No way to list or delete trial profiles (each is an IndexedDB database `vimanywhere@<owner>/<repo>`)
-- [ ] `:VimAnywhereConfigRestore` to bring a backup back (today: rename it by hand, e.g. in netrw)
+  - [ ] No way to list or delete trial profiles (each is an IndexedDB database `vimonline@<owner>/<repo>`)
+- [ ] `:VimOnlineConfigRestore` to bring a backup back (today: rename it by hand, e.g. in netrw)
 - [ ] Startup watchdog says "hasn't finished starting" while a `confirm()` prompt waits (vim.pack's
   "Proceed? [Y]es, (N)o" in kickstart.nvim); it only knows about "Press ENTER"
 - [ ] Vim-only options (`ttymouse`, `ttyfast`…) show errors; consider silencing the common ones in the shim
@@ -223,7 +223,7 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         Nov 2026), so files from raw.githubusercontent.com are checked against the listing's hashes: an
         out-of-date copy fails clearly instead of mixing old and new files
   - [x] Full commit ids work without the API (jsDelivr lists them exactly); lazy.nvim clones get the
-        commit from lazy-lock.json (plugins.lua → `--vimanywhere-commit`), bootstrap clone included
+        commit from lazy-lock.json (plugins.lua → `--vimonline-commit`), bootstrap clone included
   - [x] Refs Worker (`worker/`, Cloudflare): `git ls-remote` for the page via git protocol v2
         `ls-refs` (not the API: no quota, no token), cached 5 min at the edge. The page uses it once
         the API limit is used up (`VITE_GIT_REFS_URL`); NvChad installed 26/27 with the API blocked
@@ -248,8 +248,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         buffer and makes it 'nofile' afterwards, and the session's live copy kept following it as
         unsaved text (session.lua now drops buffers that stop being normal, listed ones)
   - [x] LazyVim stopped at "Press ENTER" (which took the next key): noice.nvim's ffi reads failed on
-        every message (plugins.lua now fills in `_G.noice_C`), and VimAnywhere's own messages were
-        echoed during startup, before noice took over (now `VimAnywhere.notify`, after VimEnter)
+        every message (plugins.lua now fills in `_G.noice_C`), and Vim Online's own messages were
+        echoed during startup, before noice took over (now `VimOnline.notify`, after VimEnter)
   - [x] File pickers: `fd` (and `fdfind`) run in Lua (src/nvim/fd.lua): types, excludes,
         extensions, hidden, .gitignore (simple patterns), patterns and search paths. snacks.nvim's
         Find File works
@@ -297,8 +297,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   - [ ] Dotfiles detection: copy `vimrc.*` siblings (thoughtbot's `vimrc.bundles`); explain
         installer-based configs (amix/vimrc); report jsDelivr's 50 MB limit (SpaceVim) and missing repos
         instead of "rate limit"
-  - [x] Optional GitHub token (`:VimAnywhereGitHubToken`, kept in localStorage, sent only to api.github.com)
-  - [x] Update = compare commits; only changed files are downloaded (hashes in `.git/vimanywhere.json`)
+  - [x] Optional GitHub token (`:VimOnlineGitHubToken`, kept in localStorage, sent only to api.github.com)
+  - [x] Update = compare commits; only changed files are downloaded (hashes in `.git/vimonline.json`)
   - [ ] Optional user-configured CORS proxy (e.g. self-run `@isomorphic-git/cors-proxy`) → isomorphic-git
         for non-GitHub hosts (GitLab/Codeberg APIs allow CORS too and could be added directly)
   - [ ] Cache downloaded commits so a reinstall (after `:PlugClean`, `x` in lazy) needn't download again
@@ -343,13 +343,13 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - [x] The service worker adds COOP/COEP to what it serves, so static hosts that can't set headers
       (GitHub Pages) work after one automatic reload (guarded against reload loops)
 - [x] Install prompt (opt-in, never forced): `beforeinstallprompt` is kept for an **Install app** button in
-      the keys hint and `:VimAnywhereInstall`
+      the keys hint and `:VimOnlineInstall`
 - [x] Recommend installing on Chromium: the keys hint offers it alongside fullscreen
 - [x] Icons: 192/512 PNG, maskable 512, SVG favicon, apple-touch-icon (`scripts/make-icons.mjs`)
 - [x] File handling: `file_handlers` for common text/code types + `launchQueue`; files open linked to
       disk like a drop. `launch_handler: focus-existing` sends them to the open window
 - [x] Test the install flow and "Open with" by hand (the built-in test browser has no install support):
-      `:VimAnywhereInstall` and "Open with VimAnywhere" both work (tested by hand 2026-11-26)
+      `:VimOnlineInstall` and "Open with Vim Online" both work (tested by hand 2026-11-26)
 - [ ] Two windows (a tab and the app) run separate Neovims on the same `~` storage: last write wins.
       Detect with BroadcastChannel / Web Locks and warn, or make the second one read-only
 - [ ] Tell the user when a new version is ready (a waiting service worker) instead of only on next load

@@ -1,6 +1,6 @@
 {
-  "name": "VimAnywhere",
-  "short_name": "VimAnywhere",
+  "name": "Vim Online",
+  "short_name": "Vim Online",
   "description": "Real Neovim in the browser",
   "id": "./",
   "start_url": "./",

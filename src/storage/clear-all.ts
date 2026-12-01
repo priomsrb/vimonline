@@ -1,4 +1,4 @@
-// :VimAnywhereClearAll: delete everything VimAnywhere keeps in this browser, for every profile.
+// :VimOnlineClearAll: delete everything Vim Online keeps in this browser, for every profile.
 // ~ (config, plugins, files), sessions and unsaved changes, disk links, trial configs from GitHub,
 // and small preferences (zoom, GitHub token, hints seen). Not touched: files on the user's disk, and
 // the service worker's offline copy of the app and Neovim (no user data in it).
@@ -10,7 +10,7 @@ import { closeAllDbs } from './idb';
 import { dbNameOf, profileId } from './profile';
 
 /** Every localStorage and sessionStorage key the app uses starts with this. */
-const KEY_PREFIX = 'vimanywhere.';
+const KEY_PREFIX = 'vimonline.';
 
 export interface ClearResult {
   /** Another tab or window still has a database open: it's deleted once that one closes. */
@@ -18,7 +18,7 @@ export interface ClearResult {
 }
 
 export async function clearAllStorage(): Promise<ClearResult> {
-  await closeAllDbs('VimAnywhere\'s storage has been cleared. Reload the page.');
+  await closeAllDbs('Vim Online\'s storage has been cleared. Reload the page.');
   let blocked = false;
   await Promise.all((await databaseNames()).map((name) => new Promise<void>((resolve) => {
     const req = indexedDB.deleteDatabase(name);

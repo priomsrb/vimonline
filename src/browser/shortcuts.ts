@@ -74,7 +74,7 @@ export class Shortcuts {
     for (const fn of this.listeners) fn(m);
   }
 
-  /** Replace the alias table (from g:vimanywhere_key_aliases). */
+  /** Replace the alias table (from g:vimonline_key_aliases). */
   setAliases(table: unknown): void {
     this.aliases.clear();
     if (table && typeof table === 'object' && !Array.isArray(table)) {
@@ -95,7 +95,7 @@ export class Shortcuts {
     this.unrecoverableBuffers = unrecoverable;
   }
 
-  /** g:vimanywhere_confirm_close: 'auto' (default), 1 = always in a tab, 0 = never. */
+  /** g:vimonline_confirm_close: 'auto' (default), 1 = always in a tab, 0 = never. */
   setConfirmClose(value: unknown): void {
     this.confirmClose = value === 0 || value === false ? 'never'
       : value === 1 || value === true ? 'always' : 'auto';

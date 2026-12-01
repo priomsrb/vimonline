@@ -1,7 +1,7 @@
-" VimAnywhere: built-in stand-ins for vim-plug and Vundle.
+" Vim Online: built-in stand-ins for vim-plug and Vundle.
 "
 " Both are Vimscript and run git through system()/jobstart(), which can't work in the browser and
-" can't be intercepted from Vimscript. So VimAnywhere defines their functions itself, up front
+" can't be intercepted from Vimscript. So Vim Online defines their functions itself, up front
 " (autoload never looks for a function that already exists), and the page downloads the plugins
 " from GitHub (src/plugins/). Vim insists that plug#begin() lives in autoload/plug.vim, so
 " plugins.lua writes small wrappers there (outside ~, so they aren't saved) and sources them. The user's config stays as it is: Plug/Plugin lines, options,
@@ -20,7 +20,7 @@ function! s:dirpath(path) abort
   return substitute(fnamemodify(expand(a:path), ':p'), '/*$', '/', '')
 endfunction
 
-" vim-plug / Vundle themselves: VimAnywhere is the plugin manager, so these aren't installed.
+" vim-plug / Vundle themselves: Vim Online is the plugin manager, so these aren't installed.
 function! s:is_manager(repo) abort
   return a:repo =~? '\v(^|/)(vim-plug|vundle(\.vim)?)(\.git)?/?$'
 endfunction
@@ -108,7 +108,7 @@ function! s:finish(kind) abort
   endif
   let missing = filter(copy(m.order), '!s:installed(m.specs[v:val])')
   if !empty(missing)
-    call v:lua.VimAnywhere.plugins.missing(a:kind, missing)
+    call v:lua.VimOnline.plugins.missing(a:kind, missing)
   endif
 endfunction
 
@@ -141,11 +141,11 @@ function! s:install(kind, force, update, args) abort
   endif
   let s:force = a:force
   echo printf('Downloading %d plugin%s…', len(specs), len(specs) == 1 ? '' : 's')
-  call v:lua.VimAnywhere.plugins.install(a:kind, specs, sync)
+  call v:lua.VimOnline.plugins.install(a:kind, specs, sync)
 endfunction
 
 " Called from Lua when the page has finished installing.
-function! VimAnywherePluginsDone(kind, results) abort
+function! VimOnlinePluginsDone(kind, results) abort
   let m = s:mgr[a:kind]
   let ok = []
   let failed = []
@@ -193,7 +193,7 @@ function! s:run_hook(spec, status) abort
       execute hook[1:]
     elseif type(hook) == v:t_string
       echohl WarningMsg
-      echomsg printf("VimAnywhere: %s wants to run `%s` after installing, but programs can't run in the browser.", a:spec.name, hook)
+      echomsg printf("Vim Online: %s wants to run `%s` after installing, but programs can't run in the browser.", a:spec.name, hook)
       echohl None
     endif
   catch
@@ -245,36 +245,36 @@ function! s:stub_plug_vim() abort
   for p in paths
     if !filereadable(p)
       call mkdir(fnamemodify(p, ':h'), 'p')
-      call writefile(['" VimAnywhere has vim-plug built in. This file only stops configs from downloading it.'], p)
+      call writefile(['" Vim Online has vim-plug built in. This file only stops configs from downloading it.'], p)
     endif
   endfor
 endfunction
 
 " vim-plug -----------------------------------------------------------------------------------
 
-function! vimanywhere#plug#plug_begin(...) abort
+function! vimonline#plug#plug_begin(...) abort
   let home = a:0 && !empty(a:1) ? expand(a:1) : stdpath('data') . '/plugged'
   let g:plug_home = substitute(fnamemodify(home, ':p'), '/*$', '', '')
   let g:plugs = {}
   let g:plugs_order = []
   call s:new_manager('plug', g:plug_home)
   command! -nargs=+ -bar Plug call plug#(<args>)
-  command! -nargs=* -bar -bang -complete=customlist,VimAnywherePlugNames PlugInstall call s:install('plug', <bang>0, 0, [<f-args>])
-  command! -nargs=* -bar -bang -complete=customlist,VimAnywherePlugNames PlugUpdate call s:install('plug', <bang>0, 1, [<f-args>])
+  command! -nargs=* -bar -bang -complete=customlist,VimOnlinePlugNames PlugInstall call s:install('plug', <bang>0, 0, [<f-args>])
+  command! -nargs=* -bar -bang -complete=customlist,VimOnlinePlugNames PlugUpdate call s:install('plug', <bang>0, 1, [<f-args>])
   command! -nargs=0 -bar -bang PlugClean call s:clean('plug', <bang>0)
   command! -nargs=0 -bar PlugStatus call s:status('plug')
-  command! -nargs=0 -bar PlugUpgrade echo 'VimAnywhere has vim-plug built in: there is nothing to upgrade.'
-  command! -nargs=0 -bar PlugDiff echo "VimAnywhere: there's no history to show (plugins are downloaded without it)."
-  command! -nargs=? -bar PlugSnapshot echo "VimAnywhere: PlugSnapshot isn't supported."
+  command! -nargs=0 -bar PlugUpgrade echo 'Vim Online has vim-plug built in: there is nothing to upgrade.'
+  command! -nargs=0 -bar PlugDiff echo "Vim Online: there's no history to show (plugins are downloaded without it)."
+  command! -nargs=? -bar PlugSnapshot echo "Vim Online: PlugSnapshot isn't supported."
   call s:stub_plug_vim()
   return 1
 endfunction
 
-function! VimAnywherePlugNames(...) abort
+function! VimOnlinePlugNames(...) abort
   return has_key(s:mgr, 'plug') ? filter(copy(s:mgr.plug.order), 'stridx(v:val, a:1) == 0') : []
 endfunction
 
-function! vimanywhere#plug#plug_add(repo, ...) abort
+function! vimonline#plug#plug_add(repo, ...) abort
   if !has_key(s:mgr, 'plug')
     throw 'Call plug#begin() first'
   endif
@@ -282,7 +282,7 @@ function! vimanywhere#plug#plug_add(repo, ...) abort
   call s:add('plug', a:repo, opts)
 endfunction
 
-function! vimanywhere#plug#plug_end() abort
+function! vimonline#plug#plug_end() abort
   if !has_key(s:mgr, 'plug')
     throw 'Call plug#begin() first'
   endif
@@ -290,7 +290,7 @@ function! vimanywhere#plug#plug_end() abort
   call s:finish('plug')
 endfunction
 
-function! vimanywhere#plug#plug_load(...) abort
+function! vimonline#plug#plug_load(...) abort
   let names = filter(copy(a:000), 'has_key(s:mgr.plug.specs, v:val)')
   call s:activate('plug', names, 1)
   return len(names) == a:0
@@ -298,7 +298,7 @@ endfunction
 
 " Vundle ---------------------------------------------------------------------------------------
 
-function! vimanywhere#plug#vundle_begin(...) abort
+function! vimonline#plug#vundle_begin(...) abort
   let home = a:0 && !empty(a:1) ? expand(a:1) : expand('~/.vim/bundle')
   let g:vundle#bundle_dir = substitute(fnamemodify(home, ':p'), '/*$', '', '')
   call s:new_manager('vundle', g:vundle#bundle_dir)
@@ -315,16 +315,16 @@ function! vimanywhere#plug#vundle_begin(...) abort
   command! -nargs=+ Plugin call vundle#config#bundle(<args>)
   command! -nargs=+ Bundle call vundle#config#bundle(<args>)
   " Old configs call vundle#rc() and never vundle#end().
-  autocmd VimEnter * ++once call vimanywhere#plug#vundle_end()
+  autocmd VimEnter * ++once call vimonline#plug#vundle_end()
 endfunction
 
-function! vimanywhere#plug#vundle_rc(...) abort
-  call call('vimanywhere#plug#vundle_begin', a:000)
+function! vimonline#plug#vundle_rc(...) abort
+  call call('vimonline#plug#vundle_begin', a:000)
 endfunction
 
-function! vimanywhere#plug#vundle_bundle(repo, ...) abort
+function! vimonline#plug#vundle_bundle(repo, ...) abort
   if !has_key(s:mgr, 'vundle')
-    call vimanywhere#plug#vundle_begin()
+    call vimonline#plug#vundle_begin()
   endif
   let opts = a:0 && type(a:1) == v:t_dict ? copy(a:1) : {}
   call s:add('vundle', a:repo, opts)
@@ -332,7 +332,7 @@ function! vimanywhere#plug#vundle_bundle(repo, ...) abort
   call s:activate('vundle', [s:mgr.vundle.order[-1]], 0)
 endfunction
 
-function! vimanywhere#plug#vundle_end() abort
+function! vimonline#plug#vundle_end() abort
   if has_key(s:mgr, 'vundle') && !get(s:mgr.vundle, 'finished', 0)
     let s:mgr.vundle.finished = 1
     call s:finish('vundle')

@@ -2,7 +2,7 @@
 // bury. A row pinned just above the on-screen keyboard (see .mobile-keys in style.css).
 //
 // Ctrl: one tap applies it to the next key (Ctrl, w = <C-w>); a second tap within DOUBLE_TAP_MS locks
-// it until it's tapped again. g:vimanywhere_mobile_keys: 'auto' (touch devices), 1 (always), 0 (never).
+// it until it's tapped again. g:vimonline_mobile_keys: 'auto' (touch devices), 1 (always), 0 (never).
 
 import { withCtrl } from './keys';
 
@@ -58,7 +58,7 @@ export class MobileKeys {
     return !this.bar.hidden;
   }
 
-  /** g:vimanywhere_mobile_keys. */
+  /** g:vimonline_mobile_keys. */
   setSetting(value: unknown): void {
     this.setting = value === 0 || value === false ? false : value === 1 || value === true ? true : 'auto';
     this.apply();

@@ -1,7 +1,7 @@
 // Plugin repositories as they sit in Neovim's filesystem: the files of one commit plus a small
 // `.git` directory that looks like a real one (HEAD, refs, packed-refs, config), because plugin
 // managers such as lazy.nvim read those files directly. What we know about the repository (its
-// URL, branches, tags, the commits we've seen) is kept in `.git/vimanywhere.json`.
+// URL, branches, tags, the commits we've seen) is kept in `.git/vimonline.json`.
 //
 // There is no history: a checkout downloads the files of exactly one commit.
 
@@ -99,7 +99,7 @@ export class Repos {
   }
 
   async readMeta(dir: string): Promise<RepoMeta | null> {
-    const text = await this.fs<string | null>('read', `${dir}/.git/vimanywhere.json`);
+    const text = await this.fs<string | null>('read', `${dir}/.git/vimonline.json`);
     if (!text) return null;
     try {
       return JSON.parse(text) as RepoMeta;
@@ -320,9 +320,9 @@ export class Repos {
         '',
       ].join('\n'),
       'refs/remotes/origin/HEAD': `ref: refs/remotes/origin/${meta.defaultBranch}\n`,
-      'vimanywhere.json': JSON.stringify(meta),
-      'vimanywhere.txt':
-        'This is not a real git repository: VimAnywhere downloaded these files from GitHub and\n' +
+      'vimonline.json': JSON.stringify(meta),
+      'vimonline.txt':
+        'This is not a real git repository: Vim Online downloaded these files from GitHub and\n' +
         'keeps just enough here for plugin managers. There is no history.\n',
     };
     if (meta.branch) files[`refs/heads/${meta.branch}`] = `${meta.head}\n`;

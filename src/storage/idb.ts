@@ -34,12 +34,12 @@ function openNamed(name: string): Promise<IDBDatabase> {
     };
     req.onsuccess = () => {
       const db = req.result;
-      // Another tab is deleting the database (:VimAnywhereClearAll): let it, and stop writing, or
+      // Another tab is deleting the database (:VimOnlineClearAll): let it, and stop writing, or
       // this tab's next save would bring back a half-empty copy.
       db.onversionchange = () => {
         db.close();
         dbs.clear();
-        clearedError = new Error("VimAnywhere's storage was cleared in another tab. Reload the page.");
+        clearedError = new Error("Vim Online's storage was cleared in another tab. Reload the page.");
       };
       resolve(db);
     };

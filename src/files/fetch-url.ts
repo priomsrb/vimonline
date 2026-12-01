@@ -70,14 +70,14 @@ async function download(nvim: NvimClient, req: FetchRequest): Promise<FetchResul
   return { status: res.status, headers: out };
 }
 
-/** Answer net.lua's requests: `vimanywhere_fetch` (notify, answered with VimAnywhere.net.done) and `vimanywhere_fetch_sync`. */
+/** Answer net.lua's requests: `vimonline_fetch` (notify, answered with VimOnline.net.done) and `vimonline_fetch_sync`. */
 export function serveFetch(nvim: NvimClient): void {
   const run = (req: FetchRequest) =>
     download(nvim, req).catch((e): FetchResult => ({ status: 0, headers: {}, err: String(e) }));
-  nvim.on('vimanywhere_fetch', ([id, req]) => {
+  nvim.on('vimonline_fetch', ([id, req]) => {
     void run(req as FetchRequest).then((r) =>
-      nvim.lua('VimAnywhere.net.done(...)', [id, r]).catch((e) => console.error('fetch result lost', e)),
+      nvim.lua('VimOnline.net.done(...)', [id, r]).catch((e) => console.error('fetch result lost', e)),
     );
   });
-  nvim.handle('vimanywhere_fetch_sync', ([req]) => run(req as FetchRequest));
+  nvim.handle('vimonline_fetch_sync', ([req]) => run(req as FetchRequest));
 }

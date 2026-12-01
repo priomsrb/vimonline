@@ -1,5 +1,5 @@
 // The page's side of plugin management: runs `git` for Neovim (see src/nvim/plugins.lua) and
-// installs plugins for VimAnywhere's built-in vim-plug and Vundle (src/nvim/plug.vim).
+// installs plugins for Vim Online's built-in vim-plug and Vundle (src/nvim/plug.vim).
 
 import type { NvimClient } from '../nvim/client';
 import type { Progress } from '../ui/progress';
@@ -69,31 +69,31 @@ export class PluginService {
       // With the refs Worker, plugins keep installing exactly: only lazy.nvim's log loses commit
       // messages, which isn't worth interrupting anyone for.
       if (this.gh.hasRefsLookup) {
-        console.info(`[vimanywhere] GitHub's API limit is used up until ${time}; the refs Worker takes over.`);
+        console.info(`[vimonline] GitHub's API limit is used up until ${time}; the refs Worker takes over.`);
         return;
       }
       const used = hasToken
         ? `GitHub's rate limit for your token is used up until ${time}. `
         : `GitHub allows 60 requests an hour without a token, and they're used up until ${time}. `;
       const until = "Until then, plugins pinned to a commit still install, but jsDelivr's copy of a branch can be months old, so some may fail.";
-      const token = hasToken ? '' : ' A token raises the limit: :VimAnywhereGitHubToken';
+      const token = hasToken ? '' : ' A token raises the limit: :VimOnlineGitHubToken';
       message(used + until + token, true);
     };
 
-    nvim.on('vimanywhere_git', ([id, args, cwd]) => {
+    nvim.on('vimonline_git', ([id, args, cwd]) => {
       void this.runGit(args as string[], cwd as string).then((r) =>
-        nvim.lua('VimAnywhere.proc.done(...)', [id, r]).catch((e) => console.error('git result lost', e)),
+        nvim.lua('VimOnline.proc.done(...)', [id, r]).catch((e) => console.error('git result lost', e)),
       );
     });
-    nvim.handle('vimanywhere_git_sync', ([args, cwd]) => this.runGit(args as string[], cwd as string));
-    nvim.on('vimanywhere_plugins_install', ([id, manager, specs]) => {
+    nvim.handle('vimonline_git_sync', ([args, cwd]) => this.runGit(args as string[], cwd as string));
+    nvim.on('vimonline_plugins_install', ([id, manager, specs]) => {
       this.onInstallStarted?.(manager as string);
       void this.install(specs as InstallSpec[]).then((results) => {
         this.onInstalled?.(manager as string, results);
-        return nvim.lua('VimAnywhere.plugins.done(...)', [id, results]);
+        return nvim.lua('VimOnline.plugins.done(...)', [id, results]);
       }).catch((e) => console.error('plugin install failed', e));
     });
-    nvim.on('vimanywhere_plugins_missing', ([manager, names]) => this.onMissing?.(manager as string, names as string[]));
+    nvim.on('vimonline_plugins_missing', ([manager, names]) => this.onMissing?.(manager as string, names as string[]));
   }
 
   /** Is a download running (or did one finish a moment ago)? */
@@ -121,7 +121,7 @@ export class PluginService {
       const from = meta?.head ?? '';
       if (!meta) {
         if ((await this.repos.kind(s.dir)) === 'dir') {
-          return result(false, `${s.dir} exists but wasn't installed by VimAnywhere. Remove it to reinstall.`);
+          return result(false, `${s.dir} exists but wasn't installed by Vim Online. Remove it to reinstall.`);
         }
         meta = await this.repos.clone(id, s.url, s.dir, {
           branch: s.branch || undefined,

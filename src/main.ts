@@ -27,7 +27,7 @@ import { install, isolateWithServiceWorker, onAppUpdated, onLaunchFiles, registe
 const root = document.getElementById('editor')!;
 const statusEl = document.getElementById('status')!;
 const dropEl = document.getElementById('drop')!;
-const KEYS_HINT_DISMISSED = 'vimanywhere.keysHintDismissed';
+const KEYS_HINT_DISMISSED = 'vimonline.keysHintDismissed';
 /** Corner indicator for background downloads (plugins, Neovim's runtime for offline use). */
 const progress = new Progress(document.body);
 
@@ -122,9 +122,9 @@ function showDownload(loaded: number, total: number): void {
 }
 
 /** The "Trying the config from GitHub" hint is still to be shown (it waits for plugin installs and restarts). */
-const TRIAL_HINT = `vimanywhere.trialHint@${profileId}`;
+const TRIAL_HINT = `vimonline.trialHint@${profileId}`;
 /** Set by the exit card's "Start again": the next load starts without the last session. */
-const START_EMPTY = `vimanywhere.startEmpty@${profileId}`;
+const START_EMPTY = `vimonline.startEmpty@${profileId}`;
 
 function storageSessionSet(key: string, value: string | null): void {
   try {
@@ -159,7 +159,7 @@ function showKeysHint(editor: Editor, hint: Hint): void {
     case 'tab':
       lines.push('Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N for itself here.');
       if (keyboardLockSupported && s.mode === 'tab') {
-        lines.push('To get every key, install VimAnywhere as an app or go fullscreen (F11).');
+        lines.push('To get every key, install Vim Online as an app or go fullscreen (F11).');
         if (install.available) actions.push({ label: 'Install app', run: () => void installApp(editor) });
         actions.push({ label: 'Go fullscreen', run: () => editor.toggleFullscreen() });
       }
@@ -171,20 +171,20 @@ function showKeysHint(editor: Editor, hint: Hint): void {
   });
 }
 
-/** :VimAnywhereInstall and the hint's Install button: the browser's own install dialog, if it has one. */
+/** :VimOnlineInstall and the hint's Install button: the browser's own install dialog, if it has one. */
 async function installApp(editor: Editor): Promise<void> {
   if (editor.shortcuts.mode === 'app') {
-    editor.message('VimAnywhere is already running as an installed app.');
+    editor.message('Vim Online is already running as an installed app.');
     return;
   }
   const outcome = await install.prompt();
   if (outcome === 'accepted') {
-    editor.message('Installed. Open VimAnywhere from your apps: every key, including Ctrl+W, goes to Neovim there.');
+    editor.message('Installed. Open Vim Online from your apps: every key, including Ctrl+W, goes to Neovim there.');
   } else if (outcome === 'unavailable') {
     editor.message(
       keyboardLockSupported
         ? "The browser isn't offering to install right now (it may already be installed). Try the install icon in the address bar, or the browser menu."
-        : "This browser can't install VimAnywhere as an app. Chrome and Edge can.",
+        : "This browser can't install Vim Online as an app. Chrome and Edge can.",
     );
   }
   editor.focus();
@@ -260,11 +260,11 @@ async function boot(): Promise<void> {
   let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
   if (!fresh) {
     // indexedDB.open() waits, with no event at all, while a deletion of the database is queued behind
-    // a connection another tab still holds (:VimAnywhereClearAll with VimAnywhere open elsewhere, e.g. a
+    // a connection another tab still holds (:VimOnlineClearAll with Vim Online open elsewhere, e.g. a
     // tab from before tabs closed their connection for it). Say so instead of hanging silently; loading
     // carries on by itself once that tab closes.
     const stalled = setTimeout(() => showStatus(
-      'Still waiting for saved files. If VimAnywhere is open in another tab or window, close it ' +
+      'Still waiting for saved files. If Vim Online is open in another tab or window, close it ' +
         '(its storage is being cleared) and this page will carry on.',
       true,
     ), 3000);
@@ -315,7 +315,7 @@ async function boot(): Promise<void> {
   let restart = async (url = normalModeUrl()) => { location.href = url; };
   /** Store what Neovim has written so far (nothing to do in ?fresh mode). */
   let flushSaves = async () => {};
-  /** :VimAnywhereClearAll ran: save nothing more, the page is about to reload. */
+  /** :VimOnlineClearAll ran: save nothing more, the page is about to reload. */
   let cleared = false;
   const editor = new Editor(root, {
     preload,
@@ -375,7 +375,7 @@ async function boot(): Promise<void> {
 
   const confirmClearAll = async () => {
     const choice = await showDialog<boolean>({
-      title: 'Delete everything VimAnywhere has saved?',
+      title: 'Delete everything Vim Online has saved?',
       body: [
         'This deletes, in this browser: your files in ~ (your config and plugins too), saved sessions and ' +
           'unsaved changes, links to folders on your computer, configs you tried from GitHub, and settings ' +
@@ -397,7 +397,7 @@ async function boot(): Promise<void> {
     const { blocked } = await clearAllStorage();
     if (blocked) {
       showStatus(
-        'Deleted. VimAnywhere is still open in another tab or window: close it, or it may save its files ' +
+        'Deleted. Vim Online is still open in another tab or window: close it, or it may save its files ' +
           'again, then restart.',
         true,
         { label: 'Restart', run: () => { location.href = mainProfileUrl(); } },
@@ -498,7 +498,7 @@ async function boot(): Promise<void> {
     busy: () => plugins.busy,
     expectErrors: () => missingPlugins.pluginsMissing(),
     offerSafeMode: (reason) => hint.show(
-      [reason, 'If it gets in the way, safe mode starts without your config so you can fix it with :VimAnywhereConfig.'],
+      [reason, 'If it gets in the way, safe mode starts without your config so you can fix it with :VimOnlineConfig.'],
       [{ label: 'Start in safe mode', run: () => void restart(safeModeUrl()) }],
       () => editor.focus(),
     ),
@@ -509,7 +509,7 @@ async function boot(): Promise<void> {
   if (fresh) editor.message('Started fresh: saved files were not loaded, and changes will not be saved.');
   if (safe) {
     hint.show(
-      ['Safe mode: your config was not loaded. Fix it with :VimAnywhereConfig, then leave safe mode.'],
+      ['Safe mode: your config was not loaded. Fix it with :VimOnlineConfig, then leave safe mode.'],
       [{ label: 'Leave safe mode', run: () => void restart(normalModeUrl()) }],
       () => editor.focus(),
     );
@@ -519,7 +519,7 @@ async function boot(): Promise<void> {
     files.openHandles(handles).catch((e) => editor.message(errorText(e), true));
   });
   onAppUpdated(() => hint.show(
-    ['A new version of VimAnywhere is ready.'],
+    ['A new version of Vim Online is ready.'],
     [{ label: 'Reload', run: () => void restart(location.href) }],
     () => editor.focus(),
   ));
@@ -558,11 +558,11 @@ async function boot(): Promise<void> {
     } else if (repoConfig.marker) {
       editor.message(
         `Config from ${label} (${shortCommit(repoConfig.marker.commit)}). ` +
-          ':VimAnywhereConfigUpdate gets new commits, :VimAnywhereConfigKeep makes it yours.',
+          ':VimOnlineConfigUpdate gets new commits, :VimOnlineConfigKeep makes it yours.',
       );
     }
   }
-  // Coming back from a trial profile's :VimAnywhereConfigKeep: offer to install its config.
+  // Coming back from a trial profile's :VimOnlineConfigKeep: offer to install its config.
   const keepFrom = !profileId && !fresh ? takeKeepRequest() : null;
   if (keepFrom) {
     const c = await configFromProfile(keepFrom).catch(() => null);

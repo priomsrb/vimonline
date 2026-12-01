@@ -140,7 +140,7 @@ intro screen renders.
   metamethod/C-call boundary"). lazy.nvim hits all of these; plugins.lua patches them. Also,
   `coroutine.create` refuses C functions, so the patched pcall wraps them in a closure.
 - Vim refuses `function! plug#begin()` unless the script is `autoload/plug.vim` (E746), even from
-  `nvim_exec2`. The stand-ins are written to `/vimanywhere/autoload/` (not persisted) and sourced.
+  `nvim_exec2`. The stand-ins are written to `/vimonline/autoload/` (not persisted) and sourced.
 - GitHub from the browser: the API (CORS ok, 60 requests/h, ETag revalidation is free), jsDelivr's
   `data.jsdelivr.com/v1/packages/gh/o/r@ref?structure=flat` (file list with hashes, no rate limit, can't
   resolve a branch to a commit), raw.githubusercontent.com (CORS ok). lazy.nvim with 4 plugins:

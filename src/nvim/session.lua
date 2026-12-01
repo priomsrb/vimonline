@@ -1,6 +1,6 @@
--- VimAnywhere: remember the editing session across page reloads.
+-- Vim Online: remember the editing session across page reloads.
 --
--- Everything is saved under stdpath('state')/vimanywhere, which lives in ~ and so is persisted
+-- Everything is saved under stdpath('state')/vimonline, which lives in ~ and so is persisted
 -- to browser storage by the page:
 --   session.vim      :mksession (windows, tabs, buffers, cursor, cwd, folds)
 --   unsaved/         contents of modified buffers ("hot exit"), restored as unsaved changes
@@ -10,16 +10,16 @@
 -- (tab hidden). Restored on VimEnter, after the user's config has loaded.
 --
 -- Files from disk links that still need permission are opened read-only and can't be written
--- until :VimAnywhereReconnect, so an empty placeholder can never overwrite the real file.
+-- until :VimOnlineReconnect, so an empty placeholder can never overwrite the real file.
 
 local opts = ... or {}
 local api = vim.api
 
-_G.VimAnywhere = _G.VimAnywhere or {}
+_G.VimOnline = _G.VimOnline or {}
 local M = {}
-VimAnywhere.session = M
+VimOnline.session = M
 
-local state_dir = vim.fn.stdpath('state') .. '/vimanywhere'
+local state_dir = vim.fn.stdpath('state') .. '/vimonline'
 local session_file = state_dir .. '/session.vim'
 local unsaved_dir = state_dir .. '/unsaved'
 local unsaved_index = unsaved_dir .. '/index.json'
@@ -31,7 +31,7 @@ local SAVE_EVERY_MS = 5000
 -- Persistent undo by default (undo files are kept in browser storage). User config can turn it off.
 vim.o.undofile = true
 
-local group = api.nvim_create_augroup('vimanywhere.session', { clear = true })
+local group = api.nvim_create_augroup('vimonline.session', { clear = true })
 
 ---------------------------------------------------------------------------------------------
 -- Files waiting for disk permission
@@ -48,19 +48,19 @@ local function is_pending(path)
 end
 
 local function mark_pending(buf)
-  if vim.b[buf].vimanywhere_pending then
+  if vim.b[buf].vimonline_pending then
     return
   end
-  vim.b[buf].vimanywhere_pending = true
+  vim.b[buf].vimonline_pending = true
   vim.bo[buf].readonly = true
   vim.bo[buf].modifiable = false
   -- Block writes: the buffer doesn't hold the real file yet.
-  vim.b[buf].vimanywhere_block_write = api.nvim_create_autocmd('BufWriteCmd', {
+  vim.b[buf].vimonline_block_write = api.nvim_create_autocmd('BufWriteCmd', {
     group = group,
     buffer = buf,
     callback = function()
       api.nvim_echo({ {
-        'This file is on your disk and needs permission again before it can be saved. Run :VimAnywhereReconnect.',
+        'This file is on your disk and needs permission again before it can be saved. Run :VimOnlineReconnect.',
         'ErrorMsg',
       } }, true, {})
     end,
@@ -87,10 +87,10 @@ function M.reconnected(mounts)
   end
   pending_mounts = still
   for _, buf in ipairs(api.nvim_list_bufs()) do
-    if vim.b[buf].vimanywhere_pending and not is_pending(api.nvim_buf_get_name(buf)) then
-      vim.b[buf].vimanywhere_pending = nil
-      pcall(api.nvim_del_autocmd, vim.b[buf].vimanywhere_block_write)
-      vim.b[buf].vimanywhere_block_write = nil
+    if vim.b[buf].vimonline_pending and not is_pending(api.nvim_buf_get_name(buf)) then
+      vim.b[buf].vimonline_pending = nil
+      pcall(api.nvim_del_autocmd, vim.b[buf].vimonline_block_write)
+      vim.b[buf].vimonline_block_write = nil
       vim.bo[buf].modifiable = true
       vim.bo[buf].readonly = false
       if api.nvim_buf_is_loaded(buf) and not vim.bo[buf].modified then
@@ -246,7 +246,7 @@ function M.save(force)
   vim.o.sessionoptions = ssop
   if not ok then
     dirty = true
-    vim.notify('VimAnywhere: could not save session: ' .. tostring(err), vim.log.levels.WARN)
+    vim.notify('Vim Online: could not save session: ' .. tostring(err), vim.log.levels.WARN)
   end
   pcall(stash_unsaved)
 end
@@ -298,17 +298,17 @@ end))
 -- A save started while the page is being left can't finish (Neovim → page → IndexedDB is
 -- asynchronous). So the page keeps a live copy of every modified buffer, fed line by line from
 -- here, and writes it synchronously when the page is hidden or unloaded. Events, on the
--- page's 'vimanywhere_unsaved' notification:
+-- page's 'vimonline_unsaved' notification:
 --   'full', buf, name, lines            the page's copy of buf is now exactly `lines`
 --   'lines', buf, first, last, lines    replace lines [first, last) (0-based) with `lines`
 --   'drop', buf                         buf has no unsaved changes any more
 
-local chan = vim.g.vimanywhere_channel
+local chan = vim.g.vimonline_channel
 local attached, synced = {}, {}
 
 local function live(...)
   if chan then
-    vim.rpcnotify(chan, 'vimanywhere_unsaved', ...)
+    vim.rpcnotify(chan, 'vimonline_unsaved', ...)
   end
 end
 
@@ -407,10 +407,10 @@ function M.forget()
   vim.fn.delete(session_file)
   vim.fn.delete(unsaved_dir, 'rf')
   stashed_ticks = {}
-  api.nvim_echo({ { 'VimAnywhere: saved session forgotten. The next save starts a new one.' } }, true, {})
+  api.nvim_echo({ { 'Vim Online: saved session forgotten. The next save starts a new one.' } }, true, {})
 end
 
-api.nvim_create_user_command('VimAnywhereForgetSession', function()
+api.nvim_create_user_command('VimOnlineForgetSession', function()
   M.forget()
 end, { desc = 'Forget the saved session (windows, open files, unsaved changes)' })
 
@@ -422,14 +422,14 @@ local function restore()
       -- Keep the broken file for inspection, but don't trip over it again.
       vim.fn.rename(session_file, session_file .. '.bad')
       api.nvim_echo({ {
-        'VimAnywhere: could not fully restore the last session (' .. tostring(err) .. '). Saved a copy as session.vim.bad.',
+        'Vim Online: could not fully restore the last session (' .. tostring(err) .. '). Saved a copy as session.vim.bad.',
         'WarningMsg',
       } }, true, {})
     end
   end
   local ok, err = pcall(restore_unsaved)
   if not ok then
-    api.nvim_echo({ { 'VimAnywhere: could not restore unsaved changes: ' .. tostring(err), 'WarningMsg' } }, true, {})
+    api.nvim_echo({ { 'Vim Online: could not restore unsaved changes: ' .. tostring(err), 'WarningMsg' } }, true, {})
   end
   vim.fn.delete(live_file)
   restored = true
@@ -444,7 +444,7 @@ local function restore()
   M.save(true)
   if #pending_mounts > 0 then
     api.nvim_echo({ {
-      'Some files from your disk need permission again: run :VimAnywhereReconnect (they are read-only until then).',
+      'Some files from your disk need permission again: run :VimOnlineReconnect (they are read-only until then).',
       'WarningMsg',
     } }, true, {})
   end

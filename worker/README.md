@@ -1,6 +1,6 @@
 # Refs Worker
 
-A Cloudflare Worker that tells VimAnywhere which commit each branch and tag of a public GitHub
+A Cloudflare Worker that tells Vim Online which commit each branch and tag of a public GitHub
 repository points at, like `git ls-remote`.
 
 The page downloads plugins straight from GitHub. Finding a branch's commit needs GitHub's API, which
@@ -48,9 +48,9 @@ deployed Worker).
 ```sh
 cd worker
 npx wrangler login
-npx wrangler deploy          # → https://vimanywhere-refs.<account>.workers.dev
+npx wrangler deploy          # → https://vimonline-refs.<account>.workers.dev
 ```
 
-Build the app with that URL: `VITE_GIT_REFS_URL=https://vimanywhere-refs.<account>.workers.dev npm run build`.
+Build the app with that URL: `VITE_GIT_REFS_URL=https://vimonline-refs.<account>.workers.dev npm run build`.
 To limit abuse, add a rate limiting rule for the Worker's route in the Cloudflare dashboard; on the
 paid plan, also turn on usage notifications (there's no hard spending cap).

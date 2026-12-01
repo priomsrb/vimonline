@@ -1,18 +1,18 @@
--- VimAnywhere: Neovim-side setup, run once over RPC right after startup.
+-- Vim Online: Neovim-side setup, run once over RPC right after startup.
 -- Talks back to the page with rpcnotify/rpcrequest on the UI's channel.
 local chan, help_txt = ...
-vim.g.vimanywhere_channel = chan
+vim.g.vimonline_channel = chan
 
 local function notify(event, ...)
-  vim.rpcnotify(chan, 'vimanywhere_' .. event, ...)
+  vim.rpcnotify(chan, 'vimonline_' .. event, ...)
 end
 
--- :help vimanywhere. The file lives outside ~ (not saved) in its own runtime directory. Configs
+-- :help vimonline. The file lives outside ~ (not saved) in its own runtime directory. Configs
 -- that reset 'runtimepath' (lazy.nvim does) drop it, so it's added again once they've loaded.
 if help_txt then
-  local root = '/vimanywhere'
+  local root = '/vimonline'
   vim.fn.mkdir(root .. '/doc', 'p')
-  local f = assert(io.open(root .. '/doc/vimanywhere.txt', 'wb'))
+  local f = assert(io.open(root .. '/doc/vimonline.txt', 'wb'))
   f:write(help_txt)
   f:close()
   vim.cmd.helptags(vim.fn.fnameescape(root .. '/doc'))
@@ -28,7 +28,7 @@ local function copy(lines, regtype)
   notify('clipboard_copy', lines, regtype)
 end
 local function paste()
-  return vim.rpcrequest(chan, 'vimanywhere_clipboard_paste')
+  return vim.rpcrequest(chan, 'vimonline_clipboard_paste')
 end
 vim.g.clipboard = {
   name = 'browser',
@@ -40,9 +40,9 @@ vim.g.clipboard = {
 -- Copy/paste shortcuts (handled by the page): Ctrl+C/X/V, or Cmd+C/X/V on macOS. They copy or cut
 -- a visual/select selection to + and paste in insert, command-line, terminal and visual mode;
 -- otherwise the keys reach Neovim as usual (Ctrl+C interrupts, Ctrl+V starts a visual block).
--- let g:vimanywhere_clipboard_shortcuts = 0 leaves them all to Neovim.
-_G.VimAnywhere = _G.VimAnywhere or {}
-VimAnywhere.clipboard = {
+-- let g:vimonline_clipboard_shortcuts = 0 leaves them all to Neovim.
+_G.VimOnline = _G.VimOnline or {}
+VimOnline.clipboard = {
   -- Yank (or delete) the selection into +, like "+y / "+d. False when nothing is selected.
   copy = function(cut)
     if vim.fn.mode():match('^[sS\19]') then vim.cmd('normal! \7') end -- select -> visual
@@ -52,16 +52,16 @@ VimAnywhere.clipboard = {
   end,
 }
 vim.cmd([[
-  function! VimAnywhereClipboardShortcutsChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_clipboard_shortcuts', get(g:, 'vimanywhere_clipboard_shortcuts', 1))
+  function! VimOnlineClipboardShortcutsChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_clipboard_shortcuts', get(g:, 'vimonline_clipboard_shortcuts', 1))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_clipboard_shortcuts', 'VimAnywhereClipboardShortcutsChanged')
+  call dictwatcheradd(g:, 'vimonline_clipboard_shortcuts', 'VimOnlineClipboardShortcutsChanged')
 ]])
-notify('clipboard_shortcuts', vim.g.vimanywhere_clipboard_shortcuts == nil and 1 or vim.g.vimanywhere_clipboard_shortcuts)
+notify('clipboard_shortcuts', vim.g.vimonline_clipboard_shortcuts == nil and 1 or vim.g.vimonline_clipboard_shortcuts)
 
 -- Report how many listed buffers have unsaved changes, and how many of those hot exit can't bring
 -- back (only 'buftype' '' is kept: session.lua), so the page can warn before closing.
-local group = vim.api.nvim_create_augroup('vimanywhere', { clear = true })
+local group = vim.api.nvim_create_augroup('vimonline', { clear = true })
 local last_modified, last_unrecoverable = -1, -1
 local function report_modified()
   local n, unrecoverable = 0, 0
@@ -89,85 +89,85 @@ report_modified()
 -- would be lost (unsaved changes hot exit can't bring back, e.g. in ?fresh mode). 1: also always in
 -- a normal tab, where Ctrl+W closes it. 0: never.
 vim.cmd([[
-  function! VimAnywhereConfirmCloseChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_confirm_close', get(g:, 'vimanywhere_confirm_close', 'auto'))
+  function! VimOnlineConfirmCloseChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_confirm_close', get(g:, 'vimonline_confirm_close', 'auto'))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_confirm_close', 'VimAnywhereConfirmCloseChanged')
+  call dictwatcheradd(g:, 'vimonline_confirm_close', 'VimOnlineConfirmCloseChanged')
 ]])
-notify('confirm_close', vim.g.vimanywhere_confirm_close == nil and 'auto' or vim.g.vimanywhere_confirm_close)
+notify('confirm_close', vim.g.vimonline_confirm_close == nil and 'auto' or vim.g.vimonline_confirm_close)
 
 -- Key aliases for keys the browser reserves (Ctrl+W/T/N in a normal tab).
--- Users can override in their config: let g:vimanywhere_key_aliases = {'<A-w>': '<C-w>'}
+-- Users can override in their config: let g:vimonline_key_aliases = {'<A-w>': '<C-w>'}
 -- or set it to {} to turn aliases off.
-if vim.g.vimanywhere_key_aliases == nil then
-  vim.g.vimanywhere_key_aliases = { ['<A-w>'] = '<C-w>', ['<A-t>'] = '<C-t>', ['<A-n>'] = '<C-n>' }
+if vim.g.vimonline_key_aliases == nil then
+  vim.g.vimonline_key_aliases = { ['<A-w>'] = '<C-w>', ['<A-t>'] = '<C-t>', ['<A-n>'] = '<C-n>' }
 end
 vim.cmd([[
-  function! VimAnywhereAliasesChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_key_aliases', get(g:, 'vimanywhere_key_aliases', {}))
+  function! VimOnlineAliasesChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_key_aliases', get(g:, 'vimonline_key_aliases', {}))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_key_aliases', 'VimAnywhereAliasesChanged')
+  call dictwatcheradd(g:, 'vimonline_key_aliases', 'VimOnlineAliasesChanged')
 ]])
-notify('key_aliases', vim.g.vimanywhere_key_aliases)
+notify('key_aliases', vim.g.vimonline_key_aliases)
 
--- Smooth scrolling (done by the page). g:vimanywhere_smooth_scroll is the settle time in ms;
+-- Smooth scrolling (done by the page). g:vimonline_smooth_scroll is the settle time in ms;
 -- 0 or v:false turns it off; unset means the page's default (off under prefers-reduced-motion).
 vim.cmd([[
-  function! VimAnywhereSmoothScrollChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_smooth_scroll', get(g:, 'vimanywhere_smooth_scroll', v:null))
+  function! VimOnlineSmoothScrollChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_smooth_scroll', get(g:, 'vimonline_smooth_scroll', v:null))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_smooth_scroll', 'VimAnywhereSmoothScrollChanged')
+  call dictwatcheradd(g:, 'vimonline_smooth_scroll', 'VimOnlineSmoothScrollChanged')
 ]])
-notify('smooth_scroll', vim.g.vimanywhere_smooth_scroll)
+notify('smooth_scroll', vim.g.vimonline_smooth_scroll)
 
 -- Space in px between the window edge and the grid.
 -- A number sets every side (0 removes it); a dict sets some sides, e.g. {'top': 4, 'left': 10}, and the
 -- rest keep the page's default (left/right 6, top/bottom 0). Reassign the variable to apply a change.
--- The padding takes the background of the cells next to it; g:vimanywhere_padding_follow_cells = 0
+-- The padding takes the background of the cells next to it; g:vimonline_padding_follow_cells = 0
 -- paints it in Normal's background instead.
 vim.cmd([[
-  function! VimAnywherePaddingFollowChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_padding_follow_cells', get(g:, 'vimanywhere_padding_follow_cells', 1))
+  function! VimOnlinePaddingFollowChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_padding_follow_cells', get(g:, 'vimonline_padding_follow_cells', 1))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_padding_follow_cells', 'VimAnywherePaddingFollowChanged')
+  call dictwatcheradd(g:, 'vimonline_padding_follow_cells', 'VimOnlinePaddingFollowChanged')
 ]])
-notify('padding_follow_cells', vim.g.vimanywhere_padding_follow_cells == nil and 1 or vim.g.vimanywhere_padding_follow_cells)
+notify('padding_follow_cells', vim.g.vimonline_padding_follow_cells == nil and 1 or vim.g.vimonline_padding_follow_cells)
 vim.cmd([[
-  function! VimAnywherePaddingChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_padding', get(g:, 'vimanywhere_padding', v:null))
+  function! VimOnlinePaddingChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_padding', get(g:, 'vimonline_padding', v:null))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_padding', 'VimAnywherePaddingChanged')
+  call dictwatcheradd(g:, 'vimonline_padding', 'VimOnlinePaddingChanged')
 ]])
-notify('padding', vim.g.vimanywhere_padding)
+notify('padding', vim.g.vimonline_padding)
 
 -- Font size: set it with 'guifont' (e.g. `set guifont=Cascadia\ Code:h12`, size in points).
 -- Ctrl/Cmd +/-/0 and Ctrl+wheel zoom (kept across reloads; 0 goes back to 'guifont' from the config).
--- let g:vimanywhere_zoom_keys = 0 leaves those keys to Neovim and the browser.
+-- let g:vimonline_zoom_keys = 0 leaves those keys to Neovim and the browser.
 vim.cmd([[
-  function! VimAnywhereZoomKeysChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_zoom_keys', get(g:, 'vimanywhere_zoom_keys', 1))
+  function! VimOnlineZoomKeysChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_zoom_keys', get(g:, 'vimonline_zoom_keys', 1))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_zoom_keys', 'VimAnywhereZoomKeysChanged')
+  call dictwatcheradd(g:, 'vimonline_zoom_keys', 'VimOnlineZoomKeysChanged')
 ]])
-notify('zoom_keys', vim.g.vimanywhere_zoom_keys == nil and 1 or vim.g.vimanywhere_zoom_keys)
+notify('zoom_keys', vim.g.vimonline_zoom_keys == nil and 1 or vim.g.vimonline_zoom_keys)
 
--- Extra keys row on touch devices (Esc, sticky Ctrl, Tab, symbols). let g:vimanywhere_mobile_keys =
+-- Extra keys row on touch devices (Esc, sticky Ctrl, Tab, symbols). let g:vimonline_mobile_keys =
 -- 'auto' (default: touch devices without a hardware keyboard), 1 (always) or 0 (never).
 vim.cmd([[
-  function! VimAnywhereMobileKeysChanged(dict, key, change) abort
-    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_mobile_keys', get(g:, 'vimanywhere_mobile_keys', 'auto'))
+  function! VimOnlineMobileKeysChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_mobile_keys', get(g:, 'vimonline_mobile_keys', 'auto'))
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_mobile_keys', 'VimAnywhereMobileKeysChanged')
+  call dictwatcheradd(g:, 'vimonline_mobile_keys', 'VimOnlineMobileKeysChanged')
 ]])
-notify('mobile_keys', vim.g.vimanywhere_mobile_keys == nil and 'auto' or vim.g.vimanywhere_mobile_keys)
+notify('mobile_keys', vim.g.vimonline_mobile_keys == nil and 'auto' or vim.g.vimonline_mobile_keys)
 -- The page sees `grid_scroll` both for scrolling and for inserted/deleted lines. Tell it which
 -- windows' top line changed in this redraw; on_win runs before that redraw's events are flushed.
 local toplines = {}
-vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimanywhere_scroll'), {
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimonline_scroll'), {
   on_win = function(_, win, _, toprow)
     local prev = toplines[win]
     toplines[win] = toprow
-    local setting = vim.g.vimanywhere_smooth_scroll
+    local setting = vim.g.vimonline_smooth_scroll
     if prev and prev ~= toprow and setting ~= 0 and setting ~= false then
       local pos = vim.api.nvim_win_get_position(win)
       notify('scrolled', pos[1], pos[2], vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win))
@@ -180,12 +180,12 @@ vim.api.nvim_create_autocmd('WinClosed', {
   callback = function(ev) toplines[tonumber(ev.match)] = nil end,
 })
 
--- VimAnywhere's own messages (from the page and from plugins.lua). They go through vim.notify, so
+-- Vim Online's own messages (from the page and from plugins.lua). They go through vim.notify, so
 -- plugins like noice.nvim and snacks.nvim show them as notifications, and not before startup has
 -- settled: noice takes over messages only after VimEnter (lazy.nvim's VeryLazy), and messages shown
 -- before that, with LazyVim's cmdheight=0 or simply wrapping onto a second line, stop at a "Press
 -- ENTER" prompt that takes the next key.
-_G.VimAnywhere = _G.VimAnywhere or {}
+_G.VimOnline = _G.VimOnline or {}
 do
   local SETTLE_MS = 300
   local queue = {} ---@type { [1]: string, [2]: integer }[]
@@ -204,7 +204,7 @@ do
   if vim.v.vim_did_enter == 1 then vim.defer_fn(flush, SETTLE_MS) end
 
   --- level: a vim.log.levels value (default INFO).
-  function VimAnywhere.notify(msg, level)
+  function VimOnline.notify(msg, level)
     level = level or vim.log.levels.INFO
     if settled then
       vim.schedule(function() vim.notify(msg, level) end)
@@ -216,11 +216,11 @@ end
 
 -- Scrollbars (drawn by the page over each window's last column). After every redraw, send where each
 -- window's text area is and which buffer lines it shows, when that changed.
--- let g:vimanywhere_scrollbar = 0 hides them.
+-- let g:vimonline_scrollbar = 0 hides them.
 local last_bars
 local function report_scrollbars()
   local bars, key = {}, {}
-  local setting = vim.g.vimanywhere_scrollbar
+  local setting = vim.g.vimonline_scrollbar
   if setting ~= 0 and setting ~= false then
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       if vim.api.nvim_win_get_config(win).relative == '' then
@@ -247,7 +247,7 @@ local function report_scrollbars()
     notify('scrollbars', bars)
   end
 end
-vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimanywhere_scrollbar'), {
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimonline_scrollbar'), {
   on_end = function() report_scrollbars() end,
 })
 -- The window at screen cell (row, col) (0-based); floats on top win.
@@ -265,7 +265,7 @@ local function window_at(row, col)
   return target
 end
 
-VimAnywhere.touch = {
+VimOnline.touch = {
   -- Is screen cell (row, col) (0-based) inside the visual selection? A long press there opens the
   -- copy menu instead of starting a new selection. Compared on screen, in reading order.
   in_selection = function(row, col)
@@ -298,7 +298,7 @@ VimAnywhere.touch = {
   end,
 }
 
-VimAnywhere.scrollbar = {
+VimOnline.scrollbar = {
   refresh = function()
     last_bars = nil
     report_scrollbars()
@@ -334,10 +334,10 @@ VimAnywhere.scrollbar = {
   end,
 }
 vim.cmd([[
-  function! VimAnywhereScrollbarChanged(dict, key, change) abort
-    call luaeval('VimAnywhere.scrollbar.refresh()')
+  function! VimOnlineScrollbarChanged(dict, key, change) abort
+    call luaeval('VimOnline.scrollbar.refresh()')
   endfunction
-  call dictwatcheradd(g:, 'vimanywhere_scrollbar', 'VimAnywhereScrollbarChanged')
+  call dictwatcheradd(g:, 'vimonline_scrollbar', 'VimOnlineScrollbarChanged')
 ]])
 
 -- 'autoread' file watching needs OS file-watch APIs this build doesn't have (ENOSYS on every
@@ -402,8 +402,8 @@ vim.api.nvim_create_autocmd('VimEnter', {
   end,
 })
 
--- :VimAnywhereConfig opens whichever config file Neovim actually loads.
-vim.api.nvim_create_user_command('VimAnywhereConfig', function()
+-- :VimOnlineConfig opens whichever config file Neovim actually loads.
+vim.api.nvim_create_user_command('VimOnlineConfig', function()
   local home = vim.fn.expand('~')
   local init_vim = home .. '/.config/nvim/init.vim'
   local candidates = {
@@ -412,11 +412,11 @@ vim.api.nvim_create_user_command('VimAnywhereConfig', function()
   }
   for _, p in ipairs(candidates) do
     if vim.fn.filereadable(p) == 1 then
-      -- A VimAnywhere shim for a Vim config? Open the real config it sources.
+      -- A Vim Online shim for a Vim config? Open the real config it sources.
       if p == init_vim then
         for _, line in ipairs(vim.fn.readfile(p, '', 10)) do
           local src = line:match('^source%s+(.+)$')
-          if src and vim.fn.readfile(p, '', 1)[1]:find('Created by VimAnywhere', 1, true) then
+          if src and vim.fn.readfile(p, '', 1)[1]:find('Created by Vim Online', 1, true) then
             p = vim.fn.expand(src)
           end
         end
@@ -444,11 +444,11 @@ local commands = {
   Download = 'Download this buffer',
   Reconnect = 'Re-grant access to disk files from an earlier session',
   GitHubToken = 'Set a GitHub token for plugin downloads (raises the rate limit)',
-  Install = 'Install VimAnywhere as an app (every key reaches Neovim there)',
-  ClearAll = 'Delete everything VimAnywhere saved in this browser (asks first) and restart',
+  Install = 'Install Vim Online as an app (every key reaches Neovim there)',
+  ClearAll = 'Delete everything Vim Online saved in this browser (asks first) and restart',
 }
 for name, desc in pairs(commands) do
-  vim.api.nvim_create_user_command('VimAnywhere' .. name, function()
+  vim.api.nvim_create_user_command('VimOnline' .. name, function()
     notify('command', name:lower())
   end, { desc = desc })
 end

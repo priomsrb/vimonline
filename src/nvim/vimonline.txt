@@ -1,31 +1,32 @@
-*vimanywhere.txt*	Neovim in your browser
+*vimonline.txt*	Neovim in your browser
 
-				VIMANYWHERE
+				VIM ONLINE
+			     https://usevim.online
 
-VimAnywhere is real Neovim, compiled to WebAssembly and running in your
+Vim Online is real Neovim, compiled to WebAssembly and running in your
 browser. Everything about editing is Neovim's own, so the rest of |help| applies
 as usual. This page covers what the browser changes: files, keys, your config
 and plugins, and what can't work here.
 
-1. Introduction			|vimanywhere-intro|
-2. Commands			|vimanywhere-commands|
-3. Settings			|vimanywhere-settings|
-4. Files and storage		|vimanywhere-files|
-5. Sessions			|vimanywhere-session|
-6. Keys and the browser		|vimanywhere-keys|
-7. Copy and paste		|vimanywhere-clipboard|
-8. Font, padding and scrolling	|vimanywhere-display|
-9. Phones and tablets		|vimanywhere-mobile|
-10. Your config			|vimanywhere-config|
-11. Trying a config from GitHub	|vimanywhere-github-config|
-12. Plugins			|vimanywhere-plugins|
-13. URLs			|vimanywhere-urls|
-14. Install and offline		|vimanywhere-install|
-15. Limitations			|vimanywhere-limitations|
-16. Troubleshooting		|vimanywhere-troubleshooting|
+1. Introduction			|vimonline-intro|
+2. Commands			|vimonline-commands|
+3. Settings			|vimonline-settings|
+4. Files and storage		|vimonline-files|
+5. Sessions			|vimonline-session|
+6. Keys and the browser		|vimonline-keys|
+7. Copy and paste		|vimonline-clipboard|
+8. Font, padding and scrolling	|vimonline-display|
+9. Phones and tablets		|vimonline-mobile|
+10. Your config			|vimonline-config|
+11. Trying a config from GitHub	|vimonline-github-config|
+12. Plugins			|vimonline-plugins|
+13. URLs			|vimonline-urls|
+14. Install and offline		|vimonline-install|
+15. Limitations			|vimonline-limitations|
+16. Troubleshooting		|vimonline-troubleshooting|
 
 ==============================================================================
-1. Introduction						*vimanywhere-intro*
+1. Introduction						*vimonline-intro*
 
 Your files, config, plugins and session are kept in this browser between
 visits; nothing is sent to a server. Files you open from your computer stay
@@ -33,204 +34,204 @@ linked to it (Chrome and Edge), so |:w| writes them back.
 
 Quick start:
 - Drop files or folders onto the editor to open them, or use
-  |:VimAnywhereOpen| and |:VimAnywhereOpenFolder|.
+  |:VimOnlineOpen| and |:VimOnlineOpenFolder|.
 - Drop your init.lua, .vimrc or nvim/ folder to use your config
-  (|vimanywhere-config|).
+  (|vimonline-config|).
 - Press <F11> for fullscreen, where every key reaches Neovim
-  (|vimanywhere-keys|).
-- Type `:VimAnywhere<Tab>` to see all the commands.
+  (|vimonline-keys|).
+- Type `:VimOnline<Tab>` to see all the commands.
 
-|:VimAnywhereIntro| shows the start screen again.
+|:VimOnlineIntro| shows the start screen again.
 
 ==============================================================================
-2. Commands						*vimanywhere-commands*
+2. Commands						*vimonline-commands*
 
 Files ~
-							*:VimAnywhereOpen*
-:VimAnywhereOpen	Open files from your computer. In Chrome and Edge they
-			stay linked to disk (see |vimanywhere-disk|).
+							*:VimOnlineOpen*
+:VimOnlineOpen		Open files from your computer. In Chrome and Edge they
+			stay linked to disk (see |vimonline-disk|).
 
-							*:VimAnywhereOpenFolder*
-:VimAnywhereOpenFolder	Open a folder from your computer.
+							*:VimOnlineOpenFolder*
+:VimOnlineOpenFolder	Open a folder from your computer.
 
-							*:VimAnywhereSaveAs*
-:VimAnywhereSaveAs	Save the current buffer to a new file on your
+							*:VimOnlineSaveAs*
+:VimOnlineSaveAs	Save the current buffer to a new file on your
 			computer.
 
-							*:VimAnywhereDownload*
-:VimAnywhereDownload	Download the current buffer.
+							*:VimOnlineDownload*
+:VimOnlineDownload	Download the current buffer.
 
-							*:VimAnywhereReconnect*
-:VimAnywhereReconnect	Grant access again to files from disk that were
+							*:VimOnlineReconnect*
+:VimOnlineReconnect	Grant access again to files from disk that were
 			opened in an earlier visit. The browser may ask
 			after a reload.
 
 Config ~
-							*:VimAnywhereConfig*
-:VimAnywhereConfig	Edit the config Neovim loads (init.lua, init.vim, or
-			the .vimrc an init.vim made by VimAnywhere sources).
+							*:VimOnlineConfig*
+:VimOnlineConfig	Edit the config Neovim loads (init.lua, init.vim, or
+			the .vimrc an init.vim made by Vim Online sources).
 
-							*:VimAnywhereConfigRemove*
-:VimAnywhereConfigRemove
+							*:VimOnlineConfigRemove*
+:VimOnlineConfigRemove
 			Remove your config (a backup is kept) and restart.
 
-							*:VimAnywhereConfigUpdate*
-:VimAnywhereConfigUpdate
-			On a config from GitHub (|vimanywhere-github-config|):
+							*:VimOnlineConfigUpdate*
+:VimOnlineConfigUpdate
+			On a config from GitHub (|vimonline-github-config|):
 			download it again if the repository changed.
 
-							*:VimAnywhereConfigKeep*
-:VimAnywhereConfigKeep	On a config from GitHub: make it your own config.
+							*:VimOnlineConfigKeep*
+:VimOnlineConfigKeep	On a config from GitHub: make it your own config.
 
-							*:VimAnywhereGitHubToken*
-:VimAnywhereGitHubToken	Set a GitHub token for plugin downloads, which
-			raises GitHub's rate limit (|vimanywhere-rate-limit|).
+							*:VimOnlineGitHubToken*
+:VimOnlineGitHubToken	Set a GitHub token for plugin downloads, which
+			raises GitHub's rate limit (|vimonline-rate-limit|).
 
 Browser ~
-							*:VimAnywhereFullscreen*
-:VimAnywhereFullscreen	Toggle fullscreen. In Chrome and Edge, Keyboard Lock
+							*:VimOnlineFullscreen*
+:VimOnlineFullscreen	Toggle fullscreen. In Chrome and Edge, Keyboard Lock
 			then sends every key to Neovim. Same as <F11>.
 
-							*:VimAnywhereKeys*
-:VimAnywhereKeys	Explain which keys the browser keeps right now.
+							*:VimOnlineKeys*
+:VimOnlineKeys		Explain which keys the browser keeps right now.
 
-							*:VimAnywhereInstall*
-:VimAnywhereInstall	Install VimAnywhere as an app (Chrome and Edge):
+							*:VimOnlineInstall*
+:VimOnlineInstall	Install Vim Online as an app (Chrome and Edge):
 			every key reaches Neovim there
-			(|vimanywhere-install|).
+			(|vimonline-install|).
 
-							*:VimAnywhereIntro*
-:VimAnywhereIntro	Show the VimAnywhere start screen.
+							*:VimOnlineIntro*
+:VimOnlineIntro		Show the Vim Online start screen.
 
 Saved state ~
-						*:VimAnywhereForgetSession*
-:VimAnywhereForgetSession
+						*:VimOnlineForgetSession*
+:VimOnlineForgetSession
 			Forget the saved session (windows, open files,
 			unsaved changes). The next save starts a new one.
 
-							*:VimAnywhereClearAll*
-:VimAnywhereClearAll	Delete everything VimAnywhere saved in this browser:
+							*:VimOnlineClearAll*
+:VimOnlineClearAll	Delete everything Vim Online saved in this browser:
 			files in ~, config, plugins, session and settings.
 			Asks first, then restarts.
 
 ==============================================================================
-3. Settings						*vimanywhere-settings*
+3. Settings						*vimonline-settings*
 
 Set these in your config like any global variable, e.g. >vim
-	let g:vimanywhere_smooth_scroll = 0
+	let g:vimonline_smooth_scroll = 0
 <	or >lua
-	vim.g.vimanywhere_smooth_scroll = 0
+	vim.g.vimonline_smooth_scroll = 0
 <
 They take effect as soon as they are assigned, so you can also try them with
 |:let| while editing.
 
-					*g:vimanywhere_clipboard_shortcuts*
-g:vimanywhere_clipboard_shortcuts	(default 1)
+					*g:vimonline_clipboard_shortcuts*
+g:vimonline_clipboard_shortcuts	(default 1)
 	0 leaves Ctrl/Cmd+C/X/V to Neovim (Ctrl+Shift+V still pastes). See
-	|vimanywhere-clipboard|.
+	|vimonline-clipboard|.
 
-						*g:vimanywhere_key_aliases*
-g:vimanywhere_key_aliases
+						*g:vimonline_key_aliases*
+g:vimonline_key_aliases
 	(default {'<A-w>': '<C-w>', '<A-t>': '<C-t>', '<A-n>': '<C-n>'})
 	Keys that stand in for keys the browser keeps. {} turns them off. See
-	|vimanywhere-keys|.
+	|vimonline-keys|.
 
-						*g:vimanywhere_confirm_close*
-g:vimanywhere_confirm_close		(default 'auto')
+						*g:vimonline_confirm_close*
+g:vimonline_confirm_close		(default 'auto')
 	When the browser asks "Leave site?" as the page is closed or
 	reloaded:
 	  'auto'  only when something would be lost
 	  1       also always in a normal tab, where Ctrl+W closes it
 	  0       never
 
-						*g:vimanywhere_smooth_scroll*
-g:vimanywhere_smooth_scroll		(default 200)
+						*g:vimonline_smooth_scroll*
+g:vimonline_smooth_scroll		(default 200)
 	How long a scroll takes to glide, in ms. 0 turns smooth scrolling
 	off. Off by default when your system asks for reduced motion.
 
-						*g:vimanywhere_scrollbar*
-g:vimanywhere_scrollbar			(default 1)
+						*g:vimonline_scrollbar*
+g:vimonline_scrollbar			(default 1)
 	0 hides the scrollbars.
 
-						*g:vimanywhere_padding*
-g:vimanywhere_padding			(default 6px left and right, 0 above and below)
+						*g:vimonline_padding*
+g:vimonline_padding			(default 6px left and right, 0 above and below)
 	Space in px between the window edge and the text. A number sets every
 	side (0 removes it); a dict sets some sides and the others keep their
 	defaults: >vim
-		let g:vimanywhere_padding = {'top': 4, 'bottom': 4}
+		let g:vimonline_padding = {'top': 4, 'bottom': 4}
 <
-					*g:vimanywhere_padding_follow_cells*
-g:vimanywhere_padding_follow_cells	(default 1)
+					*g:vimonline_padding_follow_cells*
+g:vimonline_padding_follow_cells	(default 1)
 	The padding takes the background of the cells next to it, so a
 	statusline or cursorline runs out to the window edge. 0 paints it in
 	the background of |hl-Normal| instead.
 
-						*g:vimanywhere_zoom_keys*
-g:vimanywhere_zoom_keys			(default 1)
+						*g:vimonline_zoom_keys*
+g:vimonline_zoom_keys			(default 1)
 	0 leaves Ctrl/Cmd +/-/0 and Ctrl+wheel to Neovim and the browser
 	instead of changing the font size.
 
-						*g:vimanywhere_mobile_keys*
-g:vimanywhere_mobile_keys		(default 'auto')
-	The row of extra keys on phones and tablets (|vimanywhere-mobile|):
+						*g:vimonline_mobile_keys*
+g:vimonline_mobile_keys		(default 'auto')
+	The row of extra keys on phones and tablets (|vimonline-mobile|):
 	  'auto'  on touch devices, until a hardware keyboard's Esc or Ctrl
 	          is used
 	  1       always
 	  0       never
 
 ==============================================================================
-4. Files and storage					*vimanywhere-files*
+4. Files and storage					*vimonline-files*
 
 Your home directory ~ is kept in this browser (IndexedDB): your config,
 plugins and any file you |:write| under ~ are there on the next visit. Each
-browser, and each profile (|vimanywhere-github-config|), has its own.
+browser, and each profile (|vimonline-github-config|), has its own.
 
-							*vimanywhere-disk*
+							*vimonline-disk*
 Files from your computer: drop files or folders onto the editor, or use
-|:VimAnywhereOpen| / |:VimAnywhereOpenFolder|.
+|:VimOnlineOpen| / |:VimOnlineOpenFolder|.
 - Chrome and Edge: they stay linked to your disk, under /disk/ in Neovim, and
   |:w| saves back to the original. After a reload the browser may ask for
-  permission again: click Reconnect or run |:VimAnywhereReconnect|.
+  permission again: click Reconnect or run |:VimOnlineReconnect|.
 - Firefox and Safari: files are copied into browser storage (~/files/) and
-  |:w| saves there. |:VimAnywhereDownload| saves a copy to your computer.
+  |:w| saves there. |:VimOnlineDownload| saves a copy to your computer.
 
-|:VimAnywhereSaveAs| saves the current buffer to a new file on your computer.
+|:VimOnlineSaveAs| saves the current buffer to a new file on your computer.
 In the installed app you can also open files from your file manager ("Open
-with VimAnywhere"); they stay linked to disk.
+with Vim Online"); they stay linked to disk.
 
 Files dropped while Neovim is running are opened in it. Clearing the
-browser's site data for VimAnywhere deletes everything under ~.
+browser's site data for Vim Online deletes everything under ~.
 
 ==============================================================================
-5. Sessions						*vimanywhere-session*
+5. Sessions						*vimonline-session*
 
 Your windows, tabs, open files, cursor positions, command history, undo history
 and even unsaved changes come back when you reopen the page. They are saved
 every few seconds and when the tab is hidden, so closing the tab by accident
 loses nothing: reopen it.
 
-|:VimAnywhereForgetSession| starts over. After |:quit| the page offers to
+|:VimOnlineForgetSession| starts over. After |:quit| the page offers to
 start again with an empty session.
 
 ==============================================================================
-6. Keys and the browser					*vimanywhere-keys*
+6. Keys and the browser					*vimonline-keys*
 
 In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser, not to
 Neovim. Ways around that:
 
-- Alt+W, Alt+T and Alt+N stand in for them (|g:vimanywhere_key_aliases|).
-- <F11> or |:VimAnywhereFullscreen|: fullscreen with Keyboard Lock (Chrome
+- Alt+W, Alt+T and Alt+N stand in for them (|g:vimonline_key_aliases|).
+- <F11> or |:VimOnlineFullscreen|: fullscreen with Keyboard Lock (Chrome
   and Edge), where every key reaches Neovim. Hold Esc to leave.
-- Install VimAnywhere as an app (|vimanywhere-install|): every key reaches
+- Install Vim Online as an app (|vimonline-install|): every key reaches
   Neovim without fullscreen.
 
-|:VimAnywhereKeys| explains what applies right now. If Ctrl+W does close the
+|:VimOnlineKeys| explains what applies right now. If Ctrl+W does close the
 tab, reopen it: your session and unsaved changes come back
-(|vimanywhere-session|). See |g:vimanywhere_confirm_close| for the "Leave
+(|vimonline-session|). See |g:vimonline_confirm_close| for the "Leave
 site?" question.
 
 ==============================================================================
-7. Copy and paste					*vimanywhere-clipboard*
+7. Copy and paste					*vimonline-clipboard*
 
 The |quoteplus| and |quotestar| registers use the system clipboard, so "+y and
 "+p work. Ctrl+C, Ctrl+X and Ctrl+V (Cmd on macOS) also use it, depending on
@@ -245,12 +246,12 @@ the mode:
   Normal mode starts a blockwise selection. In Insert mode, CTRL-Q inserts
   the next key literally (what CTRL-V does in Vim, |i_CTRL-Q|).
 
-|g:vimanywhere_clipboard_shortcuts| = 0 leaves Ctrl/Cmd+C/X/V to Neovim.
+|g:vimonline_clipboard_shortcuts| = 0 leaves Ctrl/Cmd+C/X/V to Neovim.
 
 ==============================================================================
-8. Font, padding and scrolling				*vimanywhere-display*
+8. Font, padding and scrolling				*vimonline-display*
 
-							*vimanywhere-font*
+							*vimonline-font*
 Set the font and size with 'guifont', as in other Neovim GUIs: >vim
 	set guifont=Cascadia\ Code,Consolas:h12
 <Names are tried in order (write spaces as "\ " or "_"), the size is in
@@ -260,7 +261,7 @@ between lines.
 Ctrl + and Ctrl - (Cmd on macOS), Ctrl + mouse wheel and trackpad pinch change
 the size, and Ctrl 0 goes back to the size your config sets. The zoom is kept
 across reloads in this browser; `:set guifont?` shows it. See
-|g:vimanywhere_zoom_keys|.
+|g:vimonline_zoom_keys|.
 
 Nerd Font icons work without installing anything: if your fonts don't have
 them, they come from "Symbols Nerd Font Mono", downloaded once from jsDelivr
@@ -269,21 +270,21 @@ whole cell, whatever the font.
 
 Scrolling (CTRL-D, CTRL-U, CTRL-E, CTRL-Y, the mouse wheel) glides instead of
 jumping. Only the picture moves; Neovim itself scrolls instantly. Jumps longer
-than a screen don't animate. See |g:vimanywhere_smooth_scroll|.
+than a screen don't animate. See |g:vimonline_smooth_scroll|.
 
 Each window has a thin scrollbar on its right edge that shows while it scrolls
 or when you point at it. Drag it, or click above or below it to page up or
-down. See |g:vimanywhere_scrollbar|.
+down. See |g:vimonline_scrollbar|.
 
-For the margin around the text see |g:vimanywhere_padding|.
+For the margin around the text see |g:vimonline_padding|.
 
 ==============================================================================
-9. Phones and tablets					*vimanywhere-mobile*
+9. Phones and tablets					*vimonline-mobile*
 
 A row of extra keys sits above the on-screen keyboard: Esc, Ctrl, Tab and the
 symbols phone keyboards hide. Tap Ctrl and the next key gets Ctrl (Ctrl, w is
 <C-w>); double-tap it to keep it on until you tap it again. See
-|g:vimanywhere_mobile_keys|.
+|g:vimonline_mobile_keys|.
 
 - Drag with one finger to scroll the window under it (sideways too, with
   'nowrap').
@@ -293,7 +294,7 @@ symbols phone keyboards hide. Tap Ctrl and the next key gets Ctrl (Ctrl, w is
 - Pinch to change the font size.
 
 ==============================================================================
-10. Your config						*vimanywhere-config*
+10. Your config						*vimonline-config*
 
 Drop your .vimrc, init.vim, init.lua or your whole nvim/ (or .vim/) folder onto
 the editor and choose "Apply and restart". Your previous config is kept as a
@@ -302,14 +303,14 @@ line endings are converted to LF. When you apply a config, its plugins are
 installed right away.
 
 A Vim config (.vimrc, .vim/) is loaded through an init.vim that sources it,
-with ~/.vim added to 'runtimepath'. |:VimAnywhereConfig| opens the file you
+with ~/.vim added to 'runtimepath'. |:VimOnlineConfig| opens the file you
 wrote, not that init.vim.
 
-|:VimAnywhereConfig| edits your config; |:VimAnywhereConfigRemove| removes
-it. If your config breaks startup, see |vimanywhere-safe-mode|.
+|:VimOnlineConfig| edits your config; |:VimOnlineConfigRemove| removes
+it. If your config breaks startup, see |vimonline-safe-mode|.
 
 ==============================================================================
-11. Trying a config from GitHub			*vimanywhere-github-config*
+11. Trying a config from GitHub			*vimonline-github-config*
 
 Add a GitHub repository to the address to try someone's config: >
 	<site>/<owner>/<repo>
@@ -318,16 +319,16 @@ Add a GitHub repository to the address to try someone's config: >
 files and session aren't touched, and the profile keeps its own ~ and
 settings.
 
-|:VimAnywhereConfigUpdate| downloads new commits; |:VimAnywhereConfigKeep|
+|:VimOnlineConfigUpdate| downloads new commits; |:VimOnlineConfigKeep|
 makes it your own config (your old one is kept as a backup).
 
 ==============================================================================
-12. Plugins						*vimanywhere-plugins*
+12. Plugins						*vimonline-plugins*
 
 Plugins are downloaded from GitHub straight from your browser, with no git and
 no server in between.
 
-- lazy.nvim, packer and paq: your plugin manager runs as usual. VimAnywhere
+- lazy.nvim, packer and paq: your plugin manager runs as usual. Vim Online
   stands in for git.
 - vim-plug and Vundle are built in: Plug and Plugin lines, :PlugInstall,
   :PlugUpdate, :PluginInstall and the rest work as before.
@@ -335,17 +336,17 @@ no server in between.
 - fd and rg are built in (in Lua), so file and text pickers (snacks.nvim,
   telescope) and grug-far's search and replace work.
 
-						*vimanywhere-rate-limit*
+						*vimonline-rate-limit*
 Without a token, GitHub allows about 30 new plugins an hour. Set a token with
-|:VimAnywhereGitHubToken|; it needs no permissions and stays in your browser.
+|:VimOnlineGitHubToken|; it needs no permissions and stays in your browser.
 Without one, plugins pinned in lazy-lock.json still install once the limit is
 used up; others may have to wait.
 
 Downloads have no git history. For what can't work, see
-|vimanywhere-limitations|.
+|vimonline-limitations|.
 
 ==============================================================================
-13. URLs						*vimanywhere-urls*
+13. URLs						*vimonline-urls*
 
 |:edit|, |:read| and |:source| take https:// URLs, and plugins can use
 |vim.net.request()|: >vim
@@ -356,48 +357,48 @@ github.com/.../blob/... URL is read from its raw copy. Writing to a URL isn't
 possible; `:w ~/name` keeps a copy.
 
 ==============================================================================
-14. Install and offline					*vimanywhere-install*
+14. Install and offline					*vimonline-install*
 
-Install VimAnywhere as an app (Chrome and Edge) with |:VimAnywhereInstall|,
+Install Vim Online as an app (Chrome and Edge) with |:VimOnlineInstall|,
 the Install app button in the keys hint, or the browser's own install icon.
 It's never required. The app window gets every key, and you can open text
 files with it from your file manager.
 
 The first visit downloads about 3.5 MB. The rest of Neovim's runtime (syntax
 files, help, ...) is fetched as it's used and in the background, then
-everything is cached and VimAnywhere starts without a network connection.
+everything is cached and Vim Online starts without a network connection.
 Plugin downloads still need one.
 
 ==============================================================================
-15. Limitations						*vimanywhere-limitations*
+15. Limitations						*vimonline-limitations*
 
 There are no programs in the browser: no shell, no git, no curl.
 - Anything that runs a program can't work: |:!|, |system()|, `make`,
   compilers, `fzf`, language servers, `:TSInstall`. Terminals open, but
   there's no shell to run.
-- git, fd and rg are emulated for plugins (|vimanywhere-plugins|); other
+- git, fd and rg are emulated for plugins (|vimonline-plugins|); other
   programs fail as "not installed".
 - Only plugins hosted on GitHub can be installed.
-- Neovim here uses Lua 5.1, not LuaJIT. VimAnywhere fills in the LuaJIT
+- Neovim here uses Lua 5.1, not LuaJIT. Vim Online fills in the LuaJIT
   features plugins usually need, including `goto continue` in loops, but other
   uses of `goto` and LuaJIT's ffi won't load.
-- URLs work only on sites that allow it (|vimanywhere-urls|).
+- URLs work only on sites that allow it (|vimonline-urls|).
 - Chrome and Edge work best. Firefox and Safari load and edit, but files from
-  disk are copies (|vimanywhere-disk|), and fullscreen doesn't capture every
+  disk are copies (|vimonline-disk|), and fullscreen doesn't capture every
   key.
 
 ==============================================================================
-16. Troubleshooting				*vimanywhere-troubleshooting*
+16. Troubleshooting				*vimonline-troubleshooting*
 
-						*vimanywhere-safe-mode*
-If your config breaks startup, VimAnywhere offers safe mode: add ?safe to the
+						*vimonline-safe-mode*
+If your config breaks startup, Vim Online offers safe mode: add ?safe to the
 address to start without your config, but with your files and session, so you
-can fix it with |:VimAnywhereConfig|.
+can fix it with |:VimOnlineConfig|.
 
-						*vimanywhere-fresh*
+						*vimonline-fresh*
 If saved state breaks startup, add ?fresh to the address to start without
 loading anything saved.
 
-To start over completely, use |:VimAnywhereClearAll|.
+To start over completely, use |:VimOnlineClearAll|.
 
  vim:tw=78:ts=8:noet:ft=help:norl:

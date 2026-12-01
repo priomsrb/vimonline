@@ -87,7 +87,7 @@ export class Git {
         const a = args.shift()!;
         if (a === '-C') cwd = resolvePath(cwd, args.shift() ?? '.');
         else if (a === '-c') args.shift();
-        else if (a === '--version') return ok('git version 2.47.0 (VimAnywhere)\n');
+        else if (a === '--version') return ok('git version 2.47.0 (Vim Online)\n');
         else if (a.startsWith('--git-dir=')) cwd = resolvePath(cwd, a.slice(10).replace(/\/\.git\/?$/, '') || '.');
         else if (a === '--git-dir') cwd = resolvePath(cwd, (args.shift() ?? '.').replace(/\/\.git\/?$/, '') || '.');
         // Options with a separate value (`--work-tree <dir>`, blink.cmp's version check): skip it too.
@@ -96,10 +96,10 @@ export class Git {
       }
       const sub = args.shift();
       if (!sub) return ok('usage: git <command> [<args>]\n');
-      if (sub === 'version') return ok('git version 2.47.0 (VimAnywhere)\n');
+      if (sub === 'version') return ok('git version 2.47.0 (Vim Online)\n');
       if (sub === 'clone') return await this.clone(args, cwd);
       if (sub === 'ls-remote') return await this.lsRemote(args, cwd);
-      if (sub === 'init') return fail("VimAnywhere can't create git repositories, only download them from GitHub", 1);
+      if (sub === 'init') return fail("Vim Online can't create git repositories, only download them from GitHub", 1);
 
       const root = await this.repos.root(cwd);
       const meta = root ? await this.repos.readMeta(root) : null;
@@ -200,7 +200,7 @@ export class Git {
         // Nothing local ever changes and there are no submodules: report "nothing to do".
         return ok();
       default:
-        return { code: 1, stdout: '', stderr: `VimAnywhere: \`git ${sub}\` isn't available in the browser.\n` };
+        return { code: 1, stdout: '', stderr: `Vim Online: \`git ${sub}\` isn't available in the browser.\n` };
     }
   }
 
@@ -212,7 +212,7 @@ export class Git {
   private async clone(args: string[], cwd: string): Promise<GitResult> {
     const branch = takeOption(args, ['-b', '--branch']);
     // Added by plugins.lua: the commit lazy-lock.json pins this plugin to.
-    const locked = takeOption(args, ['--vimanywhere-commit']);
+    const locked = takeOption(args, ['--vimonline-commit']);
     takeOption(args, ['--depth', '--filter', '--origin', '-o', '--jobs', '-j', '--reference', '--separate-git-dir', '-c', '--config']);
     const noCheckout = takeFlag(args, '-n', '--no-checkout');
     const singleBranch = takeFlag(args, '--single-branch');
@@ -220,7 +220,7 @@ export class Git {
     if (!url) return fail('You must specify a repository to clone.');
     const id = parseGitHubUrl(url);
     if (!id) {
-      return fail(`VimAnywhere can only download plugins from GitHub for now, not ${url}`);
+      return fail(`Vim Online can only download plugins from GitHub for now, not ${url}`);
     }
     const name = url.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop()!;
     const dir = resolvePath(cwd, target ?? name);
@@ -256,7 +256,7 @@ export class Git {
       url = meta.url;
     }
     const id = parseGitHubUrl(url);
-    if (!id) return fail(`VimAnywhere can only reach GitHub for now, not ${url}`);
+    if (!id) return fail(`Vim Online can only reach GitHub for now, not ${url}`);
     const gh = this.repos.gh;
     const lines: string[] = [];
     if (!tagsOnly && !headsOnly) {
@@ -417,7 +417,7 @@ export class Git {
     if (sub === 'set-url') {
       const url = positionals(args)[1];
       const id = url ? parseGitHubUrl(url) : null;
-      if (!id) return fail(`VimAnywhere can only reach GitHub for now, not ${url}`);
+      if (!id) return fail(`Vim Online can only reach GitHub for now, not ${url}`);
       Object.assign(meta, { url, owner: id.owner, repo: id.repo });
       await this.repos.writeGitDir(root, meta);
       return ok();

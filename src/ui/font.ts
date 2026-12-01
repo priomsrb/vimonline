@@ -66,7 +66,7 @@ export function withSize(value: string, pt: number): string {
   return out.map((e) => e.replace(/,/g, '\\,')).join(',');
 }
 
-const ZOOM_KEY = 'vimanywhere.zoom';
+const ZOOM_KEY = 'vimonline.zoom';
 
 interface StoredZoom {
   /** The size 'guifont' had (from the user's config) when they zoomed. */

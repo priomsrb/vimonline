@@ -4,7 +4,7 @@
 // - With the File System Access API (Chromium), files and folders stay linked to the disk:
 //   they're mounted under /disk and :w writes back to the original.
 // - Otherwise (Firefox, Safari), files are copied into browser storage under ~/files and
-//   :w saves there; :VimAnywhereDownload saves a copy to the downloads folder.
+//   :w saves there; :VimOnlineDownload saves a copy to the downloads folder.
 
 import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
@@ -247,7 +247,7 @@ export class FileManager {
   /** Let Neovim reload buffers that were waiting for these mounts (see session.lua). */
   private async markReconnected(mounts: string[]): Promise<void> {
     await this.nvim.lua(
-      'if VimAnywhere and VimAnywhere.session then VimAnywhere.session.reconnected(...) end',
+      'if Vim Online and VimOnline.session then VimOnline.session.reconnected(...) end',
       [mounts],
     );
     await this.nvim.request('nvim_command', ['silent! checktime']);
@@ -357,7 +357,7 @@ async function topLevelEntryNames(dir: FileSystemDirectoryEntry): Promise<string
 
 /**
  * Before Neovim starts: read every disk link we still have permission for.
- * The rest wait for :VimAnywhereReconnect (a permission prompt needs a click).
+ * The rest wait for :VimOnlineReconnect (a permission prompt needs a click).
  */
 export async function preloadDiskLinks(links: DiskLinks): Promise<{ entries: PreloadEntry[]; pending: DiskLink[] }> {
   const entries: PreloadEntry[] = [];

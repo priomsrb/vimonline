@@ -1,6 +1,6 @@
-# VimAnywhere
+# Vim Online
 
-Real Neovim in the browser, compiled to WebAssembly.
+Real Neovim in the browser, compiled to WebAssembly. It will live at [usevim.online](https://usevim.online).
 
 Planned features: drag & drop files, save back to disk (Chromium) or browser storage,
 session restore, `.vimrc` / `init.lua` support with automatic plugin install, optional PWA
@@ -11,14 +11,14 @@ offline, and can be installed as an app.
 
 ## Files
 
-- **Drag files or folders** onto the editor, or use `:VimAnywhereOpen` / `:VimAnywhereOpenFolder`.
+- **Drag files or folders** onto the editor, or use `:VimOnlineOpen` / `:VimOnlineOpenFolder`.
 - **Chrome/Edge:** they stay linked to your disk (under `/disk/` in Neovim) and `:w` saves back to the
   original. After a reload, Chrome may ask for permission again: click **Reconnect** or run
-  `:VimAnywhereReconnect`.
+  `:VimOnlineReconnect`.
 - **Firefox/Safari:** files are copied into browser storage (`~/files/`) and `:w` saves there. Use
-  `:VimAnywhereDownload` to save a copy to your computer.
+  `:VimOnlineDownload` to save a copy to your computer.
 - Everything under `~` (your config, plugins, files saved in the browser) is kept between visits.
-- `:VimAnywhereSaveAs` saves the current buffer to a new file on your computer.
+- `:VimOnlineSaveAs` saves the current buffer to a new file on your computer.
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
 
 ## Your config
@@ -27,21 +27,21 @@ Drop your `.vimrc`, `init.vim`, `init.lua` or your whole `nvim/` (or `.vim/`) fo
 and choose **Apply and restart**. Your previous config is kept as a `*.backup-<date>` copy.
 Windows configs work too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
 
-- `:VimAnywhereConfig` edits it; `:VimAnywhereConfigRemove` removes it (with a backup).
-- If your config breaks startup, VimAnywhere offers **safe mode** (`?safe`): it starts without your
+- `:VimOnlineConfig` edits it; `:VimOnlineConfigRemove` removes it (with a backup).
+- If your config breaks startup, Vim Online offers **safe mode** (`?safe`): it starts without your
   config so you can fix it.
 
 ## Plugins
 
 Plugins are downloaded from GitHub straight from your browser, with no git and no server in between.
 
-- **lazy.nvim, packer, paq**: your plugin manager runs as usual. VimAnywhere stands in for `git`.
+- **lazy.nvim, packer, paq**: your plugin manager runs as usual. Vim Online stands in for `git`.
 - **vim-plug and Vundle** are built in: `Plug`/`Plugin` lines, `:PlugInstall`, `:PlugUpdate`,
   `:PluginInstall` and the rest work as before. When you apply a config, its plugins are installed
   right away.
 - **Pathogen and `pack/`** plugins load from the `.vim` folder you drop in.
 - **Rate limit:** without a token, GitHub allows about 30 new plugins an hour. Set a token with
-  `:VimAnywhereGitHubToken` (it needs no permissions); it stays in your browser. Without one, plugins
+  `:VimOnlineGitHubToken` (it needs no permissions); it stays in your browser. Without one, plugins
   pinned in `lazy-lock.json` still install once the limit is used up; others may have to wait.
   Deployments with the refs Worker (see [worker/README.md](worker/README.md)) keep installing
   everything exactly; only commit messages are missing from lazy.nvim's log. The Worker also hands
@@ -51,7 +51,7 @@ Plugins are downloaded from GitHub straight from your browser, with no git and n
   `:TSInstall`), and plugins hosted outside GitHub. Downloads have no git history.
 - `fd` and `rg` are built in (in Lua), so pickers (snacks.nvim's and telescope's Find File and
   Find Text) and grug-far's search and replace work. Terminals open, but there's no shell to run.
-- This Neovim uses Lua 5.1 rather than LuaJIT. VimAnywhere fills in the LuaJIT features plugins usually
+- This Neovim uses Lua 5.1 rather than LuaJIT. Vim Online fills in the LuaJIT features plugins usually
   need, including `goto continue` in loops, but other uses of `goto` and LuaJIT's ffi won't load.
 - **Icons:** Nerd Font icons work without installing anything: if your fonts don't have them, they
   come from "Symbols Nerd Font Mono", downloaded once from jsDelivr (1.3 MB) after startup and kept
@@ -61,21 +61,21 @@ Plugins are downloaded from GitHub straight from your browser, with no git and n
 
 Your windows, tabs, open files, cursor positions, command history, undo history and even unsaved
 changes come back when you reopen the page. They're saved every few seconds and when the tab is hidden.
-`:VimAnywhereForgetSession` starts over.
+`:VimOnlineForgetSession` starts over.
 
 ## Keys the browser keeps
 
-In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. VimAnywhere gives you:
+In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. Vim Online gives you:
 
-- **Alt+W / Alt+T / Alt+N** as stand-ins (change with `let g:vimanywhere_key_aliases = {...}`,
+- **Alt+W / Alt+T / Alt+N** as stand-ins (change with `let g:vimonline_key_aliases = {...}`,
   or `{}` to turn them off).
-- **F11** or `:VimAnywhereFullscreen`: fullscreen with Keyboard Lock (Chrome/Edge), where every key
+- **F11** or `:VimOnlineFullscreen`: fullscreen with Keyboard Lock (Chrome/Edge), where every key
   reaches Neovim. Hold Esc to leave.
 - **Install as an app** (Chrome/Edge): every key reaches Neovim without fullscreen.
-- `:VimAnywhereKeys` explains what applies right now.
+- `:VimOnlineKeys` explains what applies right now.
 
 If Ctrl+W does close the tab, reopen it: your session and unsaved changes come back. The browser only
-asks "Leave site?" when something would be lost. `let g:vimanywhere_confirm_close = 1` makes it always ask
+asks "Leave site?" when something would be lost. `let g:vimonline_confirm_close = 1` makes it always ask
 in a normal tab, `0` never.
 
 ## Copy and paste
@@ -89,29 +89,29 @@ in a normal tab, `0` never.
 - Otherwise the keys do what they do in Vim: Ctrl+C interrupts, Ctrl+V in normal mode starts a visual
   block. In insert mode, Ctrl+Q inserts the next key literally (what Ctrl+V does in Vim).
 
-`let g:vimanywhere_clipboard_shortcuts = 0` leaves Ctrl/Cmd+C/X/V to Neovim (Ctrl+Shift+V still pastes).
+`let g:vimonline_clipboard_shortcuts = 0` leaves Ctrl/Cmd+C/X/V to Neovim (Ctrl+Shift+V still pastes).
 The `+` and `*` registers always use the system clipboard, so `"+y` and `"+p` work either way.
 
 ## Smooth scrolling
 
 Scrolling (`Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`, `j`/`k` at the edge, the mouse wheel) glides instead
-of jumping. Only the picture moves; Neovim itself scrolls instantly. `let g:vimanywhere_smooth_scroll = 0`
+of jumping. Only the picture moves; Neovim itself scrolls instantly. `let g:vimonline_smooth_scroll = 0`
 turns it off, any other number sets how long a scroll takes in ms (default 200). It's off by default
 when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, `G`, searches) don't animate.
 
 ## Scrollbars
 
 Each window gets a thin scrollbar on its right edge that shows while it scrolls or when you point at it.
-Drag it to scroll, or click above or below it to page up or down. `let g:vimanywhere_scrollbar = 0` hides them.
+Drag it to scroll, or click above or below it to page up or down. `let g:vimonline_scrollbar = 0` hides them.
 
 ## Padding
 
 There's a 6px margin left and right of the text (none above or below). It takes the background colour of
 the cells next to it, so a statusline or cursorline runs out to the window edge; the few pixels left over
 when the window isn't a whole number of characters do the same.
-Change it with `g:vimanywhere_padding`, in px: a number sets every side (`0` removes it), and a dict sets
-some sides, e.g. `let g:vimanywhere_padding = {'top': 4, 'bottom': 4}` (the others keep their defaults).
-`let g:vimanywhere_padding_follow_cells = 0` paints it in your colorscheme's background instead.
+Change it with `g:vimonline_padding`, in px: a number sets every side (`0` removes it), and a dict sets
+some sides, e.g. `let g:vimonline_padding = {'top': 4, 'bottom': 4}` (the others keep their defaults).
+`let g:vimonline_padding_follow_cells = 0` paints it in your colorscheme's background instead.
 Both take effect as soon as you assign them.
 
 ## Font
@@ -122,11 +122,11 @@ your computer. `linespace` adds px between lines.
 
 **Ctrl +** / **Ctrl -** (**Cmd** on macOS), Ctrl + mouse wheel and trackpad pinch change the size, and
 **Ctrl 0** goes back to the size your config sets. The zoom is kept across reloads in this browser, and
-`:set guifont?` shows it. `let g:vimanywhere_zoom_keys = 0` leaves those keys to Neovim and the browser.
+`:set guifont?` shows it. `let g:vimonline_zoom_keys = 0` leaves those keys to Neovim and the browser.
 
 On phones and tablets a row of extra keys sits above the on-screen keyboard: **Esc**, **Ctrl**, **Tab** and
 the symbols phone keyboards hide. Tap **Ctrl** and the next key gets Ctrl (Ctrl, w is `<C-w>`); double-tap
-it to keep it on until you tap it again. `let g:vimanywhere_mobile_keys = 1` shows the row everywhere, `0`
+it to keep it on until you tap it again. `let g:vimonline_mobile_keys = 1` shows the row everywhere, `0`
 never (the default, `'auto'`, shows it on touch devices until a hardware keyboard's Esc or Ctrl is used).
 Drag with one finger to scroll the window under it (sideways too, with `nowrap`); tap to move the cursor;
 long-press to select a word, or long-press and drag to select more (then Copy, Cut or Paste; long-press a selection to get them again); pinch to
@@ -134,9 +134,9 @@ change the font size.
 
 ## Install and offline
 
-- **Install** (Chrome/Edge) with `:VimAnywhereInstall`, the **Install app** button in the keys hint, or
+- **Install** (Chrome/Edge) with `:VimOnlineInstall`, the **Install app** button in the keys hint, or
   the browser's own install icon. It's never required. The app window gets every key, and you can
-  open text files with it from your file manager ("Open with VimAnywhere"); they stay linked to disk.
+  open text files with it from your file manager ("Open with Vim Online"); they stay linked to disk.
 - **Offline:** the first visit downloads about 3.5 MB to start. The rest of Neovim's runtime files (syntax,
   help, …, about 6 MB) are fetched as they're used and in the background, then everything is cached and
   starts without a network connection. Plugin downloads still need one.
@@ -170,5 +170,5 @@ The first `npm run dev`/`build` downloads Neovim's latest nightly wasm build (ab
 
 ## License
 
-[MIT](LICENSE). The Neovim build that VimAnywhere downloads and serves is Neovim's own, under the
+[MIT](LICENSE). The Neovim build that Vim Online downloads and serves is Neovim's own, under the
 [Apache 2.0 and Vim licenses](https://github.com/neovim/neovim/blob/master/LICENSE.txt).

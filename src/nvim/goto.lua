@@ -1,4 +1,4 @@
--- VimAnywhere: LuaJIT/Lua 5.2 code that PUC Lua 5.1 can't run as written: `goto continue`, and
+-- Vim Online: LuaJIT/Lua 5.2 code that PUC Lua 5.1 can't run as written: `goto continue`, and
 -- iterators that yield (see rewrite_for below).
 --
 --

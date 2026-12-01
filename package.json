@@ -1,12 +1,12 @@
 {
-  "name": "vimanywhere",
+  "name": "vimonline",
   "version": "0.1.0",
   "private": true,
   "description": "Real Neovim in the browser, compiled to WebAssembly",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/priomsrb/vimanywhere.git"
+    "url": "git+https://github.com/priomsrb/vimonline.git"
   },
   "type": "module",
   "scripts": {

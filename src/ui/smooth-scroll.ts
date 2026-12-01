@@ -7,7 +7,7 @@
 //
 // `grid_scroll` is also how Neovim inserts and deletes lines (`dd`, `o`), so a scroll is only
 // animated when Neovim said that window's top line changed in the same redraw
-// (`vimanywhere_scrolled`, sent from bootstrap.lua).
+// (`vimonline_scrolled`, sent from bootstrap.lua).
 
 export interface CellRect {
   top: number;

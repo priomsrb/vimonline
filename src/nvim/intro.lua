@@ -1,9 +1,9 @@
--- VimAnywhere's start screen, in place of Neovim's :intro.
+-- Vim Online's start screen, in place of Neovim's :intro.
 --
 -- Drawn as virtual lines under the first line of the empty startup buffer, so the buffer itself
 -- stays empty and unmodified: typing, opening a file or splitting the window clears it, like
 -- Neovim's own intro. Shown automatically only in the user's own profile, without a config (a
--- config's dashboard or setup wins), when nothing was opened or restored. :VimAnywhereIntro shows it
+-- config's dashboard or setup wins), when nothing was opened or restored. :VimOnlineIntro shows it
 -- again anywhere.
 --
 -- opts (from the page): auto (show at startup), mac, keyboard_lock, site (host + base path).
@@ -11,12 +11,12 @@
 local opts = ... or {}
 local api = vim.api
 
-_G.VimAnywhere = _G.VimAnywhere or {}
+_G.VimOnline = _G.VimOnline or {}
 local M = {}
-VimAnywhere.intro = M
+VimOnline.intro = M
 
-local ns = api.nvim_create_namespace('vimanywhere.intro')
-local group = api.nvim_create_augroup('vimanywhere.intro', { clear = true })
+local ns = api.nvim_create_namespace('vimonline.intro')
+local group = api.nvim_create_augroup('vimonline.intro', { clear = true })
 
 --- The screen as rows of { text, highlight } chunks; `center` rows are centered on their own,
 --- the others are aligned as one block.
@@ -31,7 +31,7 @@ local function content()
   end
   local function note(text) rows[#rows + 1] = { { '  ' .. text, 'Comment' } } end
 
-  center('VimAnywhere', 'Title')
+  center('Vim Online', 'Title')
   center('Neovim in your browser', 'Comment')
   blank()
   heading('Keys')
@@ -39,11 +39,11 @@ local function content()
   item(mod .. '+C / X / V', 'copy, cut, paste with the system clipboard')
   blank()
   heading('Commands')
-  item(':VimAnywhereOpen', 'open files from your computer', 'Identifier')
-  item(':VimAnywhereOpenFolder', 'open a folder from your computer', 'Identifier')
-  item(':VimAnywhereInstall', 'install as an app: every key works', 'Identifier')
-  item(':VimAnywhere<Tab>', 'all the commands', 'Identifier')
-  item(':help vimanywhere', 'how VimAnywhere works', 'Identifier')
+  item(':VimOnlineOpen', 'open files from your computer', 'Identifier')
+  item(':VimOnlineOpenFolder', 'open a folder from your computer', 'Identifier')
+  item(':VimOnlineInstall', 'install as an app: every key works', 'Identifier')
+  item(':VimOnline<Tab>', 'all the commands', 'Identifier')
+  item(':help vimonline', 'how Vim Online works', 'Identifier')
   blank()
   heading('Notes')
   note('Drop files or folders here to open them.')
@@ -167,7 +167,7 @@ function M.show()
   api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, { group = group, callback = draw })
 end
 
-api.nvim_create_user_command('VimAnywhereIntro', M.show, { desc = 'Show the VimAnywhere start screen' })
+api.nvim_create_user_command('VimOnlineIntro', M.show, { desc = 'Show the Vim Online start screen' })
 
 local function has_config()
   local dir = vim.fn.stdpath('config')

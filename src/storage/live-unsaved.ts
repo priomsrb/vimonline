@@ -1,14 +1,14 @@
 // A live copy of Neovim's unsaved buffers, kept on the page so it can be saved synchronously
 // when the page is left. (A save that has to go through Neovim can't finish during unload.)
-// Fed by session.lua's 'vimanywhere_unsaved' notifications; read back at the next startup.
+// Fed by session.lua's 'vimonline_unsaved' notifications; read back at the next startup.
 
 import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
 import { profileKey } from './profile';
 
-const KEY = profileKey('vimanywhere.liveUnsaved');
-/** Where session.lua looks for it (stdpath('state')/vimanywhere/live.json). */
-const LIVE_PATH = '/home/user/.local/state/nvim/vimanywhere/live.json';
+const KEY = profileKey('vimonline.liveUnsaved');
+/** Where session.lua looks for it (stdpath('state')/vimonline/live.json). */
+const LIVE_PATH = '/home/user/.local/state/nvim/vimonline/live.json';
 
 interface LiveBuffer {
   name: string;
@@ -21,7 +21,7 @@ export class LiveUnsaved {
   private restored = false;
 
   constructor(nvim: NvimClient) {
-    nvim.on('vimanywhere_unsaved', (args) => this.apply(args));
+    nvim.on('vimonline_unsaved', (args) => this.apply(args));
   }
 
   /** The copy written when the page was last left, as a file to preload for session.lua. */

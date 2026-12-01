@@ -89,19 +89,19 @@ export interface StartupWatchOptions {
 
 /**
  * Watch for a config that errors or hangs during startup. Neovim loads the config after the UI
- * attaches and announces VimEnter via 'vimanywhere_ready'.
+ * attaches and announces VimEnter via 'vimonline_ready'.
  */
 export function watchStartup(editor: Editor, opts: StartupWatchOptions): void {
   if (opts.safeMode) return;
   let ready = false;
-  editor.nvim.on('vimanywhere_startup_error', ([msg]) => {
+  editor.nvim.on('vimonline_startup_error', ([msg]) => {
     if (opts.expectErrors?.()) return;
     opts.offerSafeMode(
       `Your config reported errors while starting (the last one: ${String(msg)}). See :messages for all of them. ` +
         'Often these are harmless, such as Vim-only options.',
     );
   });
-  editor.nvim.on('vimanywhere_ready', () => { ready = true; });
+  editor.nvim.on('vimonline_ready', () => { ready = true; });
 
   const check = async () => {
     if (ready) return;

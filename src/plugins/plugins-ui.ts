@@ -5,7 +5,7 @@ import { showDialog } from '../ui/dialog';
 import type { Hint } from '../ui/hint';
 import type { PluginService } from './plugins';
 
-const INSTALL_AFTER_RESTART = 'vimanywhere.installPlugins';
+const INSTALL_AFTER_RESTART = 'vimonline.installPlugins';
 
 const COMMANDS: Record<string, string> = { plug: 'PlugInstall', vundle: 'PluginInstall' };
 const LABELS: Record<string, string> = { plug: 'vim-plug', vundle: 'Vundle' };
@@ -118,7 +118,7 @@ export function watchMissingPlugins(
       setTimeout(() => void restart(), 1200);
     }
   };
-  editor.nvim.on('vimanywhere_ready', () => {
+  editor.nvim.on('vimonline_ready', () => {
     ready = true;
     // Configs often run :PlugInstall themselves on VimEnter; give them a moment first.
     setTimeout(act, 600);

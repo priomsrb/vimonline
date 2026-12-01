@@ -10,7 +10,7 @@
 // Powerline separators don't come from it: the renderer draws them to fill the cell.
 
 /** The family name the renderer's font list uses (see DEFAULT_FONT). */
-export const SYMBOLS_FAMILY = 'VimAnywhere Nerd Symbols';
+export const SYMBOLS_FAMILY = 'Vim Online Nerd Symbols';
 
 /** Versioned, so it never changes. scripts/vite-sw.mjs reads this line for the service worker. */
 export const SYMBOLS_FONT_URL = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf';
@@ -31,7 +31,7 @@ export function loadSymbolsFont(): Promise<boolean> {
       return true;
     },
     (e: unknown) => {
-      console.warn('[vimanywhere] Nerd Font symbols unavailable (icons show as blocks):', e);
+      console.warn('[vimonline] Nerd Font symbols unavailable (icons show as blocks):', e);
       return false;
     },
   );

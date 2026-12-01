@@ -2,7 +2,7 @@
 
 import type { Progress, ProgressTask } from '../ui/progress';
 
-const RELOADED_KEY = 'vimanywhere.isolationReload';
+const RELOADED_KEY = 'vimonline.isolationReload';
 /** Wait this long after startup before downloading the rest of Neovim's runtime in the background. */
 const WARM_DELAY_MS = 5000;
 
@@ -94,7 +94,7 @@ let installEvent: BeforeInstallPromptEvent | null = null;
 const installListeners = new Set<() => void>();
 
 // Chromium fires this when the app can be installed. We never prompt on our own: the event is kept
-// for the install button in the keys hint and :VimAnywhereInstall.
+// for the install button in the keys hint and :VimOnlineInstall.
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installEvent = e as BeforeInstallPromptEvent;
@@ -124,7 +124,7 @@ export const install = {
   },
 };
 
-// --- Files opened with the installed app ("Open with VimAnywhere") ------------------------
+// --- Files opened with the installed app ("Open with Vim Online") ------------------------
 
 interface LaunchParams {
   files: readonly FileSystemHandle[];

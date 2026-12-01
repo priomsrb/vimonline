@@ -1,4 +1,4 @@
--- VimAnywhere: running programs, for plugin managers.
+-- Vim Online: running programs, for plugin managers.
 --
 -- There are no programs in the browser, and starting one never finishes: uv.spawn "succeeds" but
 -- never exits, so vim.system():wait() hangs Neovim. This replaces the ways Lua code starts
@@ -12,20 +12,20 @@
 -- Runs right after bootstrap.lua, before the user's config.
 
 local chan, plug_vim, search_lua, goto_lua = ...
-local search = assert(loadstring(search_lua, '@vimanywhere/search.lua'))()
-local goto51 = assert(loadstring(goto_lua, '@vimanywhere/goto.lua'))()
+local search = assert(loadstring(search_lua, '@vimonline/search.lua'))()
+local goto51 = assert(loadstring(goto_lua, '@vimonline/goto.lua'))()
 local rewrite_goto = goto51.goto_continue
 local uv = vim.uv
-_G.VimAnywhere = _G.VimAnywhere or {}
+_G.VimOnline = _G.VimOnline or {}
 local M = {}
-VimAnywhere.proc = M
+VimOnline.proc = M
 
 -- This Neovim is built with PUC Lua 5.1, not LuaJIT. Many plugins only use LuaJIT to ask for the
 -- OS (jit.os), and lazy.nvim refuses to start without `jit` and a loadable `ffi`. Provide both;
 -- ffi calls fail, so code that tries ffi first falls back (lazy.nvim's startup timer does).
 if not jit then
   _G.jit = {
-    version = 'LuaJIT 2.1 (VimAnywhere stand-in: this is PUC Lua 5.1)',
+    version = 'LuaJIT 2.1 (Vim Online stand-in: this is PUC Lua 5.1)',
     version_num = 20100,
     os = 'Linux',
     arch = 'wasm32',
@@ -37,7 +37,7 @@ if not jit then
   }
   package.preload.ffi = function()
     local function unavailable()
-      error("VimAnywhere: LuaJIT's ffi isn't available (this Neovim uses PUC Lua 5.1)", 2)
+      error("Vim Online: LuaJIT's ffi isn't available (this Neovim uses PUC Lua 5.1)", 2)
     end
     -- Declarations succeed (cdef only describes C types); calling into C fails. Plugins declare
     -- first and then try the call in pcall, falling back to Lua (plenary.nvim does, unguarded cdef).
@@ -138,7 +138,7 @@ end
 -- "\x1b" escapes can't be added: plugins using it fail to load.)
 table.unpack = table.unpack or unpack
 table.pack = table.pack or function(...) return { n = select('#', ...), ... } end
-if not jit.version:find('^LuaJIT 2%.1 %(VimAnywhere') then
+if not jit.version:find('^LuaJIT 2%.1 %(Vim Online') then
   -- Real LuaJIT: nothing more to do.
 else
   local load51, loadfile51, xpcall51, format51, log51, rep51 = load, loadfile, xpcall, string.format, math.log, string.rep
@@ -208,7 +208,7 @@ else
   -- vim.loader keeps compiled modules: drop what it compiled before these rewrites existed (or
   -- changed), so those modules are read again through loadfile above.
   do
-    local stamp = vim.fn.stdpath('cache') .. '/vimanywhere-lua51-rewrites-2'
+    local stamp = vim.fn.stdpath('cache') .. '/vimonline-lua51-rewrites-2'
     if vim.fn.filereadable(stamp) == 0 then
       vim.fn.delete(vim.fn.stdpath('cache') .. '/luac', 'rf')
       vim.fn.mkdir(vim.fn.stdpath('cache'), 'p')
@@ -282,7 +282,7 @@ else
 end
 
 local function notify(event, ...)
-  vim.rpcnotify(chan, 'vimanywhere_' .. event, ...)
+  vim.rpcnotify(chan, 'vimonline_' .. event, ...)
 end
 
 --- Split a shell command line into words (quotes and backslashes only).
@@ -372,8 +372,8 @@ local function unavailable(words)
     untold = {}
     local list = #names == 1 and names[1]
       or table.concat(names, ', ', 1, #names - 1) .. ' and ' .. names[#names]
-    VimAnywhere.notify(
-      ("VimAnywhere: %s %s available in the browser (there are no programs here; only git, fd and rg are emulated)."):format(
+    VimOnline.notify(
+      ("Vim Online: %s %s available in the browser (there are no programs here; only git, fd and rg are emulated)."):format(
         list, #names == 1 and "isn't" or "aren't"
       ),
       vim.log.levels.WARN
@@ -404,7 +404,7 @@ end
 local function git_args(words)
   local args = vim.list_slice(words, 2)
   local sha = lazy_locked_commit(args)
-  if sha then table.insert(args, 2, '--vimanywhere-commit=' .. sha) end
+  if sha then table.insert(args, 2, '--vimonline-commit=' .. sha) end
   return args
 end
 
@@ -448,7 +448,7 @@ end
 --- Run git and wait for it (blocks Neovim; the page keeps working), or a Lua program.
 local function run_sync(words, cwd)
   if program(words) ~= 'git' then return run_lua(words, cwd) end
-  return vim.rpcrequest(chan, 'vimanywhere_git_sync', git_args(words), cwd or uv.cwd())
+  return vim.rpcrequest(chan, 'vimonline_git_sync', git_args(words), cwd or uv.cwd())
 end
 
 local function lines(s)
@@ -585,7 +585,7 @@ vim.fn.jobstart = function(cmd, opts)
     local ok, chan = pcall(vim.api.nvim_open_term, 0, {})
     if ok and chan and chan > 0 then
       local name = program(words) ~= '' and program(words) or 'a shell'
-      vim.api.nvim_chan_send(chan, ("VimAnywhere: there's no %s here: the browser can't run programs.\r\n"
+      vim.api.nvim_chan_send(chan, ("Vim Online: there's no %s here: the browser can't run programs.\r\n"
         .. 'Only git, fd and rg are emulated, for plugins.\r\n'):format(name == 'sh' and 'shell' or ('`' .. name .. '`')))
       return chan
     end
@@ -831,7 +831,7 @@ local patches = {
   ['mason-registry'] = function(m)
     m.refresh = function() end
     m.update = function(cb)
-      if cb then vim.schedule(function() cb(false, "VimAnywhere: Mason can't download tools in the browser") end) end
+      if cb then vim.schedule(function() cb(false, "Vim Online: Mason can't download tools in the browser") end) end
     end
   end,
 }
@@ -1177,12 +1177,12 @@ end
 -- Plugin installs for vim-plug and Vundle (see plug.vim) ---------------------------------------
 
 local P = {}
-VimAnywhere.plugins = P
+VimOnline.plugins = P
 local installs = {}
 local next_install = 0
 
 --- Ask the page to install/update plugins. specs: { name, url, dir, branch, tag, commit, update }.
---- Calls the Vimscript function VimAnywherePluginsDone(manager, results) when finished.
+--- Calls the Vimscript function VimOnlinePluginsDone(manager, results) when finished.
 function P.install(manager, specs, sync)
   next_install = next_install + 1
   local id = next_install
@@ -1192,7 +1192,7 @@ function P.install(manager, specs, sync)
   if job.sync then
     vim.wait(30 * 60 * 1000, function() return job.results ~= nil end, 20)
     installs[id] = nil
-    if job.results then vim.fn.VimAnywherePluginsDone(manager, job.results) end
+    if job.results then vim.fn.VimOnlinePluginsDone(manager, job.results) end
   end
   return 0
 end
@@ -1205,7 +1205,7 @@ function P.done(id, results)
   if job.sync then return end -- P.install finishes it
   installs[id] = nil
   vim.schedule(function()
-    vim.fn.VimAnywherePluginsDone(job.manager, results)
+    vim.fn.VimOnlinePluginsDone(job.manager, results)
   end)
 end
 
@@ -1218,7 +1218,7 @@ end
 -- vim-plug / Vundle stand-ins -------------------------------------------------------------------
 
 do
-  local root = '/vimanywhere/autoload'
+  local root = '/vimonline/autoload'
   local function wrappers(names)
     local out = {}
     for fn, target in pairs(names) do
@@ -1228,16 +1228,16 @@ do
     return table.concat(out, '\n') .. '\n'
   end
   local files = {
-    ['vimanywhere/plug.vim'] = plug_vim,
+    ['vimonline/plug.vim'] = plug_vim,
     ['plug.vim'] = wrappers({
-      ['plug#begin'] = 'vimanywhere#plug#plug_begin', ['plug#'] = 'vimanywhere#plug#plug_add',
-      ['plug#end'] = 'vimanywhere#plug#plug_end', ['plug#load'] = 'vimanywhere#plug#plug_load',
+      ['plug#begin'] = 'vimonline#plug#plug_begin', ['plug#'] = 'vimonline#plug#plug_add',
+      ['plug#end'] = 'vimonline#plug#plug_end', ['plug#load'] = 'vimonline#plug#plug_load',
     }),
     ['vundle.vim'] = wrappers({
-      ['vundle#begin'] = 'vimanywhere#plug#vundle_begin', ['vundle#rc'] = 'vimanywhere#plug#vundle_rc',
-      ['vundle#end'] = 'vimanywhere#plug#vundle_end',
+      ['vundle#begin'] = 'vimonline#plug#vundle_begin', ['vundle#rc'] = 'vimonline#plug#vundle_rc',
+      ['vundle#end'] = 'vimonline#plug#vundle_end',
     }),
-    ['vundle/config.vim'] = wrappers({ ['vundle#config#bundle'] = 'vimanywhere#plug#vundle_bundle' }),
+    ['vundle/config.vim'] = wrappers({ ['vundle#config#bundle'] = 'vimonline#plug#vundle_bundle' }),
   }
   for rel, text in pairs(files) do
     local path = root .. '/' .. rel
@@ -1246,7 +1246,7 @@ do
     f:write(text)
     f:close()
   end
-  for _, rel in ipairs({ 'vimanywhere/plug.vim', 'plug.vim', 'vundle.vim', 'vundle/config.vim' }) do
+  for _, rel in ipairs({ 'vimonline/plug.vim', 'plug.vim', 'vundle.vim', 'vundle/config.vim' }) do
     vim.cmd.source(vim.fn.fnameescape(root .. '/' .. rel))
   end
 end

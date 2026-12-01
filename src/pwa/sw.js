@@ -1,5 +1,5 @@
 // @ts-nocheck
-// VimAnywhere service worker. Not bundled: scripts/vite-sw.mjs copies it to dist/sw.js at build
+// Vim Online service worker. Not bundled: scripts/vite-sw.mjs copies it to dist/sw.js at build
 // time and fills in the __PLACEHOLDERS__ (file lists and cache versions).
 //
 // It does two jobs:
@@ -8,7 +8,7 @@
 //    runtime files (nvim/lazy/, ~6 MB in ~2000 files) are cached when Neovim first reads one, and
 //    the page asks for the rest to be fetched in the background once it's running ('warm' message).
 // 2. Cross-origin isolation: Neovim needs SharedArrayBuffer, which needs the page served with
-//    COOP/COEP headers. Responses served from here get them added, so VimAnywhere also works on
+//    COOP/COEP headers. Responses served from here get them added, so Vim Online also works on
 //    static hosts that can't set headers (after one reload; see src/pwa/pwa.ts).
 //
 // Only same-origin GETs are handled, plus one file: the Nerd Font symbols font (src/ui/symbols-font.ts)
@@ -17,13 +17,13 @@
 
 const SYMBOLS_FONT_URL = __SYMBOLS_FONT_URL__;
 // Versioned by its URL (a new font version is a new URL, and a new cache).
-const FONT_CACHE = 'vimanywhere-font-' + SYMBOLS_FONT_URL.split('@')[1].split('/')[0];
+const FONT_CACHE = 'vimonline-font-' + SYMBOLS_FONT_URL.split('@')[1].split('/')[0];
 const APP_FILES = __APP_FILES__;
 const NVIM_FILES = __NVIM_FILES__;
 const NVIM_LAZY_FILES = __NVIM_LAZY_FILES__;
 const NVIM_LAZY = new Set(NVIM_LAZY_FILES);
-const APP_CACHE = 'vimanywhere-app-__APP_VERSION__';
-const NVIM_CACHE = 'vimanywhere-nvim-__NVIM_VERSION__';
+const APP_CACHE = 'vimonline-app-__APP_VERSION__';
+const NVIM_CACHE = 'vimonline-nvim-__NVIM_VERSION__';
 const BASE = new URL('./', self.location.href).href;
 
 self.addEventListener('install', (event) => {
@@ -45,7 +45,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (name.startsWith('vimanywhere-') && name !== APP_CACHE && name !== NVIM_CACHE && name !== FONT_CACHE) {
+      if (name.startsWith('vimonline-') && name !== APP_CACHE && name !== NVIM_CACHE && name !== FONT_CACHE) {
         await caches.delete(name);
       }
     }

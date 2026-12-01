@@ -26,7 +26,7 @@ function hashOf(root, files) {
 export function serviceWorker({ source }) {
   let outDir = 'dist';
   return {
-    name: 'vimanywhere-sw',
+    name: 'vimonline-sw',
     apply: 'build',
     configResolved(config) {
       outDir = config.build.outDir;

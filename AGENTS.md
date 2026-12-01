@@ -4,7 +4,7 @@ Guidance for AI coding agents (and humans) working in this repo.
 
 ## What this is
 
-VimAnywhere: real Neovim compiled to WebAssembly, running in the browser, with a custom
+Vim Online: real Neovim compiled to WebAssembly, running in the browser, with a custom
 JS/TS frontend. We do **not** reimplement Vim — all editing logic is Neovim's.
 
 The plan and current status live in [TODO.md](TODO.md). Read it first, and keep it updated:
@@ -34,7 +34,7 @@ tick items off as they land, and add new items you discover.
   Anything sent over RPC must stay under `MAX_MESSAGE_BYTES` — split or hash big payloads.
 - **Sessions:** `src/nvim/session.lua` runs right after the bootstrap, before `nvim_ui_attach` (Neovim
   only loads the user's config and plugins once a UI attaches); it restores on VimEnter. Global
-  `VimAnywhere.session` is how the page calls in (`save`, `reconnected`).
+  `VimOnline.session` is how the page calls in (`save`, `reconnected`).
 - **Leaving the page:** nothing asynchronous finishes during unload, and anything that goes through
   Neovim is asynchronous. Data that must survive a reload has to already be on the page and be
   written synchronously in `pagehide`/`visibilitychange` (see `src/storage/live-unsaved.ts`).
@@ -46,9 +46,9 @@ tick items off as they land, and add new items you discover.
   and draws virtual lines in the empty startup buffer. Only automatic in the user's own profile without a
   config (`intro` editor option); its keys and commands list must follow changes to them.
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
-  `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
-  the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.
-  `src/nvim/vimanywhere.txt` is `:help vimanywhere` (installed by bootstrap.lua): keep it in step with
+  `rpcnotify(chan, 'vimonline_<event>', ...)` / `rpcrequest(chan, 'vimonline_<method>')`, defines
+  the `:VimOnline*` commands and `g:vimonline_*` settings. Use that prefix for anything new.
+  `src/nvim/vimonline.txt` is `:help vimonline` (installed by bootstrap.lua): keep it in step with
   new or changed commands, settings and user-visible behaviour, like the README.
 - **Profiles:** `/<owner>/<repo>` URLs try a config from GitHub in a separate profile
   (`src/storage/profile.ts`, `src/config/repo-config.ts`): its own IndexedDB database and its own
@@ -58,7 +58,7 @@ tick items off as they land, and add new items you discover.
   talk to storage APIs directly.
 - **Plugins:** `src/nvim/plugins.lua` (runs after bootstrap, before the user's config) replaces
   `vim.uv.spawn`, `vim.system`, `io.popen`, `termopen` and Lua's `vim.fn.jobstart/system`. `git`
-  goes to the page (`vimanywhere_git` notify / `vimanywhere_git_sync` request), `fd` and `rg` run
+  goes to the page (`vimonline_git` notify / `vimonline_git_sync` request), `fd` and `rg` run
   in Lua (`src/nvim/search.lua`, for pickers and grug-far), terminals show a message, and anything
   else fails as "not installed". Fake processes report from a libuv timer, so plenary's
   `Job:sync` (`vim.wait(…, fast_only)`) sees them; only git downloads stay asynchronous. It also
@@ -72,7 +72,7 @@ tick items off as they land, and add new items you discover.
   says which commit a branch or tag points at, and passes on GitHub's .tar.gz of a commit so a plugin
   is one download (`src/plugins/tar.ts` unpacks it; any failure falls back to file by file).
   `npm run dev` serves the Worker itself at `/__refs` (`scripts/vite-refs.ts`). Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
-  are replaced by `src/nvim/plug.vim`, which is sourced as `/vimanywhere/autoload/*.vim` (Vim requires
+  are replaced by `src/nvim/plug.vim`, which is sourced as `/vimonline/autoload/*.vim` (Vim requires
   `plug#begin` to live in `autoload/plug.vim`).
 - **PWA:** `public/manifest.webmanifest` + `src/pwa/sw.js` (plain JS, not bundled: `scripts/vite-sw.mjs`
   copies it to `dist/sw.js` after a build and fills in the file lists and cache versions). It caches the

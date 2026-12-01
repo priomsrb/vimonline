@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#14161b" />
-    <title>VimAnywhere</title>
+    <title>VimOnline</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -23,7 +23,7 @@
         try { profile = decodeURIComponent(profile); } catch {}
         profile = profile.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').toLowerCase();
         if (profile.split('/').length < 2) profile = '';
-        const key = 'vimanywhere.lastScreen' + (profile ? '@' + profile : '');
+        const key = 'vimonline.lastScreen' + (profile ? '@' + profile : '');
         const saved = JSON.parse(localStorage.getItem(key) || 'null');
         const bg = saved && !/[?&]fresh\b/.test(location.search) && saved.screen.colors[1];
         if (typeof bg === 'number') {

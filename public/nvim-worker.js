@@ -328,7 +328,7 @@ function installRuntime(runtime) {
           post({ type: 'lazy-fetch', path, loading: false });
         }
         lazyLoaded++;
-        if (self.VIMANYWHERE_LOG_LAZY) log(`lazy load #${lazyLoaded}: ${path}`);
+        if (self.VIMONLINE_LOG_LAZY) log(`lazy load #${lazyLoaded}: ${path}`);
         setContents(node, data);
         node.usedBytes = data.length;
         return data;
@@ -343,7 +343,7 @@ async function start(msg) {
   ringState = new Int32Array(msg.ring, 0, 3);
   ringData = new Uint8Array(msg.ring, RING_HEADER_BYTES);
   // @ts-ignore
-  self.VIMANYWHERE_LOG_LAZY = msg.logLazy;
+  self.VIMONLINE_LOG_LAZY = msg.logLazy;
   // Everything Neovim needs to start is fetched in parallel. Without startup.json (an older
   // public/nvim/) there's no total, so no progress is reported.
   const sizes = fetch(NVIM_BASE + 'startup.json').then((r) => (r.ok ? r.json() : null)).then((j) => {

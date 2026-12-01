@@ -7,7 +7,7 @@ import { prefGet, prefRemove, prefSet } from './prefs';
 import { profileKey } from './profile';
 
 /** index.html reads it too, before the app loads (background colour, no "Loading…"). */
-const KEY = profileKey('vimanywhere.lastScreen');
+const KEY = profileKey('vimonline.lastScreen');
 const VERSION = 1;
 
 export interface LastScreen {
@@ -16,7 +16,7 @@ export interface LastScreen {
   guifont: string;
   linespace: number;
   padding: { top: number; right: number; bottom: number; left: number };
-  /** g:vimanywhere_padding_follow_cells */
+  /** g:vimonline_padding_follow_cells */
   followCells: boolean;
   title: string;
 }

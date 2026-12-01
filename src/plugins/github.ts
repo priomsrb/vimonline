@@ -47,8 +47,8 @@ export class GitError extends Error {}
 export class NotFound extends GitError {}
 class RateLimited extends Error {}
 
-const TOKEN_KEY = 'vimanywhere.githubToken';
-const DEFAULT_BRANCHES_KEY = 'vimanywhere.defaultBranches';
+const TOKEN_KEY = 'vimonline.githubToken';
+const DEFAULT_BRANCHES_KEY = 'vimonline.defaultBranches';
 
 /** github.com URLs in their usual forms (https, ssh, git@). */
 export function parseGitHubUrl(url: string): RepoId | null {
@@ -84,7 +84,7 @@ export async function contentHash(data: Uint8Array): Promise<string> {
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 
 /**
- * VimAnywhere's refs Worker (worker/), set at build time. Once GitHub's API limit is used up, it
+ * Vim Online's refs Worker (worker/), set at build time. Once GitHub's API limit is used up, it
  * says which commit a branch or tag points at, so downloads stay exact. Unset: not used.
  */
 const REFS_URL = String(import.meta.env.VITE_GIT_REFS_URL ?? '').replace(/\/+$/, '') || null;
@@ -186,7 +186,7 @@ export class GitHub {
       throw new RateLimited();
     }
     if (res.status === 401) {
-      throw new GitError('GitHub rejected your token. Set a new one with :VimAnywhereGitHubToken.');
+      throw new GitError('GitHub rejected your token. Set a new one with :VimOnlineGitHubToken.');
     }
     if (res.status === 404 || res.status === 422) throw new NotFound(`not found on GitHub: ${path}`);
     throw new GitError(`GitHub API error ${res.status} for ${path}`);
@@ -220,7 +220,7 @@ export class GitHub {
     }
     throw new GitError(
       `can't find the default branch of ${r.owner}/${r.repo}: GitHub's rate limit is used up ` +
-        '(set a token with :VimAnywhereGitHubToken)',
+        '(set a token with :VimOnlineGitHubToken)',
     );
   }
 
@@ -245,7 +245,7 @@ export class GitHub {
       if (FULL_SHA.test(ref)) return this.bareCommit(r, ref.toLowerCase());
       if (/^[0-9a-f]{7,39}$/i.test(ref)) {
         throw new GitError(
-          `can't look up commit ${ref}: GitHub's rate limit is used up (set a token with :VimAnywhereGitHubToken)`,
+          `can't look up commit ${ref}: GitHub's rate limit is used up (set a token with :VimOnlineGitHubToken)`,
         );
       }
       // The refs Worker knows the exact commit of a branch or tag.
@@ -271,7 +271,7 @@ export class GitHub {
     if (verify) await this.jsdelivrList(r, sha).catch(() => {
       throw new GitError(
         `can't look up commit ${sha} in ${r.owner}/${r.repo}: GitHub's rate limit is used up ` +
-          "and jsDelivr doesn't have it (set a token with :VimAnywhereGitHubToken)",
+          "and jsDelivr doesn't have it (set a token with :VimOnlineGitHubToken)",
       );
     });
     return { sha, date: new Date().toISOString(), subject: NO_DETAILS_SUBJECT, author: '' };
@@ -319,7 +319,7 @@ export class GitHub {
     } catch (e) {
       this.refsCache.delete(key);
       if (e instanceof NotFound) throw e;
-      console.warn(`[vimanywhere] refs lookup for ${key} failed:`, e);
+      console.warn(`[vimonline] refs lookup for ${key} failed:`, e);
       return undefined;
     }
   }
@@ -354,7 +354,7 @@ export class GitHub {
       return files;
     } catch (e) {
       this.archiveFailures++;
-      console.warn(`[vimanywhere] archive of ${r.owner}/${r.repo}@${sha} failed, downloading files one by one:`, e);
+      console.warn(`[vimonline] archive of ${r.owner}/${r.repo}@${sha} failed, downloading files one by one:`, e);
       return null;
     }
   }
@@ -419,7 +419,7 @@ export class GitHub {
     const when = until ? ` until ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
     return new GitError(
       `jsDelivr's copy of ${r.owner}/${r.repo} '${ref}' is out of date, and GitHub's rate limit is used up${when} ` +
-        '(set a token with :VimAnywhereGitHubToken, or try again later)',
+        '(set a token with :VimOnlineGitHubToken, or try again later)',
     );
   }
 

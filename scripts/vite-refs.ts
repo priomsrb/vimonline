@@ -10,7 +10,7 @@ const LOCAL_REFS_PATH = '/__refs';
 
 export function localRefsWorker(): Plugin {
   return {
-    name: 'vimanywhere-local-refs',
+    name: 'vimonline-local-refs',
     apply: 'serve',
     config() {
       if (process.env.VITE_GIT_REFS_URL) return;

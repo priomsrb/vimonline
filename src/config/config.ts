@@ -89,8 +89,8 @@ export function detectPluginManagers(c: ConfigCandidate): string[] {
 /** The init.vim that loads a Vim config in Neovim (`:h nvim-from-vim`). */
 function vimShim(vimrc: string): string {
   return [
-    '" Created by VimAnywhere: loads your Vim config in Neovim (see :h nvim-from-vim).',
-    '" Edit your config with :VimAnywhereConfig.',
+    '" Created by Vim Online: loads your Vim config in Neovim (see :h nvim-from-vim).',
+    '" Edit your config with :VimOnlineConfig.',
     'set runtimepath^=~/.vim runtimepath+=~/.vim/after',
     'let &packpath = &runtimepath',
     `source ${vimrc.replace(HOME, '~')}`,

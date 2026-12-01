@@ -1,4 +1,4 @@
-// VimAnywhere's git refs lookup: which commit each branch and tag of a public GitHub repository
+// Vim Online's git refs lookup: which commit each branch and tag of a public GitHub repository
 // points at, like `git ls-remote`. A Cloudflare Worker.
 //
 // The page downloads plugins straight from GitHub, but finding a branch's commit needs GitHub's
@@ -106,7 +106,7 @@ export async function lookUp(owner: string, repo: string, fetchImpl: typeof fetc
         'Content-Type': 'application/x-git-upload-pack-request',
         Accept: 'application/x-git-upload-pack-result',
         'Git-Protocol': 'version=2',
-        'User-Agent': 'git/2.47.0 (vimanywhere-refs)',
+        'User-Agent': 'git/2.47.0 (vimonline-refs)',
       },
       body: LS_REFS_REQUEST,
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -144,7 +144,7 @@ export async function archive(owner: string, repo: string, sha: string, fetchImp
   let res: Response;
   try {
     res = await fetchImpl(`https://codeload.github.com/${owner}/${repo}/tar.gz/${sha}`, {
-      headers: { 'User-Agent': 'vimanywhere-refs' },
+      headers: { 'User-Agent': 'vimonline-refs' },
       signal: AbortSignal.timeout(ARCHIVE_TIMEOUT_MS),
     });
   } catch (e) {

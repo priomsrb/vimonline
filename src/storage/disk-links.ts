@@ -187,7 +187,7 @@ export class DiskLinks {
   private async ensurePermission(link: DiskLink): Promise<void> {
     // Writes usually follow a keypress (:w<CR>), so a permission prompt can still be shown here.
     if (!(await this.permitted(link, true))) {
-      throw new Error(`no permission to write ${link.name}; run :VimAnywhereReconnect`);
+      throw new Error(`no permission to write ${link.name}; run :VimOnlineReconnect`);
     }
   }
 

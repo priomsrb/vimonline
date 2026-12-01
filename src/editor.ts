@@ -3,7 +3,7 @@
 import { NvimClient } from './nvim/client';
 import type { PreloadEntry } from './nvim/shared';
 import BOOTSTRAP_LUA from './nvim/bootstrap.lua?raw';
-import HELP_TXT from './nvim/vimanywhere.txt?raw';
+import HELP_TXT from './nvim/vimonline.txt?raw';
 import SESSION_LUA from './nvim/session.lua?raw';
 import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import SEARCH_LUA from './nvim/search.lua?raw';
@@ -24,7 +24,7 @@ import { TouchGestures, type Cell } from './ui/touch';
 import { TouchMenu } from './ui/touch-menu';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 
-/** Default smooth-scroll settle time (ms); g:vimanywhere_smooth_scroll overrides it. */
+/** Default smooth-scroll settle time (ms); g:vimonline_smooth_scroll overrides it. */
 const SMOOTH_SCROLL_MS = 200;
 interface Padding {
   top: number;
@@ -40,10 +40,10 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
  * (a config waiting at a prompt, or downloading plugins).
  */
 const SNAPSHOT_MAX_MS = 1500;
-/** Default space (CSS px) between the window edge and the grid; g:vimanywhere_padding overrides it. */
+/** Default space (CSS px) between the window edge and the grid; g:vimonline_padding overrides it. */
 const PADDING: Padding = { top: 0, right: 6, bottom: 0, left: 6 };
 
-/** g:vimanywhere_padding: a number (every side) or a dict of sides; missing/invalid sides keep the default. */
+/** g:vimonline_padding: a number (every side) or a dict of sides; missing/invalid sides keep the default. */
 function parsePadding(value: unknown): Padding {
   const valid = (v: unknown): v is number => typeof v === 'number' && v >= 0;
   if (valid(value)) return { top: value, right: value, bottom: value, left: value };
@@ -60,7 +60,7 @@ function parsePadding(value: unknown): Padding {
 export interface EditorOptions {
   /** Called with a short human-readable status while starting up; null when ready. */
   onStatus?: (status: string | null) => void;
-  /** Called for :VimAnywhere* commands that need page UI. */
+  /** Called for :VimOnline* commands that need page UI. */
   onCommand?: (name: string) => void;
   /** Files to place in Neovim's filesystem before it starts. */
   preload?: PreloadEntry[];
@@ -74,16 +74,16 @@ export interface EditorOptions {
   restoreScreen?: boolean;
   /** Extra Neovim command-line arguments (e.g. ['-u', 'NORC'] for safe mode). */
   extraArgs?: string[];
-  /** Show VimAnywhere's start screen when Neovim starts empty without a config (intro.lua). */
+  /** Show Vim Online's start screen when Neovim starts empty without a config (intro.lua). */
   intro?: boolean;
 }
 
 export class Editor {
   readonly nvim: NvimClient;
   readonly renderer: GridRenderer;
-  /** Paints the padding in the edge cells' colours (g:vimanywhere_padding_follow_cells). */
+  /** Paints the padding in the edge cells' colours (g:vimonline_padding_follow_cells). */
   private readonly frame = new PaddingFrame();
-  /** Overlay scrollbar per window (g:vimanywhere_scrollbar = 0 hides them). */
+  /** Overlay scrollbar per window (g:vimonline_scrollbar = 0 hides them). */
   private readonly scrollbars: Scrollbars;
   /** Scrolls the grid under the pointer (canvas and scrollbars). */
   private wheel: (e: WheelEvent) => void = () => {};
@@ -110,15 +110,15 @@ export class Editor {
    *  renderer's size can be stale: compare against this instead. */
   private requested = { cols: 0, rows: 0 };
   private readonly zoom: FontZoom;
-  /** Ctrl/Cmd +/-/0 and Ctrl+wheel change the font size (g:vimanywhere_zoom_keys = 0 turns them off). */
+  /** Ctrl/Cmd +/-/0 and Ctrl+wheel change the font size (g:vimonline_zoom_keys = 0 turns them off). */
   private zoomKeys = true;
   /** Last text copied from Neovim; fallback when the Clipboard API can't be read. */
   private lastCopied: { lines: string[]; regtype: string } = { lines: [''], regtype: 'v' };
-  /** Ctrl/Cmd+C/X/V copy, cut and paste (g:vimanywhere_clipboard_shortcuts = 0 leaves them to Neovim). */
+  /** Ctrl/Cmd+C/X/V copy, cut and paste (g:vimonline_clipboard_shortcuts = 0 leaves them to Neovim). */
   private clipboardShortcuts = true;
   /** Set while a copy shortcut waits for Neovim's text: hands it to the clipboard write already started. */
   private pendingCopy: ((text: string) => void) | null = null;
-  /** Extra keys row on touch devices (g:vimanywhere_mobile_keys). */
+  /** Extra keys row on touch devices (g:vimonline_mobile_keys). */
   private readonly mobileKeys: MobileKeys;
   /** The IME composition was cut short to send a key with the sticky Ctrl: its compositionend is stale. */
   private dropComposition = false;
@@ -174,9 +174,9 @@ export class Editor {
       // The first screen after VimEnter has the session restored: show it, and send what was typed.
       if (!this.live && this.vimEntered && (batches as unknown[][]).some((b) => b[0] === 'flush')) this.goLive();
     });
-    this.nvim.on('vimanywhere_ready', () => (this.vimEntered = true));
+    this.nvim.on('vimonline_ready', () => (this.vimEntered = true));
     this.nvim.onExit = (code) => this.status(`Neovim exited (code ${code}). Reload the page to start again.`);
-    this.renderer.onTitle = (t) => (document.title = t || 'VimAnywhere');
+    this.renderer.onTitle = (t) => (document.title = t || 'Vim Online');
     // On the document, not just the editor: the page's background follows too (index.html sets it
     // from the saved screen before anything loads).
     this.renderer.onDefaultColors = (fg, bg) => {
@@ -197,14 +197,14 @@ export class Editor {
         this.applyFont();
       }
     };
-    this.nvim.on('vimanywhere_zoom_keys', ([on]) => (this.zoomKeys = on !== 0 && on !== false));
-    this.nvim.on('vimanywhere_mobile_keys', ([value]) => this.mobileKeys.setSetting(value));
-    this.nvim.on('vimanywhere_clipboard_shortcuts', ([on]) => (this.clipboardShortcuts = on !== 0 && on !== false));
+    this.nvim.on('vimonline_zoom_keys', ([on]) => (this.zoomKeys = on !== 0 && on !== false));
+    this.nvim.on('vimonline_mobile_keys', ([value]) => this.mobileKeys.setSetting(value));
+    this.nvim.on('vimonline_clipboard_shortcuts', ([on]) => (this.clipboardShortcuts = on !== 0 && on !== false));
 
-    this.nvim.on('vimanywhere_modified', ([n, unrecoverable]) =>
+    this.nvim.on('vimonline_modified', ([n, unrecoverable]) =>
       this.shortcuts.setModifiedBuffers(n as number, (unrecoverable as number | undefined) ?? 0));
-    this.nvim.on('vimanywhere_confirm_close', ([value]) => this.shortcuts.setConfirmClose(value));
-    this.nvim.on('vimanywhere_key_aliases', ([table]) => this.shortcuts.setAliases(table));
+    this.nvim.on('vimonline_confirm_close', ([value]) => this.shortcuts.setConfirmClose(value));
+    this.nvim.on('vimonline_key_aliases', ([table]) => this.shortcuts.setAliases(table));
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let smoothSetting: unknown = null;
     const applySmooth = () => {
@@ -215,22 +215,22 @@ export class Editor {
     };
     reducedMotion?.addEventListener?.('change', applySmooth);
     applySmooth();
-    this.nvim.on('vimanywhere_smooth_scroll', ([value]) => {
+    this.nvim.on('vimonline_smooth_scroll', ([value]) => {
       smoothSetting = value;
       applySmooth();
     });
     this.setPadding(PADDING);
-    this.nvim.on('vimanywhere_padding', ([value]) => this.setPadding(parsePadding(value)));
-    this.nvim.on('vimanywhere_padding_follow_cells', ([on]) => {
+    this.nvim.on('vimonline_padding', ([value]) => this.setPadding(parsePadding(value)));
+    this.nvim.on('vimonline_padding_follow_cells', ([on]) => {
       this.frame.setEnabled(on !== 0 && on !== false);
       this.updateFrame();
     });
-    this.nvim.on('vimanywhere_scrolled', ([row, col, height, width]) => {
+    this.nvim.on('vimonline_scrolled', ([row, col, height, width]) => {
       const [top, left] = [row as number, col as number];
       this.renderer.scrollHint({ top, left, bot: top + (height as number), right: left + (width as number) });
     });
-    this.nvim.on('vimanywhere_scrollbars', ([wins]) => this.scrollbars.update(wins as WinScroll[]));
-    this.nvim.on('vimanywhere_command', ([name]) => {
+    this.nvim.on('vimonline_scrollbars', ([wins]) => this.scrollbars.update(wins as WinScroll[]));
+    this.nvim.on('vimonline_command', ([name]) => {
       if (name === 'fullscreen') this.toggleFullscreen();
       else this.opts.onCommand?.(name as string);
     });
@@ -258,7 +258,7 @@ export class Editor {
     const { cols, rows } = this.fit();
     this.renderer.restore(saved.screen, cols, rows);
     this.placeInput();
-    document.title = saved.title || 'VimAnywhere';
+    document.title = saved.title || 'Vim Online';
     this.renderer.hold();
     this.showingSnapshot = true;
   }
@@ -342,12 +342,12 @@ export class Editor {
   /** Save the session now (e.g. the tab is being hidden or closed). */
   async saveSession(): Promise<void> {
     if (!this.attached || this.opts.session === false) return;
-    await this.nvim.lua('if VimAnywhere and VimAnywhere.session then VimAnywhere.session.save(true) end');
+    await this.nvim.lua('if Vim Online and VimOnline.session then VimOnline.session.save(true) end');
   }
 
   /** Show a message in Neovim's message area. */
   /**
-   * Tell the user something, through vim.notify (bootstrap.lua's VimAnywhere.notify, which waits
+   * Tell the user something, through vim.notify (bootstrap.lua's VimOnline.notify, which waits
    * until startup has settled: an echo during startup can stop at a "Press ENTER" prompt).
    */
   message(text: string, error = false): void {
@@ -355,7 +355,7 @@ export class Editor {
       this.nvim.request('nvim_echo', [[[text, error ? 'ErrorMsg' : 'Normal']], true, {}]).catch(() => {});
     this.nvim
       .request('nvim_exec_lua', [
-        'if not (VimAnywhere and VimAnywhere.notify) then return false end VimAnywhere.notify(...) return true',
+        'if not (Vim Online and VimOnline.notify) then return false end VimOnline.notify(...) return true',
         [text, error ? 4 : 2],
       ])
       .then((ok) => { if (!ok) void echo(); }, echo);
@@ -418,10 +418,10 @@ export class Editor {
     this.updateFrame();
   }
 
-  /** VimAnywhere.scrollbar.<fn>(win, n) in bootstrap.lua. */
+  /** VimOnline.scrollbar.<fn>(win, n) in bootstrap.lua. */
   private scrollbarCall(fn: 'scroll_to' | 'page', win: number, n: number): void {
     if (!this.attached) return;
-    this.nvim.lua(`VimAnywhere.scrollbar.${fn}(...)`, [win, n]).catch((e) => console.warn('scrollbar', e));
+    this.nvim.lua(`VimOnline.scrollbar.${fn}(...)`, [win, n]).catch((e) => console.warn('scrollbar', e));
   }
 
   private send(keys: string): void {
@@ -592,7 +592,7 @@ export class Editor {
     }
     // The provider's clipboard_copy notification arrives before this request's reply.
     this.nvim
-      .lua<boolean>('return VimAnywhere.clipboard.copy(...)', [cut])
+      .lua<boolean>('return VimOnline.clipboard.copy(...)', [cut])
       .then((copied) => {
         if (copied) return;
         reject(new Error('nothing selected'));
@@ -671,7 +671,7 @@ export class Editor {
         leftMouse('release', cell);
       },
       scroll: ({ row, col }, lines, cols) =>
-        this.live ? this.nvim.lua('VimAnywhere.scrollbar.touch(...)', [row, col, lines, cols]) : Promise.resolve(),
+        this.live ? this.nvim.lua('VimOnline.scrollbar.touch(...)', [row, col, lines, cols]) : Promise.resolve(),
       select: (action, cell, client) => {
         if (action !== 'word') leftMouse(action, cell);
         else {
@@ -684,9 +684,9 @@ export class Editor {
         if (action === 'release' || action === 'word') this.whenVisual(() => this.showTouchMenu(client));
       },
       inSelection: ({ row, col }) =>
-        this.live ? this.nvim.lua<boolean>('return VimAnywhere.touch.in_selection(...)', [row, col]) : Promise.resolve(false),
+        this.live ? this.nvim.lua<boolean>('return VimOnline.touch.in_selection(...)', [row, col]) : Promise.resolve(false),
       menu: (client) => this.showTouchMenu(client),
-      // Like Ctrl+wheel: whole points, kept across reloads, off with g:vimanywhere_zoom_keys = 0.
+      // Like Ctrl+wheel: whole points, kept across reloads, off with g:vimonline_zoom_keys = 0.
       pinchStart: () => (pinchBase = this.zoom.points),
       pinch: (scale) => {
         if (!this.zoomKeys || !this.live) return;
@@ -725,7 +725,7 @@ export class Editor {
   }
 
   private bindClipboard(): void {
-    this.nvim.on('vimanywhere_clipboard_copy', ([lines, regtype]) => {
+    this.nvim.on('vimonline_clipboard_copy', ([lines, regtype]) => {
       this.lastCopied = { lines: lines as string[], regtype: regtype as string };
       // Linewise registers already end in an empty line, so the text ends in a newline.
       const text = (lines as string[]).join('\n');
@@ -739,7 +739,7 @@ export class Editor {
         console.warn('Clipboard write failed; text kept inside the editor only.', e);
       });
     });
-    this.nvim.handle('vimanywhere_clipboard_paste', async () => {
+    this.nvim.handle('vimonline_clipboard_paste', async () => {
       try {
         return this.clipboardRegister(await navigator.clipboard.readText());
       } catch {

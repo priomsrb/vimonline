@@ -55,7 +55,7 @@ export const profileRepo: RepoSpec | null = profileId
   : null;
 
 export function dbNameOf(id: string): string {
-  return id ? `vimanywhere@${id}` : 'vimanywhere';
+  return id ? `vimonline@${id}` : 'vimonline';
 }
 
 /** A localStorage key for this profile's own data. */

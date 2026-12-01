@@ -1,4 +1,4 @@
--- VimAnywhere: `fd` and `rg`, in Lua, for pickers and search plugins (snacks.nvim's Find File and
+-- Vim Online: `fd` and `rg`, in Lua, for pickers and search plugins (snacks.nvim's Find File and
 -- Find Text, telescope, grug-far, …). There are no programs in the browser; plugins.lua runs these
 -- instead. Both walk the tree the same way: hidden files and what .gitignore/.ignore files list are
 -- skipped unless asked (simple patterns; `!` negations are ignored).
@@ -154,7 +154,7 @@ end
 local function fd(args, cwd)
   cwd = cwd or uv.cwd()
   if vim.tbl_contains(args, '--version') or vim.tbl_contains(args, '-V') then
-    return result({ 'fd 10.2.0 (VimAnywhere: in Lua)' }, 0)
+    return result({ 'fd 10.2.0 (Vim Online: in Lua)' }, 0)
   end
   local o = { types = {}, excludes = {}, extensions = {}, paths = {}, max_depth = MAX_DEPTH }
   local positional = {}
@@ -396,7 +396,7 @@ end
 local function rg(args, cwd)
   cwd = cwd or uv.cwd()
   if vim.tbl_contains(args, '--version') or vim.tbl_contains(args, '-V') then
-    return result({ 'ripgrep 14.1.1 (VimAnywhere: in Lua)', '', 'features:-pcre2' }, 0)
+    return result({ 'ripgrep 14.1.1 (Vim Online: in Lua)', '', 'features:-pcre2' }, 0)
   end
   local o = {
     case = 'sensitive', globs = {}, types = {}, paths = {}, line_number = nil, column = false,

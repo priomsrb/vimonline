@@ -96,7 +96,7 @@ if (!existsSync(rawInfoPath) && WANTED.every((f) => existsSync(join(outDir, f)))
 async function get(url, what) {
   let res;
   try {
-    res = await fetch(url, { headers: { 'User-Agent': 'vimanywhere-setup' } });
+    res = await fetch(url, { headers: { 'User-Agent': 'vimonline-setup' } });
   } catch (e) {
     fail(`couldn't download ${what}: ${e.message}`);
   }

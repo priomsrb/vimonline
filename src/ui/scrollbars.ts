@@ -1,5 +1,5 @@
 // Overlay scrollbars, one per window, drawn over the window's last column. Neovim reports each
-// window's text area and visible lines (`vimanywhere_scrollbars`, bootstrap.lua) after a redraw.
+// window's text area and visible lines (`vimonline_scrollbars`, bootstrap.lua) after a redraw.
 // They fade in when the window scrolls or the pointer is over them and fade out when idle.
 // Dragging the thumb sets the window's top line; clicking the track pages up or down.
 

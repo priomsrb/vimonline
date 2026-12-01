@@ -1,4 +1,4 @@
--- VimAnywhere: URLs. `:edit https://…`, `:read https://…` and `:source https://…`, and
+-- Vim Online: URLs. `:edit https://…`, `:read https://…` and `:source https://…`, and
 -- vim.net.request for plugins.
 --
 -- Neovim's own vim.net.request runs curl, and there are no programs here: the page downloads with
@@ -14,9 +14,9 @@
 -- Runs after plugins.lua, before the user's config.
 
 local chan = ...
-_G.VimAnywhere = _G.VimAnywhere or {}
+_G.VimOnline = _G.VimOnline or {}
 local M = {}
-VimAnywhere.net = M
+VimOnline.net = M
 
 local pending = {} ---@type table<integer, fun(r: table)>
 local next_id = 0
@@ -40,7 +40,7 @@ end
 --- Download synchronously. Returns the body, or nil and an error.
 function M.get(url)
   local tmp = vim.fn.tempname()
-  local r = vim.rpcrequest(chan, 'vimanywhere_fetch_sync', { method = 'GET', url = url, outpath = tmp })
+  local r = vim.rpcrequest(chan, 'vimonline_fetch_sync', { method = 'GET', url = url, outpath = tmp })
   if r.err then
     os.remove(tmp)
     return nil, r.err
@@ -101,7 +101,7 @@ local function request(method, url, opts, on_response)
     if on_response then on_response(err, response) end
   end
   if outpath then vim.fn.mkdir(vim.fs.dirname(outpath), 'p') end
-  vim.rpcnotify(chan, 'vimanywhere_fetch', next_id, {
+  vim.rpcnotify(chan, 'vimonline_fetch', next_id, {
     method = method, url = url, headers = opts.headers, body = opts.body, outpath = tmp,
   })
 
@@ -124,10 +124,10 @@ if ok and type(net) == 'table' then net.request = request end
 vim.g.loaded_nvim_net_plugin = true -- Neovim's plugin/net.lua: needs curl.
 
 local URLS = { 'http://*', 'https://*' }
-local group = vim.api.nvim_create_augroup('vimanywhere.net', {})
+local group = vim.api.nvim_create_augroup('vimonline.net', {})
 
 local function failed(url, err)
-  vim.notify(('VimAnywhere: %s: %s'):format(url, err), vim.log.levels.ERROR)
+  vim.notify(('Vim Online: %s: %s'):format(url, err), vim.log.levels.ERROR)
 end
 
 vim.api.nvim_create_autocmd('BufReadCmd', {
@@ -193,7 +193,7 @@ vim.api.nvim_create_autocmd({ 'BufWriteCmd', 'FileWriteCmd', 'FileAppendCmd' }, 
     local name = vim.fs.basename((ev.match:gsub('[?#].*$', '')))
     if name == '' then name = 'name' end
     vim.notify(
-      ("VimAnywhere: can't write to %s. Keep a copy with :saveas ~/%s"):format(ev.match, name),
+      ("Vim Online: can't write to %s. Keep a copy with :saveas ~/%s"):format(ev.match, name),
       vim.log.levels.ERROR
     )
   end,
