@@ -34,6 +34,12 @@ local function content()
   center('Vim Online', 'Title')
   center('Neovim in your browser', 'Comment')
   blank()
+  heading('Getting started')
+  note('Drop files or folders here to open them.')
+  note('Drop your init.lua or .vimrc to use your config.')
+  if opts.site then note('Try someone\'s config from GitHub: ' .. opts.site .. '<owner>/<repo>') end
+  note('Files in ~ are saved in this browser; files opened from disk are written back.')
+  blank()
   heading('Keys')
   item('F11', opts.keyboard_lock and 'fullscreen: every key reaches Neovim' or 'fullscreen')
   item(mod .. '+C / X / V', 'copy, cut, paste with the system clipboard')
@@ -44,12 +50,6 @@ local function content()
   item(':VimOnlineInstall', 'install as an app: every key works', 'Identifier')
   item(':VimOnline<Tab>', 'all the commands', 'Identifier')
   item(':help vimonline', 'how Vim Online works', 'Identifier')
-  blank()
-  heading('Notes')
-  note('Drop files or folders here to open them.')
-  note('Drop your init.lua or .vimrc to use your config.')
-  if opts.site then note('Try someone\'s config from GitHub: ' .. opts.site .. '<owner>/<repo>') end
-  note('Files in ~ are saved in this browser; files opened from disk are written back.')
   return rows
 end
 
