@@ -48,6 +48,8 @@ tick items off as they land, and add new items you discover.
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
   `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.
+  `src/nvim/vimanywhere.txt` is `:help vimanywhere` (installed by bootstrap.lua): keep it in step with
+  new or changed commands, settings and user-visible behaviour, like the README.
 - **Profiles:** `/<owner>/<repo>` URLs try a config from GitHub in a separate profile
   (`src/storage/profile.ts`, `src/config/repo-config.ts`): its own IndexedDB database and its own
   localStorage keys (`profileKey()`). Anything new that saves per-user state must be per profile too.

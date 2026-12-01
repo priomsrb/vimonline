@@ -3,6 +3,7 @@
 import { NvimClient } from './nvim/client';
 import type { PreloadEntry } from './nvim/shared';
 import BOOTSTRAP_LUA from './nvim/bootstrap.lua?raw';
+import HELP_TXT from './nvim/vimanywhere.txt?raw';
 import SESSION_LUA from './nvim/session.lua?raw';
 import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import SEARCH_LUA from './nvim/search.lua?raw';
@@ -300,7 +301,7 @@ export class Editor {
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
     const info = await this.nvim.request<{ default?: unknown }>('nvim_get_option_info2', ['guifont', {}]).catch(() => null);
     this.nvimDefaultGuifont = info?.default ?? null;
-    await this.nvim.lua(BOOTSTRAP_LUA, [channel]);
+    await this.nvim.lua(BOOTSTRAP_LUA, [channel, HELP_TXT]);
     // Programs (git) and plugin managers, before the user's config can start any.
     await this.nvim.lua(PLUGINS_LUA, [channel, PLUG_VIM, SEARCH_LUA, GOTO_LUA]);
     // URLs (:e https://…, vim.net.request), downloaded by the page.

@@ -43,12 +43,13 @@ local function content()
   item(':VimAnywhereOpenFolder', 'open a folder from your computer', 'Identifier')
   item(':VimAnywhereInstall', 'install as an app: every key works', 'Identifier')
   item(':VimAnywhere<Tab>', 'all the commands', 'Identifier')
+  item(':help vimanywhere', 'how VimAnywhere works', 'Identifier')
   blank()
   heading('Notes')
-  note('Files in ~ are saved in this browser; files opened from disk are written back.')
   note('Drop files or folders here to open them.')
   note('Drop your init.lua or .vimrc to use your config.')
   if opts.site then note('Try someone\'s config from GitHub: ' .. opts.site .. '<owner>/<repo>') end
+  note('Files in ~ are saved in this browser; files opened from disk are written back.')
   return rows
 end
 

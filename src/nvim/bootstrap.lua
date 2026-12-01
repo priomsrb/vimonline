@@ -1,10 +1,26 @@
 -- VimAnywhere: Neovim-side setup, run once over RPC right after startup.
 -- Talks back to the page with rpcnotify/rpcrequest on the UI's channel.
-local chan = ...
+local chan, help_txt = ...
 vim.g.vimanywhere_channel = chan
 
 local function notify(event, ...)
   vim.rpcnotify(chan, 'vimanywhere_' .. event, ...)
+end
+
+-- :help vimanywhere. The file lives outside ~ (not saved) in its own runtime directory. Configs
+-- that reset 'runtimepath' (lazy.nvim does) drop it, so it's added again once they've loaded.
+if help_txt then
+  local root = '/vimanywhere'
+  vim.fn.mkdir(root .. '/doc', 'p')
+  local f = assert(io.open(root .. '/doc/vimanywhere.txt', 'wb'))
+  f:write(help_txt)
+  f:close()
+  vim.cmd.helptags(vim.fn.fnameescape(root .. '/doc'))
+  local function add_help()
+    if not vim.tbl_contains(vim.opt.runtimepath:get(), root) then vim.opt.runtimepath:append(root) end
+  end
+  add_help()
+  vim.api.nvim_create_autocmd('VimEnter', { once = true, callback = add_help })
 end
 
 -- Clipboard: + and * registers <-> the browser Clipboard API.

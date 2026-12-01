@@ -70,6 +70,9 @@ Results: [docs/spikes.md](docs/spikes.md)
   and commands, notes. Virtual lines in the empty startup buffer, cleared by the first edit, split or
   buffer change; descriptions stack under keys in narrow windows. Shown only in the user's own profile,
   without a config, when the session left nothing open; `:VimAnywhereIntro` shows it again
+- [x] `:help vimanywhere` (`src/nvim/vimanywhere.txt`): user docs for every command, setting, and
+  the browser's limits. bootstrap.lua writes it to `/vimanywhere/doc` with helptags and keeps that
+  directory in 'runtimepath' after configs that reset it
 - [ ] Safari check
 - [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose
   top line changed (hint from a decoration provider in bootstrap.lua), so `dd`/`o` don't animate.
