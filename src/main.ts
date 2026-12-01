@@ -263,13 +263,25 @@ async function boot(): Promise<void> {
   let preload: PreloadEntry[] = [];
   let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
   if (!fresh) {
+    // indexedDB.open() waits, with no event at all, while a deletion of the database is queued behind
+    // a connection another tab still holds (:VimAnywhereClearAll with VimAnywhere open elsewhere, e.g. a
+    // tab from before tabs closed their connection for it). Say so instead of hanging silently; loading
+    // carries on by itself once that tab closes.
+    const stalled = setTimeout(() => showStatus(
+      'Still waiting for saved files. If VimAnywhere is open in another tab or window, close it ' +
+        '(its storage is being cleared) and this page will carry on.',
+      true,
+    ), 3000);
     try {
       preload = await home.load();
+      clearTimeout(stalled);
+      showStatus(quiet ? null : 'Loading saved files…');
       preload.push(...LiveUnsaved.preload());
       const disk = await preloadDiskLinks(links);
       preload.push(...disk.entries);
       pendingLinks = disk.pending;
     } catch (e) {
+      clearTimeout(stalled);
       console.error('loading saved files failed', e);
       showStatus(`Couldn't load saved files (${errorText(e)}). Starting empty.`, true);
     }
