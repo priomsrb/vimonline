@@ -39,6 +39,33 @@ if not jit then
       __index = function() return unavailable end,
     })
   end
+
+  -- noice.nvim (LazyVim's message UI) reads a few Neovim internals through ffi, from its UI event
+  -- handler, and keeps them in _G.noice_C. Without them every message raised an error, the error
+  -- raised a "Press ENTER" prompt, and that prompt swallowed every key. Stand-ins:
+  local probe -- a hidden scratch buffer: changing text fails while text is locked (E565)
+  _G.noice_C = setmetatable({
+    cmdpreview = false,
+    setcursor_mayforce = function() end,
+    -- Only used when a message chunk has no highlight id (current Neovim always sends one):
+    -- -1 colours and no attributes make an empty highlight.
+    syn_attr2entry = function()
+      return {
+        rgb_ae_attr = 0, cterm_ae_attr = 0, rgb_fg_color = -1, rgb_bg_color = -1, rgb_sp_color = -1,
+        cterm_fg_color = 0, cterm_bg_color = 0, hl_blend = -1,
+      }
+    end,
+  }, {
+    __index = function(_, key)
+      if key ~= 'textlock' then return nil end
+      if not (probe and vim.api.nvim_buf_is_valid(probe)) then
+        local ok, buf = pcall(vim.api.nvim_create_buf, false, true)
+        if not ok then return 1 end
+        probe = buf
+      end
+      return pcall(vim.api.nvim_buf_set_lines, probe, 0, -1, false, {}) and 0 or 1
+    end,
+  })
 end
 -- LuaJIT also has a few Lua 5.2 library extensions plugins rely on. (Syntax such as `goto` or
 -- "\x1b" escapes can't be added: plugins using it fail to load.)
@@ -189,17 +216,27 @@ local function is_git(words)
 end
 
 local told = {}
---- Tell the user (once per program) that something wanted a program we don't have.
+local untold = {} ---@type string[] programs asked for since the last message
+--- Tell the user (once per program) that something wanted a program we don't have. Programs asked
+--- for together (curl, wget, gh by one plugin) share one message.
 local function unavailable(words)
   local name = program(words)
   if told[name] then return end
   told[name] = true
-  vim.schedule(function()
-    vim.notify(
-      ("VimAnywhere: `%s` isn't available in the browser (there are no external programs here; only git is emulated)."):format(name),
+  table.insert(untold, '`' .. name .. '`')
+  if #untold > 1 then return end
+  vim.defer_fn(function()
+    local names = untold
+    untold = {}
+    local list = #names == 1 and names[1]
+      or table.concat(names, ', ', 1, #names - 1) .. ' and ' .. names[#names]
+    VimAnywhere.notify(
+      ("VimAnywhere: %s %s available in the browser (there are no programs here; only git is emulated)."):format(
+        list, #names == 1 and "isn't" or "aren't"
+      ),
       vim.log.levels.WARN
     )
-  end)
+  end, 100)
 end
 
 --- The commit lazy-lock.json pins a plugin to, for `git clone … <dir>` run by lazy.nvim.

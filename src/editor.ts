@@ -323,8 +323,19 @@ export class Editor {
   }
 
   /** Show a message in Neovim's message area. */
+  /**
+   * Tell the user something, through vim.notify (bootstrap.lua's VimAnywhere.notify, which waits
+   * until startup has settled: an echo during startup can stop at a "Press ENTER" prompt).
+   */
   message(text: string, error = false): void {
-    this.nvim.request('nvim_echo', [[[text, error ? 'ErrorMsg' : 'Normal']], true, {}]).catch(() => {});
+    const echo = () =>
+      this.nvim.request('nvim_echo', [[[text, error ? 'ErrorMsg' : 'Normal']], true, {}]).catch(() => {});
+    this.nvim
+      .request('nvim_exec_lua', [
+        'if not (VimAnywhere and VimAnywhere.notify) then return false end VimAnywhere.notify(...) return true',
+        [text, error ? 4 : 2],
+      ])
+      .then((ok) => { if (!ok) void echo(); }, echo);
   }
 
   toggleFullscreen(): void {

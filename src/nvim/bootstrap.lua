@@ -151,10 +151,43 @@ vim.api.nvim_create_autocmd('WinClosed', {
   callback = function(ev) toplines[tonumber(ev.match)] = nil end,
 })
 
+-- VimAnywhere's own messages (from the page and from plugins.lua). They go through vim.notify, so
+-- plugins like noice.nvim and snacks.nvim show them as notifications, and not before startup has
+-- settled: noice takes over messages only after VimEnter (lazy.nvim's VeryLazy), and messages shown
+-- before that, with LazyVim's cmdheight=0 or simply wrapping onto a second line, stop at a "Press
+-- ENTER" prompt that takes the next key.
+_G.VimAnywhere = _G.VimAnywhere or {}
+do
+  local SETTLE_MS = 300
+  local queue = {} ---@type { [1]: string, [2]: integer }[]
+  local settled = false
+  local function flush()
+    settled = true
+    local q = queue
+    queue = {}
+    for _, m in ipairs(q) do vim.notify(m[1], m[2]) end
+  end
+  vim.api.nvim_create_autocmd('VimEnter', {
+    group = group,
+    once = true,
+    callback = function() vim.defer_fn(flush, SETTLE_MS) end,
+  })
+  if vim.v.vim_did_enter == 1 then vim.defer_fn(flush, SETTLE_MS) end
+
+  --- level: a vim.log.levels value (default INFO).
+  function VimAnywhere.notify(msg, level)
+    level = level or vim.log.levels.INFO
+    if settled then
+      vim.schedule(function() vim.notify(msg, level) end)
+    else
+      table.insert(queue, { msg, level })
+    end
+  end
+end
+
 -- Scrollbars (drawn by the page over each window's last column). After every redraw, send where each
 -- window's text area is and which buffer lines it shows, when that changed.
 -- let g:vimanywhere_scrollbar = 0 hides them.
-_G.VimAnywhere = _G.VimAnywhere or {}
 local last_bars
 local function report_scrollbars()
   local bars, key = {}, {}

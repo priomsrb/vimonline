@@ -326,12 +326,24 @@ local function send_drop(buf)
   synced[buf] = nil
 end
 
+--- A buffer holding the user's text: not a plugin's window (dashboard, picker, file tree).
+local function users_text(buf)
+  return api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == '' and vim.bo[buf].buflisted
+end
+
 local function attach(buf)
-  if attached[buf] or not api.nvim_buf_is_loaded(buf) or vim.bo[buf].buftype ~= '' then
+  if attached[buf] or not users_text(buf) then
     return
   end
   attached[buf] = api.nvim_buf_attach(buf, false, {
     on_lines = function(_, b, _, first, last_old, last_new)
+      -- Plugins turn buffers into their own after they were opened: snacks.nvim's dashboard takes
+      -- over Neovim's empty startup buffer and only then makes it 'nofile'. Stop following it.
+      if not users_text(b) then
+        send_drop(b)
+        attached[b] = nil
+        return true -- detach
+      end
       if synced[b] then
         live('lines', b, first, last_old, api.nvim_buf_get_lines(b, first, last_new, false))
       else
@@ -369,6 +381,15 @@ api.nvim_create_autocmd('OptionSet', {
   pattern = 'modified',
   callback = function(args)
     if not vim.bo[args.buf].modified then send_drop(args.buf) end
+  end,
+})
+-- Turned into a plugin's buffer (see attach): not the user's text any more.
+api.nvim_create_autocmd('OptionSet', {
+  group = group,
+  pattern = { 'buftype', 'buflisted' },
+  callback = function()
+    local buf = api.nvim_get_current_buf()
+    if not users_text(buf) then send_drop(buf) end
   end,
 })
 -- Renamed: the page's copy needs the new name.

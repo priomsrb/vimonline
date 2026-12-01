@@ -228,6 +228,19 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   - [x] Clones list tags through the refs Worker (free, all of them) instead of only when the API has
         budget to spare: lazy.nvim's `version = "*"` (LazyVim's blink.cmp) found no versions and
         installed `main`, which needs blink.lib
+  - [x] LazyVim's dashboard came back as plain text: snacks.nvim takes over Neovim's empty startup
+        buffer and makes it 'nofile' afterwards, and the session's live copy kept following it as
+        unsaved text (session.lua now drops buffers that stop being normal, listed ones)
+  - [x] LazyVim stopped at "Press ENTER" (which took the next key): noice.nvim's ffi reads failed on
+        every message (plugins.lua now fills in `_G.noice_C`), and VimAnywhere's own messages were
+        echoed during startup, before noice took over (now `VimAnywhere.notify`, after VimEnter)
+  - [ ] snacks.nvim's file picker (LazyVim's Find File) finds nothing: it needs `fd`, `rg` or
+        `find`. A Lua finder (vim.fs.dir) for `files` would cover it
+  - [ ] blink.cmp: the prebuilt fuzzy matcher needs curl, and the Lua fallback uses `goto`
+        (fuzzy/lua/match.lua), so completion fails. Also `git --git-dir X --work-tree Y …` isn't
+        understood (blink.cmp's version check)
+  - [ ] Once, Neovim ran out of memory (256 MB, fixed in this build) after Enter at that prompt
+        over the dashboard-as-text buffer; not reproduced since
   - [ ] Once, a fresh LazyVim install stopped after LazyVim itself: lazy.nvim's runner stayed
         suspended with no task running (a reload carried on; a second fresh install didn't repeat it)
   - [ ] Dotfiles detection: copy `vimrc.*` siblings (thoughtbot's `vimrc.bundles`); explain
