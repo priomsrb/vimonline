@@ -146,10 +146,6 @@ function storageSet(key: string, value: string): void {
 /** Explain which keys the browser keeps in the current mode, and what to do instead. */
 function showKeysHint(editor: Editor, hint: Hint): void {
   const s = editor.shortcuts;
-  const aliases = s.describeAliases();
-  const aliasLine = aliases.length
-    ? `Use ${aliases.join(', ')} instead.`
-    : 'Key aliases are off (g:vimanywhere_key_aliases is empty).';
   const lines: string[] = [];
   const actions = [];
   switch (s.mode) {
@@ -161,7 +157,7 @@ function showKeysHint(editor: Editor, hint: Hint): void {
       break;
     case 'fullscreen':
     case 'tab':
-      lines.push('Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N for itself here. ' + aliasLine);
+      lines.push('Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N for itself here.');
       if (keyboardLockSupported && s.mode === 'tab') {
         lines.push('To get every key, install VimAnywhere as an app or go fullscreen (F11).');
         if (install.available) actions.push({ label: 'Install app', run: () => void installApp(editor) });

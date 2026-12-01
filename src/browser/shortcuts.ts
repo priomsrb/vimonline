@@ -20,9 +20,6 @@ interface KeyboardLockApi {
 const keyboardApi = (navigator as Navigator & { keyboard?: KeyboardLockApi }).keyboard;
 export const keyboardLockSupported = typeof keyboardApi?.lock === 'function';
 
-/** Display order for the default aliases. */
-const ORDER = ['<c-w>', '<c-t>', '<c-n>'];
-
 const APP_DISPLAY_MODES =['standalone', 'minimal-ui', 'window-controls-overlay'];
 
 export class Shortcuts {
@@ -85,13 +82,6 @@ export class Shortcuts {
         if (typeof to === 'string') this.aliases.set(normalizeKey(from), to);
       }
     }
-  }
-
-  /** Human-readable alias list, e.g. "Alt+W for Ctrl+W". */
-  describeAliases(): string[] {
-    return [...this.aliases]
-      .sort(([, a], [, b]) => ORDER.indexOf(a.toLowerCase()) - ORDER.indexOf(b.toLowerCase()))
-      .map(([from, to]) => `${prettyKey(from)} for ${prettyKey(to)}`);
   }
 
   /** Apply aliases to a translated key, only while the real keys are unavailable. */
@@ -158,13 +148,4 @@ function normalizeKey(k: string): string {
   // <C-W> and <C-w> are the same key; <A-W> and <A-w> are not (Shift is in the character).
   const keep = key.length === 1 && !mods.split('-').includes('C');
   return `<${mods ? mods + '-' : ''}${keep ? key : key.toLowerCase()}>`;
-}
-
-function prettyKey(k: string): string {
-  const m = /^<(.*)>$/.exec(k);
-  if (!m) return k;
-  const names: Record<string, string> = { C: 'Ctrl', A: 'Alt', M: 'Alt', S: 'Shift', D: 'Cmd' };
-  const parts = m[1].split('-');
-  const key = parts.pop()!;
-  return [...parts.map((p) => names[p.toUpperCase()] ?? p), key.length === 1 ? key.toUpperCase() : key].join('+');
 }
