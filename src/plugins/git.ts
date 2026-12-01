@@ -173,7 +173,19 @@ export class Git {
       }
       case 'checkout':
       case 'switch': return this.checkout(args, root, meta);
-      case 'ls-files':
+      case 'ls-files': {
+        // Tracked files (what the checkout wrote). Nothing is ever modified or untracked here,
+        // so --others/--modified/--deleted list nothing.
+        if (args.some((a) => ['-o', '--others', '-m', '--modified', '-d', '--deleted'].includes(a))) {
+          if (!args.some((a) => a === '-c' || a === '--cached')) return ok();
+        }
+        const nul = takeFlag(args, '-z');
+        const prefixes = positionals(args).map((p) => p.replace(/^\.\/?/, '').replace(/\/$/, '')).filter(Boolean);
+        const files = Object.keys(meta.files)
+          .filter((f) => !prefixes.length || prefixes.some((p) => f === p || f.startsWith(`${p}/`)))
+          .sort();
+        return ok(files.map((f) => f + (nul ? '\0' : '\n')).join(''));
+      }
       case 'status':
       case 'diff':
       case 'submodule':
@@ -233,6 +245,8 @@ export class Git {
     const tagsOnly = takeFlag(args, '--tags', '-t');
     const headsOnly = takeFlag(args, '--heads', '-h', '--branches', '-b');
     const symref = takeFlag(args, '--symref');
+    // --refs leaves out the peeled `<tag>^{}` lines.
+    const refsOnly = takeFlag(args, '--refs');
     const [where, ...patterns] = positionals(args);
     let url = where ?? 'origin';
     if (url === 'origin') {
@@ -252,8 +266,17 @@ export class Git {
       lines.push(`${head.sha}\tHEAD`);
     }
     if (!tagsOnly) for (const [b, sha] of Object.entries(await gh.branches(id))) lines.push(`${sha}\trefs/heads/${b}`);
-    if (!headsOnly) for (const [t, sha] of Object.entries(await gh.tags(id))) lines.push(`${sha}\trefs/tags/${t}`);
-    const matching = patterns.length ? lines.filter((l) => patterns.some((p) => l.endsWith(`/${p}`) || l.endsWith(`\t${p}`))) : lines;
+    // Real git also lists `<tag>^{}`: the commit an annotated tag points at (Neovim's :checkhealth
+    // finds the latest release that way). We only know the commit, so both lines carry it.
+    if (!headsOnly) {
+      for (const [t, sha] of Object.entries(await gh.tags(id))) {
+        lines.push(`${sha}\trefs/tags/${t}`);
+        if (!refsOnly) lines.push(`${sha}\trefs/tags/${t}^{}`);
+      }
+    }
+    const matching = patterns.length
+      ? lines.filter((l) => patterns.some((p) => [`/${p}`, `\t${p}`, `/${p}^{}`].some((end) => l.endsWith(end))))
+      : lines;
     return ok(matching.map((l) => `${l}\n`).join(''));
   }
 

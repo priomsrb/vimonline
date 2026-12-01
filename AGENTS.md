@@ -52,12 +52,16 @@ tick items off as they land, and add new items you discover.
 - **Storage layer** is an abstraction (OPFS / IndexedDB now, cloud later). Nothing else should
   talk to storage APIs directly.
 - **Plugins:** `src/nvim/plugins.lua` (runs after bootstrap, before the user's config) replaces
-  `vim.uv.spawn`, `vim.system` and Lua's `vim.fn.jobstart/system`. `git` goes to the page
-  (`vimanywhere_git` notify / `vimanywhere_git_sync` request), `fd` runs in Lua (`src/nvim/fd.lua`,
-  for file pickers), and anything else fails as "not installed". It also fills in what LuaJIT has
-  and PUC Lua 5.1 lacks (`jit`, `ffi` stub, yielding across `pcall`, `goto continue` via
-  `src/nvim/goto.lua`, noice.nvim's ffi reads, …) and patches plugin modules that would try what
-  can't work here (`patches`: blink.cmp's native matcher). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
+  `vim.uv.spawn`, `vim.system`, `io.popen`, `termopen` and Lua's `vim.fn.jobstart/system`. `git`
+  goes to the page (`vimanywhere_git` notify / `vimanywhere_git_sync` request), `fd` and `rg` run
+  in Lua (`src/nvim/search.lua`, for pickers and grug-far), terminals show a message, and anything
+  else fails as "not installed". Fake processes report from a libuv timer, so plenary's
+  `Job:sync` (`vim.wait(…, fast_only)`) sees them; only git downloads stay asynchronous. It also
+  fills in what LuaJIT has and PUC Lua 5.1 lacks (`jit`, `ffi` stub, `string.buffer`, yielding
+  across `pcall`; `src/nvim/goto.lua` rewrites `goto continue` and iterators that yield),
+  libuv pieces the build lacks (thread pool, file watching, `cpu_info`, a 64-bit `hrtime`),
+  functions newer Neovim removed, and patches plugin modules that would try what can't work here
+  (`patches`: blink.cmp's native matcher, mason's registry). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
   files plus a real-looking `.git`) and `github.ts` (GitHub API for commits, jsDelivr/raw for files;
   no proxy). Once the API limit is used up, the optional refs Worker (`worker/`, `VITE_GIT_REFS_URL`)
   says which commit a branch or tag points at, and passes on GitHub's .tar.gz of a commit so a plugin

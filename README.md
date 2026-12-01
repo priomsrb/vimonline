@@ -49,7 +49,8 @@ Plugins are downloaded from GitHub straight from your browser, with no git and n
   `npm run dev` runs it for you.
 - **What can't work:** anything that runs a program (`make`, compilers, `fzf`, language servers,
   `:TSInstall`), and plugins hosted outside GitHub. Downloads have no git history.
-- `fd` is built in (in Lua), so file pickers such as snacks.nvim's and telescope's Find File work.
+- `fd` and `rg` are built in (in Lua), so pickers (snacks.nvim's and telescope's Find File and
+  Find Text) and grug-far's search and replace work. Terminals open, but there's no shell to run.
 - This Neovim uses Lua 5.1 rather than LuaJIT. VimAnywhere fills in the LuaJIT features plugins usually
   need, including `goto continue` in loops, but other uses of `goto` and LuaJIT's ffi won't load.
 - **Icons:** Nerd Font icons work without installing anything: if your fonts don't have them, they

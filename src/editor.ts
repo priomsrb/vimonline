@@ -5,7 +5,7 @@ import type { PreloadEntry } from './nvim/shared';
 import BOOTSTRAP_LUA from './nvim/bootstrap.lua?raw';
 import SESSION_LUA from './nvim/session.lua?raw';
 import PLUGINS_LUA from './nvim/plugins.lua?raw';
-import FD_LUA from './nvim/fd.lua?raw';
+import SEARCH_LUA from './nvim/search.lua?raw';
 import GOTO_LUA from './nvim/goto.lua?raw';
 import PLUG_VIM from './nvim/plug.vim?raw';
 import { GridRenderer } from './ui/renderer';
@@ -294,7 +294,7 @@ export class Editor {
     this.nvimDefaultGuifont = info?.default ?? null;
     await this.nvim.lua(BOOTSTRAP_LUA, [channel]);
     // Programs (git) and plugin managers, before the user's config can start any.
-    await this.nvim.lua(PLUGINS_LUA, [channel, PLUG_VIM, FD_LUA, GOTO_LUA]);
+    await this.nvim.lua(PLUGINS_LUA, [channel, PLUG_VIM, SEARCH_LUA, GOTO_LUA]);
     // Before attaching: Neovim loads the user's config and plugins once a UI attaches, and the
     // session is restored on VimEnter after that.
     if (this.opts.session !== false) {

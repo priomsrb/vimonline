@@ -1,4 +1,6 @@
--- VimAnywhere: `goto continue` for PUC Lua 5.1.
+-- VimAnywhere: LuaJIT/Lua 5.2 code that PUC Lua 5.1 can't run as written: `goto continue`, and
+-- iterators that yield (see rewrite_for below).
+--
 --
 -- Lua 5.2 and LuaJIT have `goto`, and plugins use it almost only to skip to the end of a loop:
 --
@@ -14,7 +16,7 @@
 -- `if flag then break end` finishes the jump. Labels anywhere else (or inner `repeat` loops in the
 -- way) are left alone, and the code still doesn't load.
 --
--- Returns function(source) -> rewritten source, or nil if there's nothing it can rewrite.
+-- Returns { goto_continue = fn, yielding_for = fn }: each takes source, returns it rewritten or nil.
 
 --- `[==[`-style long bracket at i: the index of its last character, or nil.
 local function long_bracket(src, i)
@@ -80,7 +82,7 @@ local function tokenize(src)
   return toks
 end
 
-return function(src)
+local function rewrite_goto(src)
   if not (src:find('goto', 1, true) and src:find('::', 1, true)) then return nil end
   local toks = tokenize(src)
   local stack = {} ---@type table[] open blocks: { k = 'func'|'if'|'do'|'header'|'loop', ... }
@@ -214,3 +216,77 @@ return function(src)
   end
   return src
 end
+
+-- `for … in` loops whose iterator yields. Lua 5.1 calls a generic for's iterator in a way that
+-- counts as a C call, so a coroutine can't yield inside it ("attempt to yield across metamethod/
+-- C-call boundary"); LuaJIT and Lua 5.2 can. telescope reads a program's output that way
+-- (`for line in stdout:iter() do`, the iterator waiting on a plenary.async channel). As a while
+-- loop the iterator is an ordinary call, which may yield:
+--
+--   for k, v in EXPLIST do        do local __va_f1, __va_s1, __va_c1 = EXPLIST while true do
+--     BODY                  →       local k, v = __va_f1(__va_s1, __va_c1) if k == nil then break end
+--   end                             __va_c1 = k BODY end end
+--
+-- (all on the original lines). Returns the rewritten source, or nil if there's no such loop.
+local function rewrite_for(src)
+  local toks = tokenize(src)
+  local stack = {}
+  local edits = {}
+  local n = 0
+  for idx, tok in ipairs(toks) do
+    local v = tok.t == 'name' and tok.v
+    if v == 'function' then
+      stack[#stack + 1] = { k = 'func' }
+    elseif v == 'if' then
+      stack[#stack + 1] = { k = 'if' }
+    elseif v == 'while' then
+      stack[#stack + 1] = { k = 'header' }
+    elseif v == 'for' then
+      local names, j = {}, idx + 1
+      while toks[j] and toks[j].t == 'name' do
+        names[#names + 1] = toks[j].v
+        if toks[j + 1] and toks[j + 1].t == 'op' and toks[j + 1].v == ',' then
+          j = j + 2
+        else
+          j = j + 1
+          break
+        end
+      end
+      local generic = #names > 0 and toks[j] and toks[j].t == 'name' and toks[j].v == 'in'
+      stack[#stack + 1] = { k = 'header', generic = generic and { names = names, for_tok = tok, in_tok = toks[j] } or nil }
+    elseif v == 'do' then
+      local top = stack[#stack]
+      if top and top.k == 'header' then
+        top.k = 'loop'
+        if top.generic then top.generic.do_tok = tok end
+      else
+        stack[#stack + 1] = { k = 'do' }
+      end
+    elseif v == 'repeat' then
+      stack[#stack + 1] = { k = 'loop' }
+    elseif v == 'end' or v == 'until' then
+      local b = table.remove(stack)
+      if not b then return nil end
+      local g = b.generic
+      if g and v == 'end' and g.do_tok then
+        n = n + 1
+        local f, s, c = '__va_f' .. n, '__va_s' .. n, '__va_c' .. n
+        edits[#edits + 1] = { s = g.for_tok.s, e = g.in_tok.e, text = ('do local %s, %s, %s ='):format(f, s, c) }
+        edits[#edits + 1] = {
+          s = g.do_tok.s, e = g.do_tok.e,
+          text = ('while true do local %s = %s(%s, %s) if %s == nil then break end %s = %s'):format(
+            table.concat(g.names, ', '), f, s, c, g.names[1], c, g.names[1]),
+        }
+        edits[#edits + 1] = { s = tok.s, e = tok.e, text = 'end end' }
+      end
+    end
+  end
+  if #stack > 0 or #edits == 0 then return nil end
+  table.sort(edits, function(a, b) return a.s > b.s end)
+  for _, ed in ipairs(edits) do
+    src = src:sub(1, ed.s - 1) .. ed.text .. src:sub(ed.e + 1)
+  end
+  return src
+end
+
+return { goto_continue = rewrite_goto, yielding_for = rewrite_for }

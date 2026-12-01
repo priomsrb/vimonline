@@ -247,7 +247,24 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         keeps it in its own cache (the one cross-origin file it handles), so icons work offline
   - [x] Powerline separators (U+E0B0–E0BF) are drawn as shapes filling the cell: from a font they
         only filled the em box, leaving gaps above and below in status lines
-  - [ ] `rg` in Lua too, for "Find Text" / live grep (snacks, telescope)
+  - [x] `rg` in Lua too (src/nvim/search.lua, with fd): search, --files, globs, types, --json with
+        replacements and --passthru (grug-far's replace writes whole files back, CRLF kept), io.popen
+  - [x] LazyVim pass: explorer (fs_event/fs_poll as stat timers), string.buffer stand-in, terminals
+        say there's no shell, mason's registry refresh skipped, :checkhealth (ls-remote `^{}`,
+        exepath, ulimit) runs without crashing
+  - [x] ThePrimeagen pass: uv.cpu_info aborted Neovim (neotest) → stand-in; ffi.cdef succeeds (C
+        calls still fail) so plenary loads; removed APIs filled in (vim.tbl_add_reverse_lookup for
+        nvim-cmp, vim.lsp.with, …). His harpoon/99 are local plugins and his lock pins an old
+        nvim-treesitter: not ours
+  - [x] telescope's pickers: Lua 5.1 can't yield inside a `for … in` iterator (it's a C call
+        there), and telescope reads program output that way. Files that use coroutines get those
+        loops rewritten as while loops on load (goto.lua `yielding_for`; vim.loader's cache is
+        cleared once). Fake process output now always arrives on a later loop turn
+  - [x] plenary's Job:sync waits with vim.wait(…, fast_only), which runs no vim.schedule'd code:
+        Lua programs and local git commands now finish at once and report from a libuv timer
+        (downloads stay asynchronous). `git ls-files` lists the checkout's files
+  - [ ] Vimscript plugins check programs with executable() and run them with system(), which
+        can't be intercepted: fugitive ("cannot find 'git' in PATH"), undotree (needs `diff`)
   - [ ] Other `goto` uses (labels not at the end of a loop: plenary's profiler) still don't load
   - [ ] Profiles installed before tags came from the Worker can have plugins on a branch instead of
         their `version` (blink.cmp on `main` needs blink.lib): `:Lazy update <plugin>` fixes it

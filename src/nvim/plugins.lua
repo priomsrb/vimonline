@@ -4,16 +4,17 @@
 -- never exits, so vim.system():wait() hangs Neovim. This replaces the ways Lua code starts
 -- programs (vim.uv.spawn, vim.system, vim.fn.jobstart/system/systemlist):
 --   * `git` runs in the page (src/plugins/git.ts), which downloads repositories from GitHub;
---   * `fd` (and `fdfind`) runs here, in Lua (fd.lua), for file pickers;
+--   * `fd` (and `fdfind`) and `rg` run here, in Lua (search.lua), for pickers and search plugins;
 --   * anything else fails at once, as if it wasn't installed, and the user is told once.
 -- Vimscript calls to system()/jobstart() can't be intercepted; vim-plug and Vundle are replaced
 -- instead (plug.vim).
 --
 -- Runs right after bootstrap.lua, before the user's config.
 
-local chan, plug_vim, fd_lua, goto_lua = ...
-local fd = assert(loadstring(fd_lua, '@vimanywhere/fd.lua'))()
-local rewrite_goto = assert(loadstring(goto_lua, '@vimanywhere/goto.lua'))()
+local chan, plug_vim, search_lua, goto_lua = ...
+local search = assert(loadstring(search_lua, '@vimanywhere/search.lua'))()
+local goto51 = assert(loadstring(goto_lua, '@vimanywhere/goto.lua'))()
+local rewrite_goto = goto51.goto_continue
 local uv = vim.uv
 _G.VimAnywhere = _G.VimAnywhere or {}
 local M = {}
@@ -38,9 +39,72 @@ if not jit then
     local function unavailable()
       error("VimAnywhere: LuaJIT's ffi isn't available (this Neovim uses PUC Lua 5.1)", 2)
     end
-    return setmetatable({ os = 'Linux', arch = 'wasm32', abi = function() return false end }, {
+    -- Declarations succeed (cdef only describes C types); calling into C fails. Plugins declare
+    -- first and then try the call in pcall, falling back to Lua (plenary.nvim does, unguarded cdef).
+    local C = setmetatable({}, { __index = function() unavailable() end })
+    return setmetatable({
+      os = 'Linux', arch = 'wasm32', abi = function() return false end, C = C, cdef = function() end,
+    }, {
       __index = function() return unavailable end,
     })
+  end
+
+  -- LuaJIT's string.buffer (snacks.nvim builds picker text and saves its history with it). A buffer
+  -- is a userdata, so `#buf` works (Lua 5.1 only calls __len for userdata); encode/decode use
+  -- msgpack instead of LuaJIT's own format.
+  package.preload['string.buffer'] = function()
+    local state = setmetatable({}, { __mode = 'k' }) ---@type table<userdata, { s: string[], n: integer }>
+    local B = {}
+    local function str(self)
+      local st = state[self]
+      if #st.s > 1 then st.s = { table.concat(st.s) } end
+      return st.s[1] or ''
+    end
+    function B:put(...)
+      local st = state[self]
+      for i = 1, select('#', ...) do
+        local v = select(i, ...)
+        v = type(v) == 'string' and v or tostring(v)
+        st.s[#st.s + 1] = v
+        st.n = st.n + #v
+      end
+      return self
+    end
+    function B:putf(fmt, ...) return self:put(string.format(fmt, ...)) end
+    function B:set(s)
+      state[self].s, state[self].n = { s }, #s
+      return self
+    end
+    function B:reset() return self:set('') end
+    B.free = B.reset
+    function B:tostring() return str(self) end
+    function B:get(...)
+      local s = str(self)
+      local n = select('#', ...) > 0 and select(1, ...) or #s
+      local out = s:sub(1, n)
+      self:set(s:sub(n + 1))
+      return out
+    end
+    function B:skip(n)
+      self:set(str(self):sub(n + 1))
+      return self
+    end
+    function B:encode(obj) return self:put(vim.mpack.encode(obj)) end
+    function B:decode() return vim.mpack.decode(self:get()) end
+    local M = {}
+    function M.new()
+      local p = newproxy(true)
+      local mt = getmetatable(p)
+      mt.__index = B
+      mt.__len = function(self) return state[self].n end
+      mt.__tostring = str
+      mt.__concat = function(a, b) return tostring(a) .. tostring(b) end
+      state[p] = { s = {}, n = 0 }
+      return p
+    end
+    M.encode = function(obj) return vim.mpack.encode(obj) end
+    M.decode = function(s) return vim.mpack.decode(s) end
+    return M
   end
 
   -- noice.nvim (LazyVim's message UI) reads a few Neovim internals through ffi, from its UI event
@@ -111,18 +175,45 @@ else
     if not f then error(err, 2) end
     return f()
   end
+  -- Code that may yield inside a `for … in` iterator (goto.lua's yielding_for): only files that
+  -- use coroutines at all are rewritten, to keep loading fast for everything else.
+  local function may_yield_in_for(src)
+    return (src:find('coroutine', 1, true) or src:find('async', 1, true) or src:find('yield', 1, true))
+      and src:find('%f[%w]for%f[%W].-%f[%w]in%f[%W]') ~= nil
+  end
   _G.loadfile = function(path, mode, env)
-    local f, err = loadfile51(path)
-    if not f and type(path) == 'string' then
-      local h = io.open(path, 'rb')
-      if h then
-        local src = h:read('*a')
-        h:close()
-        f, err = retry_goto(src, '@' .. path, err)
+    local f, err
+    local h = type(path) == 'string' and io.open(path, 'rb')
+    if h then
+      local src = h:read('*a')
+      h:close()
+      -- loadfile skips a #! line; keep it as an empty line so line numbers stay.
+      if src:sub(1, 1) == '#' then src = src:gsub('^[^\n]*', '', 1) end
+      local name = '@' .. path
+      local fixed = may_yield_in_for(src) and goto51.yielding_for(src) or nil
+      if fixed then
+        f, err = loadstring51(fixed, name)
+        if not f then f, err = retry_goto(fixed, name, err) end
       end
+      if not f then
+        f, err = loadstring51(src, name)
+        if not f then f, err = retry_goto(src, name, err) end
+      end
+    else
+      f, err = loadfile51(path)
     end
     if f and env then setfenv(f, env) end
     return f, err
+  end
+  -- vim.loader keeps compiled modules: drop what it compiled before these rewrites existed (or
+  -- changed), so those modules are read again through loadfile above.
+  do
+    local stamp = vim.fn.stdpath('cache') .. '/vimanywhere-lua51-rewrites-2'
+    if vim.fn.filereadable(stamp) == 0 then
+      vim.fn.delete(vim.fn.stdpath('cache') .. '/luac', 'rf')
+      vim.fn.mkdir(vim.fn.stdpath('cache'), 'p')
+      vim.fn.writefile({}, stamp)
+    end
   end
   -- xpcall(f, handler, args...)
   _G.xpcall = function(f, handler, ...)
@@ -245,7 +336,12 @@ local function program(words)
 end
 
 --- Programs run in Lua, here: name -> function(args, cwd) -> { code, stdout, stderr }.
-local lua_programs = { fd = fd, fdfind = fd }
+local lua_programs = {
+  fd = search.fd, fdfind = search.fd, rg = search.rg,
+  -- The shell built-in, for `sh -c 'ulimit -n'` (Neovim's :checkhealth). Emscripten allows 4096
+  -- open files.
+  ulimit = function() return { code = 0, stdout = '4096\n', stderr = '' } end,
+}
 
 --- Can we run this (git in the page, or one of lua_programs)?
 local function can_run(words)
@@ -260,14 +356,15 @@ local function run_lua(words, cwd)
   return { code = 1, stdout = '', stderr = tostring(r) }
 end
 
-local told = {}
+local told = {} ---@type table<string, string> program -> where it was first asked for (for debugging)
+M.told = told
 local untold = {} ---@type string[] programs asked for since the last message
 --- Tell the user (once per program) that something wanted a program we don't have. Programs asked
 --- for together (curl, wget, gh by one plugin) share one message.
 local function unavailable(words)
   local name = program(words)
   if told[name] then return end
-  told[name] = true
+  told[name] = debug.traceback('', 3)
   table.insert(untold, '`' .. name .. '`')
   if #untold > 1 then return end
   vim.defer_fn(function()
@@ -276,7 +373,7 @@ local function unavailable(words)
     local list = #names == 1 and names[1]
       or table.concat(names, ', ', 1, #names - 1) .. ' and ' .. names[#names]
     VimAnywhere.notify(
-      ("VimAnywhere: %s %s available in the browser (there are no programs here; only git and fd are emulated)."):format(
+      ("VimAnywhere: %s %s available in the browser (there are no programs here; only git, fd and rg are emulated)."):format(
         list, #names == 1 and "isn't" or "aren't"
       ),
       vim.log.levels.WARN
@@ -324,6 +421,21 @@ local function run(words, cwd, cb)
   next_id = next_id + 1
   pending[next_id] = cb
   notify('git', next_id, git_args(words), cwd or uv.cwd())
+end
+
+--- Does this git command download (and so take a while)? Global options before the subcommand
+--- (-C dir, -c x=y, --git-dir dir, …) are skipped.
+local SLOW_GIT = {
+  clone = true, fetch = true, pull = true, checkout = true, switch = true, reset = true, merge = true,
+  ['ls-remote'] = true, submodule = true, rebase = true, restore = true,
+}
+local function git_downloads(words)
+  local i = 2
+  while words[i] and words[i]:sub(1, 1) == '-' do
+    local a = words[i]
+    i = i + ((a == '-C' or a == '-c' or a == '--git-dir' or a == '--work-tree' or a == '--namespace') and 2 or 1)
+  end
+  return SLOW_GIT[words[i] or ''] == true
 end
 
 --- Called by the page when a git command finishes.
@@ -391,6 +503,64 @@ vim.fn.executable = function(name)
   if name == 'git' or lua_programs[name] then return 1 end
   return real_executable(name)
 end
+-- And a path to go with it (callers run `exepath('rg')`; the name is what's matched when it runs).
+local real_exepath = vim.fn.exepath
+vim.fn.exepath = function(name)
+  if name == 'git' or lua_programs[name] then return '/usr/bin/' .. name end
+  return real_exepath(name)
+end
+
+-- io.popen ---------------------------------------------------------------------------------------
+-- Lua's own way to run a program (grug-far asks `rg --version` this way). There's no shell to run
+-- it in: what we can run gives its output as a file to read; anything else fails, as before.
+local real_popen = io.popen
+io.popen = function(cmd, mode)
+  local words, cwd = argv(cmd)
+  if (mode or 'r'):find('w') or not can_run(words) then
+    unavailable(words)
+    return real_popen(cmd, mode)
+  end
+  local r = run_sync(words, cwd)
+  local data, pos = r.stdout or '', 1
+  local f = {}
+  local function read_one(fmt)
+    fmt = type(fmt) == 'string' and fmt:gsub('^%*', '') or fmt
+    if pos > #data and fmt ~= 'a' then return nil end
+    if fmt == 'a' then
+      local s = data:sub(pos)
+      pos = #data + 1
+      return s
+    elseif type(fmt) == 'number' then
+      local s = data:sub(pos, pos + fmt - 1)
+      pos = pos + fmt
+      return s
+    elseif fmt == 'n' then
+      local s, e = data:find('^%s*[-+]?%d+%.?%d*[eE]?[-+]?%d*', pos)
+      if not s then return nil end
+      pos = e + 1
+      return tonumber(data:sub(s, e))
+    end
+    local nl = data:find('\n', pos, true) or (#data + 1)
+    local s = data:sub(pos, fmt == 'L' and nl or nl - 1)
+    pos = nl + 1
+    return s
+  end
+  function f:read(...)
+    local fmts = select('#', ...) > 0 and { ... } or { 'l' }
+    local out = {}
+    for i, fmt in ipairs(fmts) do out[i] = read_one(fmt) end
+    return unpack(out, 1, #fmts)
+  end
+  function f:lines(fmt)
+    return function() return read_one(fmt or 'l') end
+  end
+  function f:close() return r.code == 0 or nil, 'exit', r.code end
+  function f:write() return nil, 'not writable' end
+  function f:flush() return true end
+  function f:setvbuf() return true end
+  function f:seek() return pos - 1 end
+  return f
+end
 
 -- vim.fn.jobstart / jobwait / jobstop ---------------------------------------------------------
 
@@ -398,9 +568,28 @@ local real_jobstart, real_jobwait, real_jobstop = vim.fn.jobstart, vim.fn.jobwai
 local jobs = {} -- fake job id -> exit code (nil while running)
 local next_job = 1000000
 
+-- The older way to open a terminal (toggleterm and others): the same as jobstart({term = true}).
+vim.fn.termopen = function(cmd, opts)
+  opts = vim.deepcopy(opts or {})
+  opts.term = true
+  return vim.fn.jobstart(cmd, opts)
+end
+
 vim.fn.jobstart = function(cmd, opts)
   opts = opts or {}
   local words, cwd = argv(cmd, opts.cwd)
+  if opts.term then
+    -- A terminal (snacks.nvim's <C-/>, lazygit, …): there's no shell or program to run in it.
+    -- Starting one anyway fails ('sh' is not executable) and leaves the plugin's window broken.
+    -- Turn the buffer into a terminal that says so instead, which closes like any other.
+    local ok, chan = pcall(vim.api.nvim_open_term, 0, {})
+    if ok and chan and chan > 0 then
+      local name = program(words) ~= '' and program(words) or 'a shell'
+      vim.api.nvim_chan_send(chan, ("VimAnywhere: there's no %s here: the browser can't run programs.\r\n"
+        .. 'Only git, fd and rg are emulated, for plugins.\r\n'):format(name == 'sh' and 'shell' or ('`' .. name .. '`')))
+      return chan
+    end
+  end
   if not can_run(words) or opts.term or opts.pty then
     unavailable(words)
     return real_jobstart(cmd, opts)
@@ -518,12 +707,22 @@ do
   probe:close()
   local fake_pipes = setmetatable({}, { __mode = 'k' }) -- pipe -> { cb, chunks, eof }
 
+  --- Run fn from a libuv timer: like a real process's callbacks, it runs even while Neovim waits
+  --- with vim.wait(…, fast_only) (plenary's Job:sync), which vim.schedule'd functions don't.
+  local function soon(fn)
+    local t = uv.new_timer()
+    t:start(0, 0, function()
+      t:close()
+      fn()
+    end)
+  end
+
   local function flush(state)
-    if not state.cb then return end
-    while #state.chunks > 0 do
+    -- The callback may stop reading (read_stop) part way: check it each time.
+    while state.cb and #state.chunks > 0 do
       state.cb(nil, table.remove(state.chunks, 1))
     end
-    if state.eof then
+    if state.eof and state.cb then
       state.eof = false
       state.cb(nil, nil)
     end
@@ -534,7 +733,9 @@ do
     local state = fake_pipes[pipe]
     if not state then return real_read_start(pipe, cb) end
     state.cb = cb
-    flush(state)
+    -- Output that's already there arrives on the next loop turn, as with libuv: never from inside
+    -- read_start (telescope reads from a coroutine, which can't yield through a call into C).
+    soon(function() flush(state) end)
     return 0
   end
   local function read_stop(pipe)
@@ -590,7 +791,7 @@ do
     end
     next_pid = next_pid + 1
     local proc = setmetatable({ pid = next_pid, active = true, closing = false }, Process)
-    run(words, options.cwd, function(r)
+    local function finish(r)
       for i, data in pairs({ [2] = r.stdout, [3] = r.stderr }) do
         local state = outputs[i]
         if state then
@@ -601,7 +802,17 @@ do
       end
       proc.active = false
       if on_exit then on_exit(r.code, 0) end
-    end)
+    end
+    -- Lua programs, and git commands the page answers from what it already has (rev-parse,
+    -- status, log, …), finish at once and report through a timer, so a caller waiting with
+    -- vim.wait(…, fast_only) sees them. Downloads (clone, fetch, …) stay asynchronous: lazy.nvim
+    -- runs several at a time and Neovim must stay responsive meanwhile.
+    if not vim.in_fast_event() and (program(words) ~= 'git' or not git_downloads(words)) then
+      local r = program(words) == 'git' and run_sync(words, options.cwd) or run_lua(words, options.cwd)
+      soon(function() finish(r) end)
+    else
+      run(words, options.cwd, finish)
+    end
     return proc, proc.pid
   end
 end
@@ -613,6 +824,15 @@ local patches = {
   -- it can't load in the browser. Use its Lua matcher straight away, without four messages.
   ['blink.cmp.fuzzy.download'] = function(m)
     m.ensure_downloaded = function(cb) vim.schedule(function() cb(nil, 'lua') end) end
+  end,
+  -- mason.nvim installs language servers and tools: native programs, which can't run here. LazyVim
+  -- refreshes its registry on every start (with curl, wget or gh), which only produced a warning.
+  -- Skip the refresh (callers install tools in its callback); :MasonUpdate says why it can't.
+  ['mason-registry'] = function(m)
+    m.refresh = function() end
+    m.update = function(cb)
+      if cb then vim.schedule(function() cb(false, "VimAnywhere: Mason can't download tools in the browser") end) end
+    end
   end,
 }
 table.insert(package.loaders, 1, function(name)
@@ -632,6 +852,83 @@ table.insert(package.loaders, 1, function(name)
   return nil
 end)
 
+-- Functions newer Neovim removed --------------------------------------------------------------------
+-- This is Neovim nightly; configs and plugins are written for the stable release and still call
+-- functions deprecated earlier and removed since (nvim-cmp's vim.tbl_add_reverse_lookup stops it
+-- loading). Each comes back as a thin wrapper over its replacement, only where it's missing. Lazily
+-- loaded modules (vim.lsp, …) get theirs when they load, so nothing loads early.
+local function fill_in(name, fill)
+  local function apply(mod)
+    for k, v in pairs(fill(mod)) do
+      if mod[k] == nil then mod[k] = v end
+    end
+  end
+  if package.loaded[name] then
+    pcall(apply, package.loaded[name])
+  else
+    local previous = patches[name]
+    patches[name] = function(mod)
+      if previous then previous(mod) end
+      apply(mod)
+    end
+  end
+end
+vim.tbl_islist = vim.tbl_islist or vim.islist
+vim.tbl_add_reverse_lookup = vim.tbl_add_reverse_lookup or function(o)
+  for _, k in ipairs(vim.tbl_keys(o)) do
+    local v = o[k]
+    if o[v] ~= nil then
+      error(('The reverse lookup found an existing value for %q while processing key %q'):format(tostring(v), tostring(k)))
+    end
+    o[v] = k
+  end
+  return o
+end
+fill_in('vim.lsp', function(lsp)
+  return {
+    get_active_clients = function(filter) return lsp.get_clients(filter) end,
+    buf_get_clients = function(bufnr)
+      local out = {}
+      for _, c in ipairs(lsp.get_clients({ bufnr = bufnr or 0 })) do out[c.id] = c end
+      return out
+    end,
+    with = function(handler, override)
+      return function(err, result, ctx, config)
+        return handler(err, result, ctx, vim.tbl_deep_extend('force', config or {}, override or {}))
+      end
+    end,
+  }
+end)
+fill_in('vim.lsp.util', function(util)
+  return {
+    jump_to_location = function(location, encoding, reuse_win)
+      return util.show_document(location, encoding or 'utf-16', { reuse_win = reuse_win, focus = true })
+    end,
+    trim_empty_lines = function(lines)
+      local first, last = 1, #lines
+      while first <= last and not lines[first]:find('%S') do first = first + 1 end
+      while last >= first and not lines[last]:find('%S') do last = last - 1 end
+      return vim.list_slice(lines, first, last)
+    end,
+  }
+end)
+fill_in('vim.diagnostic', function(d)
+  return {
+    disable = function(bufnr, ns) d.enable(false, { bufnr = bufnr, ns_id = ns }) end,
+    is_disabled = function(bufnr, ns) return not d.is_enabled({ bufnr = bufnr, ns_id = ns }) end,
+  }
+end)
+fill_in('vim.treesitter.query', function(q)
+  return { get_query = q.get, parse_query = q.parse }
+end)
+fill_in('vim.treesitter', function(ts)
+  return {
+    get_node_at_pos = function(bufnr, row, col, opts)
+      return ts.get_node({ bufnr = bufnr, pos = { row, col }, ignore_injections = (opts or {}).ignore_injections })
+    end,
+  }
+end)
+
 -- vim.uv.hrtime ----------------------------------------------------------------------------------
 -- PUC Lua on wasm32 has 32-bit integers, so luv hands Lua the nanosecond clock cut to 32 bits: it
 -- wraps every 4.3 s, to a negative number. Neovim's own vim.wait() (Lua) measures its timeout with
@@ -648,6 +945,18 @@ do
       return (t.sec - base) * 1e9 + t.nsec
     end
   end
+end
+
+-- vim.uv.cpu_info --------------------------------------------------------------------------------
+-- Aborts Neovim in this build (native abort(), no error to catch). neotest sizes its task pool
+-- with it during setup. One entry per core the browser reports, with no model or timings.
+uv.cpu_info = function()
+  local n = math.max(1, tonumber(uv.available_parallelism and uv.available_parallelism()) or 1)
+  local cpus = {}
+  for i = 1, n do
+    cpus[i] = { model = 'wasm32', speed = 0, times = { user = 0, nice = 0, sys = 0, idle = 0, irq = 0 } }
+  end
+  return cpus
 end
 
 -- libuv's thread pool ---------------------------------------------------------------------------
@@ -697,6 +1006,89 @@ do
       or name == 'getaddrinfo' or name == 'getnameinfo' or name == 'random'
     ) then
       uv[name] = function(...) return run_now(real, ...) end
+    end
+  end
+
+  -- File watching: there's no inotify in the browser (uv.new_fs_event fails with ENOSYS), and
+  -- fs_poll stats files on the thread pool. Both become a timer that compares stat() results once
+  -- a second (snacks.nvim's explorer watches the folders it shows; LSP watches the project).
+  local Watch = {}
+  Watch.__index = Watch
+  local WATCH_MS = 1000
+  local real_stat, real_scandir = uv.fs_stat, uv.fs_scandir
+  local function stamp(st) return st and (st.type .. ':' .. st.mtime.sec .. '.' .. st.mtime.nsec .. ':' .. st.size) or 'missing' end
+  --- What a path looks like now: its own stat and, for a folder, its entries'.
+  local function snapshot(path)
+    local st = real_stat(path)
+    local parts = { stamp(st) }
+    if st and st.type == 'directory' then
+      local h = real_scandir(path)
+      while h do
+        local name = uv.fs_scandir_next(h)
+        if not name then break end
+        parts[#parts + 1] = name .. '=' .. stamp(real_stat(path .. '/' .. name))
+      end
+      table.sort(parts)
+    end
+    return table.concat(parts, '|'), st
+  end
+  local function new_watch(kind)
+    return setmetatable({ kind = kind, active = false, closing = false }, Watch)
+  end
+  function Watch:start(path, arg, cb)
+    self:stop()
+    self.path, self.active = path, true
+    local interval = self.kind == 'poll' and math.max(tonumber(arg) or WATCH_MS, 100) or WATCH_MS
+    local last, last_st = snapshot(path)
+    self.timer = uv.new_timer()
+    self.timer:start(interval, interval, function()
+      local now, st = snapshot(path)
+      if now == last then return end
+      local prev = last_st
+      last, last_st = now, st
+      vim.schedule(function()
+        if not self.active then return end
+        if self.kind == 'poll' then
+          cb(nil, prev, st)
+        else
+          cb(nil, nil, { change = true, rename = false }) -- no file name: callers use the path
+        end
+      end)
+    end)
+    return 0
+  end
+  function Watch:stop()
+    self.active = false
+    if self.timer and not self.timer:is_closing() then
+      self.timer:stop()
+      self.timer:close()
+    end
+    self.timer = nil
+    return 0
+  end
+  function Watch:getpath() return self.path end
+  function Watch:close(cb)
+    self:stop()
+    self.closing = true
+    if cb then vim.schedule(cb) end
+  end
+  function Watch:is_active() return self.active end
+  function Watch:is_closing() return self.closing end
+  function Watch:ref() end
+  function Watch:unref() end
+  function Watch:has_ref() return true end
+  uv.new_fs_event = function() return new_watch('event') end
+  uv.new_fs_poll = function() return new_watch('poll') end
+  for name, method in pairs({
+    fs_event_start = 'start', fs_event_stop = 'stop', fs_event_getpath = 'getpath',
+    fs_poll_start = 'start', fs_poll_stop = 'stop', fs_poll_getpath = 'getpath',
+    close = 'close', is_active = 'is_active', is_closing = 'is_closing', ref = 'ref', unref = 'unref',
+    has_ref = 'has_ref',
+  }) do
+    local real = uv[name]
+    uv[name] = function(h, ...)
+      if getmetatable(h) == Watch then return Watch[method](h, ...) end
+      return real(h, ...)
     end
   end
 
