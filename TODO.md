@@ -275,6 +275,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         with it, so vim.wait(10) started just before a wrap kept missing its deadline while lazy's
         install waited in it. plugins.lua rebuilds hrtime from clock_gettime; 3 fresh installs in a
         row then started normally, and 500 × vim.wait(10) took at most 18 ms each
+  - [x] LazyVim's f/t/F/T (and flash's `s`) errored: flash.nvim reads Neovim's search state with
+        ffi. plugins.lua patches `flash.hacks` to find each match end with searchpos(…, 'cenW')
   - [ ] Other luv values over 2^31 are cut the same way (file sizes over 2 GB, get_total_memory)
   - [ ] Dotfiles detection: copy `vimrc.*` siblings (thoughtbot's `vimrc.bundles`); explain
         installer-based configs (amix/vimrc); report jsDelivr's 50 MB limit (SpaceVim) and missing repos

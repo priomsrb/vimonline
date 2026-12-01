@@ -835,6 +835,35 @@ local patches = {
     end
   end,
 }
+
+-- flash.nvim (LazyVim's f/t/F/T and s) reads Neovim's C globals through LuaJIT's ffi to learn
+-- where the match searchpos() just found ends, and whether mappings are on. Without ffi, every
+-- jump failed. Find the end with a second searchpos() for the same pattern from the match start
+-- (flash.search's _next leaves the cursor there), and skip the incsearch state save/restore.
+local flash_pattern
+patches['flash.search'] = function(m)
+  local next = m._next
+  m._next = function(self, ...)
+    flash_pattern = self.state.pattern.search
+    return next(self, ...)
+  end
+end
+patches['flash.hacks'] = function(m)
+  local Pos = require('flash.search.pos')
+  m.get_end_pos = function(from)
+    local ok, e = pcall(vim.fn.searchpos, flash_pattern or '', 'cenW')
+    if not ok or e[1] == 0 or e[1] < from[1] or (e[1] == from[1] and e[2] - 1 < from[2]) then
+      return Pos({ from[1], from[2] }) -- empty match
+    end
+    return Pos({ e[1], e[2] - 1 })
+  end
+  m.save_incsearch_state = function() end
+  m.restore_incsearch_state = function() end
+  m.mappings_enabled = function() return true end
+  if vim.api.nvim__redraw then
+    m.setcursor = function() vim.api.nvim__redraw({ cursor = true }) end
+  end
+end
 table.insert(package.loaders, 1, function(name)
   local patch = patches[name]
   if not patch then return nil end
