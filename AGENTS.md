@@ -96,7 +96,8 @@ tick items off as they land, and add new items you discover.
   `plugins.lua` runs those calls on Neovim's thread and calls back on the next loop turn.
 - **Lua is PUC 5.1, not LuaJIT.** No `goto` (plugins.lua rewrites the `goto continue` pattern when
   code fails to load), no hex string escapes, no ffi, and no yielding across `pcall` (plugins.lua
-  patches that too).
+  patches that too). Integers that reach Lua from C are 32-bit (wasm32): anything over 2^31 wraps,
+  which broke `vim.uv.hrtime()` and with it `vim.wait()` (plugins.lua rebuilds hrtime).
 - **Privacy:** user files, configs and tokens stay in the browser. Don't send them anywhere
   except the plugin hosts the user's config names. The refs Worker sees only public repository
   names (and the user's IP); never send it files, configs or the GitHub token. The Nerd Font

@@ -253,8 +253,12 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         their `version` (blink.cmp on `main` needs blink.lib): `:Lazy update <plugin>` fixes it
   - [ ] Once, Neovim ran out of memory (256 MB, fixed in this build) after Enter at that prompt
         over the dashboard-as-text buffer; not reproduced since
-  - [ ] Once, a fresh LazyVim install stopped after LazyVim itself: lazy.nvim's runner stayed
-        suspended with no task running (a reload carried on; a second fresh install didn't repeat it)
+  - [x] Fresh LazyVim installs sometimes never finished starting (about 1 in 3): vim.uv.hrtime()
+        reached Lua cut to 32 bits (wraps every 4.3 s), and Neovim's Lua vim.wait() times itself
+        with it, so vim.wait(10) started just before a wrap kept missing its deadline while lazy's
+        install waited in it. plugins.lua rebuilds hrtime from clock_gettime; 3 fresh installs in a
+        row then started normally, and 500 × vim.wait(10) took at most 18 ms each
+  - [ ] Other luv values over 2^31 are cut the same way (file sizes over 2 GB, get_total_memory)
   - [ ] Dotfiles detection: copy `vimrc.*` siblings (thoughtbot's `vimrc.bundles`); explain
         installer-based configs (amix/vimrc); report jsDelivr's 50 MB limit (SpaceVim) and missing repos
         instead of "rate limit"

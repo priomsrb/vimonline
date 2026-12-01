@@ -632,6 +632,24 @@ table.insert(package.loaders, 1, function(name)
   return nil
 end)
 
+-- vim.uv.hrtime ----------------------------------------------------------------------------------
+-- PUC Lua on wasm32 has 32-bit integers, so luv hands Lua the nanosecond clock cut to 32 bits: it
+-- wraps every 4.3 s, to a negative number. Neovim's own vim.wait() (Lua) measures its timeout with
+-- it: started just before a wrap, vim.wait(10) slept seconds at a time and could miss its deadline
+-- over and over, which left lazy.nvim's install (and with it Neovim's startup) waiting with nothing
+-- left to do. Built again from clock_gettime, whose seconds and nanoseconds each fit.
+do
+  local ok, t0 = pcall(uv.clock_gettime, 'monotonic')
+  if ok and type(t0) == 'table' and t0.sec then
+    local base = t0.sec
+    local gettime = uv.clock_gettime
+    uv.hrtime = function()
+      local t = gettime('monotonic')
+      return (t.sec - base) * 1e9 + t.nsec
+    end
+  end
+end
+
 -- libuv's thread pool ---------------------------------------------------------------------------
 -- Async filesystem calls (uv.fs_* with a callback), uv.new_work and uv.new_thread run on threads.
 -- Emscripten starts a thread by creating a Web Worker from this one, which only happens once this
