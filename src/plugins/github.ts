@@ -10,6 +10,8 @@
 //   old (telescope.nvim's `master` was 18 months behind in Nov 2026). The commit id is then made
 //   up from the file hashes (`CommitInfo.pseudo`), and every download is checked against the
 //   listing's hash, so an out-of-date copy fails clearly instead of mixing old and new files.
+// - With the refs Worker configured (worker/, VITE_GIT_REFS_URL), branches and tags keep resolving
+//   to exact commits after the limit is used up; only commit messages and dates are missing.
 
 export interface RepoId {
   owner: string;
@@ -77,6 +79,20 @@ async function jsdelivrHash(data: Uint8Array): Promise<string> {
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 
+/**
+ * VimAnywhere's refs Worker (worker/), set at build time. Once GitHub's API limit is used up, it
+ * says which commit a branch or tag points at, so downloads stay exact. Unset: not used.
+ */
+const REFS_URL = String(import.meta.env.VITE_GIT_REFS_URL ?? '').replace(/\/+$/, '') || null;
+const REFS_TTL_MS = 60_000;
+
+/** The refs Worker's answer. */
+interface Refs {
+  head: string | null;
+  branches: Record<string, string>;
+  tags: Record<string, string>;
+}
+
 /** Limits how many downloads run at once (across all repositories). */
 class Semaphore {
   private waiting: (() => void)[] = [];
@@ -113,8 +129,15 @@ export class GitHub {
     this.rateReset = 0;
   }
 
+  /** Answers from the refs Worker, per repository, for REFS_TTL_MS. */
+  private readonly refsCache = new Map<string, { at: number; refs: Promise<Refs> }>();
   /** jsDelivr listings of exact commits, which never change. */
   private readonly commitListings = new Map<string, Promise<RemoteFile[]>>();
+
+  /** Is the refs Worker configured (branches stay exact once the API limit is used up)? */
+  get hasRefsLookup(): boolean {
+    return !!REFS_URL;
+  }
 
   /** Is there API budget to spare for optional extras (like tag lists)? */
   get canSpare(): boolean {
@@ -164,8 +187,9 @@ export class GitHub {
         throw new NotFound(`repository '${r.owner}/${r.repo}' not found on GitHub (or it's private)`);
       }
       if (!(e instanceof RateLimited)) throw e;
-      branch = await this.guessDefaultBranch(r);
-      return branch; // a guess: don't cache it
+      const head = await this.viaRefs(r, (refs) => refs.head ?? undefined);
+      if (!head) return this.guessDefaultBranch(r); // a guess: don't cache it
+      branch = head;
     }
     cache[key] = branch;
     storageSet(DEFAULT_BRANCHES_KEY, JSON.stringify(cache));
@@ -200,25 +224,19 @@ export class GitHub {
       if (e instanceof NotFound) throw new NotFound(`'${ref}' not found in ${r.owner}/${r.repo}`);
       if (!(e instanceof RateLimited)) throw e;
       // A full commit id (from a lock file) is exact: jsDelivr can list it without the API.
-      if (FULL_SHA.test(ref)) {
-        const sha = ref.toLowerCase();
-        await this.jsdelivrList(r, sha).catch(() => {
-          throw new GitError(
-            `can't look up commit ${sha} in ${r.owner}/${r.repo}: GitHub's rate limit is used up ` +
-              "and jsDelivr doesn't have it (set a token with :VimAnywhereGitHubToken)",
-          );
-        });
-        return {
-          sha,
-          date: new Date().toISOString(),
-          subject: "(no details: GitHub's rate limit is used up)",
-          author: '',
-        };
-      }
+      if (FULL_SHA.test(ref)) return this.bareCommit(r, ref.toLowerCase());
       if (/^[0-9a-f]{7,39}$/i.test(ref)) {
         throw new GitError(
           `can't look up commit ${ref}: GitHub's rate limit is used up (set a token with :VimAnywhereGitHubToken)`,
         );
+      }
+      // The refs Worker knows the exact commit of a branch or tag.
+      const refs = await this.viaRefs(r, (refs) => refs);
+      if (refs) {
+        const name = ref === 'HEAD' ? refs.head ?? ref : ref.replace(/^refs\/(heads|tags)\//, '');
+        const sha = refs.branches[name] ?? refs.tags[name];
+        if (!sha) throw new NotFound(`'${ref}' not found in ${r.owner}/${r.repo}`);
+        return this.bareCommit(r, sha);
       }
       // Fall back to jsDelivr, which can serve a branch or tag without the API.
       const files = await this.jsdelivrList(r, ref);
@@ -227,20 +245,72 @@ export class GitHub {
     }
   }
 
+  /** A commit known only by its full id (no message or date): it can still be listed exactly. */
+  private async bareCommit(r: RepoId, sha: string): Promise<CommitInfo> {
+    await this.jsdelivrList(r, sha).catch(() => {
+      throw new GitError(
+        `can't look up commit ${sha} in ${r.owner}/${r.repo}: GitHub's rate limit is used up ` +
+          "and jsDelivr doesn't have it (set a token with :VimAnywhereGitHubToken)",
+      );
+    });
+    return { sha, date: new Date().toISOString(), subject: "(no details: GitHub's rate limit is used up)", author: '' };
+  }
+
   /** Tags and the commits they point at (first 100). */
   async tags(r: RepoId): Promise<Record<string, string>> {
-    const list = await this.api<{ name: string; commit: { sha: string } }[]>(
-      `/repos/${r.owner}/${r.repo}/tags?per_page=100`,
-    );
-    return Object.fromEntries(list.map((t) => [t.name, t.commit.sha]));
+    try {
+      const list = await this.api<{ name: string; commit: { sha: string } }[]>(
+        `/repos/${r.owner}/${r.repo}/tags?per_page=100`,
+      );
+      return Object.fromEntries(list.map((t) => [t.name, t.commit.sha]));
+    } catch (e) {
+      const tags = e instanceof RateLimited ? await this.viaRefs(r, (refs) => refs.tags) : undefined;
+      if (tags) return tags;
+      throw e;
+    }
   }
 
   /** Branch names and their commits (first 100). */
   async branches(r: RepoId): Promise<Record<string, string>> {
-    const list = await this.api<{ name: string; commit: { sha: string } }[]>(
-      `/repos/${r.owner}/${r.repo}/branches?per_page=100`,
-    );
-    return Object.fromEntries(list.map((b) => [b.name, b.commit.sha]));
+    try {
+      const list = await this.api<{ name: string; commit: { sha: string } }[]>(
+        `/repos/${r.owner}/${r.repo}/branches?per_page=100`,
+      );
+      return Object.fromEntries(list.map((b) => [b.name, b.commit.sha]));
+    } catch (e) {
+      const branches = e instanceof RateLimited ? await this.viaRefs(r, (refs) => refs.branches) : undefined;
+      if (branches) return branches;
+      throw e;
+    }
+  }
+
+  /**
+   * Ask the refs Worker (worker/, `VITE_GIT_REFS_URL`) and pick something from its answer.
+   * Undefined if there's no Worker or it can't be reached; a repository it can't find is NotFound.
+   */
+  private async viaRefs<T>(r: RepoId, pick: (refs: Refs) => T | undefined): Promise<T | undefined> {
+    if (!REFS_URL) return undefined;
+    const key = `${r.owner}/${r.repo}`.toLowerCase();
+    let entry = this.refsCache.get(key);
+    if (!entry || Date.now() - entry.at > REFS_TTL_MS) {
+      entry = { at: Date.now(), refs: this.fetchRefs(r) };
+      this.refsCache.set(key, entry);
+    }
+    try {
+      return pick(await entry.refs);
+    } catch (e) {
+      this.refsCache.delete(key);
+      if (e instanceof NotFound) throw e;
+      console.warn(`[vimanywhere] refs lookup for ${key} failed:`, e);
+      return undefined;
+    }
+  }
+
+  private async fetchRefs(r: RepoId): Promise<Refs> {
+    const res = await fetch(`${REFS_URL}/v1/github/${r.owner}/${r.repo}`);
+    if (res.status === 404) throw new NotFound(`repository '${r.owner}/${r.repo}' not found on GitHub (or it's private)`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as Refs;
   }
 
   /** Every file in the repository at `ref` (a commit id, or a branch for pseudo commits). */

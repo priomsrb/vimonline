@@ -1,0 +1,5 @@
+# VimAnywhere's git refs lookup (see src/index.ts). Deploy with: npx wrangler deploy
+name = "vimanywhere-refs"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true

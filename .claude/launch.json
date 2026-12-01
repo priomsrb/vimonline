@@ -20,6 +20,19 @@
       "port": 4173
     },
     {
+      "name": "refs",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "refs:dev"],
+      "port": 8787
+    },
+    {
+      "name": "dev-refs",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "5177", "--strictPort"],
+      "env": { "VITE_GIT_REFS_URL": "http://localhost:8787" },
+      "port": 5177
+    },
+    {
       "name": "spikes",
       "runtimeExecutable": "node",
       "runtimeArgs": ["spikes/serve.mjs", "spikes", "8080"],

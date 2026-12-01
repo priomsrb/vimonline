@@ -208,6 +208,12 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         out-of-date copy fails clearly instead of mixing old and new files
   - [x] Full commit ids work without the API (jsDelivr lists them exactly); lazy.nvim clones get the
         commit from lazy-lock.json (plugins.lua → `--vimanywhere-commit`), bootstrap clone included
+  - [x] Refs Worker (`worker/`, Cloudflare): `git ls-remote` for the page via git protocol v2
+        `ls-refs` (not the API: no quota, no token), cached 5 min at the edge. The page uses it once
+        the API limit is used up (`VITE_GIT_REFS_URL`); NvChad installed 26/27 with the API blocked
+  - [ ] Deploy the refs Worker and set `VITE_GIT_REFS_URL` for production builds
+  - [ ] `clone -b v2.5` is taken for a tag because it looks like a version (NvChad's v2.5 is a
+        branch, so lazy.nvim always offers an update): ask the refs Worker which it is when available
   - [ ] Share branch → commit lookups across profiles (lazy.nvim, telescope… are in most configs), so
         trying a second config doesn't need the API again; one large config (LazyVim, ~45 plugins)
         uses up the 60 requests an hour

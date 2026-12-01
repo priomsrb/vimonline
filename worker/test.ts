@@ -1,0 +1,114 @@
+// Tests for the refs Worker. Run: node --experimental-strip-types --test worker/test.ts
+// Set LIVE=1 to also ask the real GitHub.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { handle, LS_REFS_REQUEST, parseLsRefs } from './src/index.ts';
+
+const pkt = (s: string) => (s.length + 4).toString(16).padStart(4, '0') + s;
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const C = 'c'.repeat(40);
+const SAMPLE =
+  pkt(`${A} HEAD symref-target:refs/heads/main\n`) +
+  pkt(`${A} refs/heads/main\n`) +
+  pkt(`${B} refs/heads/feature/x\n`) +
+  pkt(`${B} refs/tags/v1.0\n`) +
+  pkt(`${C} refs/tags/stable peeled:${A}\n`) +
+  '0000';
+
+test('the request is valid pkt-lines ending in a flush', () => {
+  assert.match(LS_REFS_REQUEST, /^0014command=ls-refs\n/);
+  assert.ok(LS_REFS_REQUEST.endsWith('0000'));
+  assert.ok(LS_REFS_REQUEST.includes('ref-prefix refs/tags/'));
+});
+
+test('parses HEAD, branches and peeled tags', () => {
+  assert.deepEqual(parseLsRefs(SAMPLE), {
+    head: 'main',
+    branches: { main: A, 'feature/x': B },
+    tags: { 'v1.0': B, stable: A },
+  });
+});
+
+test('a detached HEAD has no default branch', () => {
+  assert.equal(parseLsRefs(pkt(`${A} HEAD\n`) + '0000').head, null);
+});
+
+test('rejects garbage', () => {
+  assert.throws(() => parseLsRefs('zzzz'));
+});
+
+function fakeGitHub(status: number, body = '') {
+  const calls: string[] = [];
+  const impl = (async (url: string | URL | Request) => {
+    calls.push(String(url));
+    return new Response(body, { status });
+  }) as typeof fetch;
+  return { impl, calls };
+}
+
+const get = (path: string, method = 'GET') => new Request(`https://refs.example${path}`, { method });
+
+test('answers with refs, CORS and caching headers', async () => {
+  const gh = fakeGitHub(200, SAMPLE);
+  const res = await handle(get('/v1/github/folke/lazy.nvim'), undefined, gh.impl);
+  assert.equal(res.status, 200);
+  assert.deepEqual(gh.calls, ['https://github.com/folke/lazy.nvim.git/git-upload-pack']);
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  assert.equal(res.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  assert.match(res.headers.get('cache-control') ?? '', /max-age=60/);
+  assert.equal((await res.json()).head, 'main');
+});
+
+test('a .git suffix is accepted', async () => {
+  const gh = fakeGitHub(200, SAMPLE);
+  assert.equal((await handle(get('/v1/github/folke/lazy.nvim.git'), undefined, gh.impl)).status, 200);
+  assert.deepEqual(gh.calls, ['https://github.com/folke/lazy.nvim.git/git-upload-pack']);
+});
+
+test("GitHub's 401 for a missing repository becomes 404", async () => {
+  const res = await handle(get('/v1/github/nobody/nothing'), undefined, fakeGitHub(401, 'Repository not found.').impl);
+  assert.equal(res.status, 404);
+});
+
+test('other GitHub failures become 502', async () => {
+  assert.equal((await handle(get('/v1/github/a/b'), undefined, fakeGitHub(500).impl)).status, 502);
+});
+
+test('only GitHub names, only GET, only /v1/github', async () => {
+  const gh = fakeGitHub(200, SAMPLE);
+  assert.equal((await handle(get('/v1/github/bad_owner!/x'), undefined, gh.impl)).status, 400);
+  assert.equal((await handle(get('/v1/github/a/b c'), undefined, gh.impl)).status, 400);
+  // URLs collapse '..' before the Worker sees them.
+  assert.equal((await handle(get('/v1/github/a/..'), undefined, gh.impl)).status, 404);
+  assert.equal((await handle(get('/v1/gitlab/a/b'), undefined, gh.impl)).status, 404);
+  assert.equal((await handle(get('/v1/github/a/b/c'), undefined, gh.impl)).status, 404);
+  assert.equal((await handle(get('/v1/github/a/b', 'POST'), undefined, gh.impl)).status, 405);
+  assert.equal((await handle(get('/v1/github/a/b', 'OPTIONS'), undefined, gh.impl)).status, 204);
+  assert.deepEqual(gh.calls, []);
+});
+
+test('uses and fills the edge cache', async () => {
+  const store = new Map<string, Response>();
+  const cache = {
+    match: async (r: Request) => store.get(r.url)?.clone(),
+    put: async (r: Request, res: Response) => { store.set(r.url, res); },
+  } as unknown as Cache;
+  const gh = fakeGitHub(200, SAMPLE);
+  await handle(get('/v1/github/Folke/Lazy.nvim'), cache, gh.impl);
+  const again = await handle(get('/v1/github/folke/lazy.nvim?x=1'), cache, gh.impl);
+  assert.equal(gh.calls.length, 1);
+  assert.equal(again.status, 200);
+  assert.match(again.headers.get('cache-control') ?? '', /s-maxage=300/);
+});
+
+test('live: real GitHub', { skip: !process.env.LIVE }, async () => {
+  const res = await handle(get('/v1/github/folke/lazy.nvim'));
+  assert.equal(res.status, 200);
+  const refs = await res.json();
+  assert.equal(refs.head, 'main');
+  assert.match(refs.branches.main, /^[0-9a-f]{40}$/);
+  assert.match(refs.tags.stable, /^[0-9a-f]{40}$/);
+  assert.equal((await handle(get('/v1/github/nobody-here-xyz/nothing'))).status, 404);
+});

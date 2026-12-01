@@ -66,14 +66,14 @@ export class PluginService {
     this.git = new Git(this.repos, (label) => progress.task(label));
     this.gh.onRateLimited = (resetAt, hasToken) => {
       const time = resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      message(
-        hasToken
-          ? `GitHub's rate limit for your token is used up until ${time}. Until then, plugins pinned to a commit still install, but jsDelivr's copy of a branch can be months old, so some may fail.`
-          : `GitHub allows 60 requests an hour without a token, and they're used up until ${time}. ` +
-              "Until then, plugins pinned to a commit still install, but jsDelivr's copy of a branch can be months old, so some may fail. " +
-              'A token raises the limit: :VimAnywhereGitHubToken',
-        true,
-      );
+      const used = hasToken
+        ? `GitHub's rate limit for your token is used up until ${time}. `
+        : `GitHub allows 60 requests an hour without a token, and they're used up until ${time}. `;
+      const until = this.gh.hasRefsLookup
+        ? "Plugins still install, but lazy.nvim's log won't show commit messages until then."
+        : "Until then, plugins pinned to a commit still install, but jsDelivr's copy of a branch can be months old, so some may fail.";
+      const token = hasToken ? '' : ' A token raises the limit: :VimAnywhereGitHubToken';
+      message(used + until + token, !this.gh.hasRefsLookup);
     };
 
     nvim.on('vimanywhere_git', ([id, args, cwd]) => {
