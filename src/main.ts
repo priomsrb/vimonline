@@ -329,7 +329,7 @@ async function boot(): Promise<void> {
     pendingMounts: pendingLinks.map((l) => l.mount),
     extraArgs: safe ? ['-u', 'NORC'] : [],
     // The user's own profile only: a /<owner>/<repo> page shows that config's own start.
-    intro: profileId === '' && !startEmpty,
+    intro: profileId === '',
     onStatus: (s) => showStatus(s),
     onCommand: (name) => {
       const run = (p: Promise<void>) => p.catch((e) => editor.message(errorText(e), true));
