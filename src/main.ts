@@ -316,6 +316,8 @@ async function boot(): Promise<void> {
     restoreScreen: !fresh && !startEmpty,
     pendingMounts: pendingLinks.map((l) => l.mount),
     extraArgs: safe ? ['-u', 'NORC'] : [],
+    // The user's own profile only: a /<owner>/<repo> page shows that config's own start.
+    intro: profileId === '' && !startEmpty,
     onStatus: (s) => showStatus(s),
     onCommand: (name) => {
       const run = (p: Promise<void>) => p.catch((e) => editor.message(errorText(e), true));

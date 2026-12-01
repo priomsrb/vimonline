@@ -42,6 +42,9 @@ tick items off as they land, and add new items you discover.
   next load before Neovim is up. The renderer holds its paints until the first flush after VimEnter, and
   `Editor` queues input until then (`whenLive`): input sent earlier would reach Neovim before the
   config and session are loaded.
+- **Start screen:** `src/nvim/intro.lua` runs after session.lua (so its VimEnter sees the restored session)
+  and draws virtual lines in the empty startup buffer. Only automatic in the user's own profile without a
+  config (`intro` editor option); its keys and commands list must follow changes to them.
 - **Neovim side:** `src/nvim/bootstrap.lua` runs over RPC at startup. It talks back with
   `rpcnotify(chan, 'vimanywhere_<event>', ...)` / `rpcrequest(chan, 'vimanywhere_<method>')`, defines
   the `:VimAnywhere*` commands and `g:vimanywhere_*` settings. Use that prefix for anything new.

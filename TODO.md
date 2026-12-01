@@ -66,6 +66,10 @@ Results: [docs/spikes.md](docs/spikes.md)
   kept across reloads (`src/ui/font.ts`); `g:vimanywhere_zoom_keys = 0` turns the keys off
   - [ ] `:b`/`:i` in `guifont`, and `guifontwide`
 - [x] Loading/status overlay and error reporting (incl. "not cross-origin isolated")
+- [x] Start screen (`src/nvim/intro.lua`) in place of Neovim's `:intro`: title, Neovim version, VimAnywhere keys
+  and commands, notes. Virtual lines in the empty startup buffer, cleared by the first edit, split or
+  buffer change; descriptions stack under keys in narrow windows. Shown only in the user's own profile,
+  without a config, when the session left nothing open; `:VimAnywhereIntro` shows it again
 - [ ] Safari check
 - [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose
   top line changed (hint from a decoration provider in bootstrap.lua), so `dd`/`o` don't animate.

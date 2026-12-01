@@ -8,6 +8,7 @@ import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import SEARCH_LUA from './nvim/search.lua?raw';
 import GOTO_LUA from './nvim/goto.lua?raw';
 import NET_LUA from './nvim/net.lua?raw';
+import INTRO_LUA from './nvim/intro.lua?raw';
 import { serveFetch } from './files/fetch-url';
 import PLUG_VIM from './nvim/plug.vim?raw';
 import { GridRenderer } from './ui/renderer';
@@ -16,7 +17,7 @@ import { PaddingFrame } from './ui/padding-frame';
 import { Scrollbars, type WinScroll } from './ui/scrollbars';
 import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
-import { Shortcuts } from './browser/shortcuts';
+import { Shortcuts, keyboardLockSupported } from './browser/shortcuts';
 import { MobileKeys } from './ui/mobile-keys';
 import { TouchGestures, type Cell } from './ui/touch';
 import { TouchMenu } from './ui/touch-menu';
@@ -72,6 +73,8 @@ export interface EditorOptions {
   restoreScreen?: boolean;
   /** Extra Neovim command-line arguments (e.g. ['-u', 'NORC'] for safe mode). */
   extraArgs?: string[];
+  /** Show VimAnywhere's start screen when Neovim starts empty without a config (intro.lua). */
+  intro?: boolean;
 }
 
 export class Editor {
@@ -310,6 +313,13 @@ export class Editor {
         empty: this.opts.emptySession ?? false,
       }]);
     }
+    // After session.lua: its VimEnter (the restore) runs first, so the start screen knows what's open.
+    await this.nvim.lua(INTRO_LUA, [{
+      auto: this.opts.intro ?? false,
+      mac: IS_MAC,
+      keyboard_lock: keyboardLockSupported,
+      site: new URL(import.meta.env.BASE_URL, location.href).href.replace(/^https?:\/\//, ''),
+    }]);
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
     this.requested = { cols, rows };
     this.attached = true;
