@@ -20,6 +20,12 @@
       "port": 4173
     },
     {
+      "name": "preview-4181",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview", "--", "--port", "4181", "--strictPort"],
+      "port": 4181
+    },
+    {
       "name": "spikes",
       "runtimeExecutable": "node",
       "runtimeArgs": ["spikes/serve.mjs", "spikes", "8080"],

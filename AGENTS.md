@@ -53,9 +53,11 @@ tick items off as they land, and add new items you discover.
   talk to storage APIs directly.
 - **Plugins:** `src/nvim/plugins.lua` (runs after bootstrap, before the user's config) replaces
   `vim.uv.spawn`, `vim.system` and Lua's `vim.fn.jobstart/system`. `git` goes to the page
-  (`vimanywhere_git` notify / `vimanywhere_git_sync` request) and anything else fails as "not
-  installed". It also fills in what LuaJIT has and PUC Lua 5.1 lacks (`jit`, `ffi` stub, yielding
-  across `pcall`, …). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
+  (`vimanywhere_git` notify / `vimanywhere_git_sync` request), `fd` runs in Lua (`src/nvim/fd.lua`,
+  for file pickers), and anything else fails as "not installed". It also fills in what LuaJIT has
+  and PUC Lua 5.1 lacks (`jit`, `ffi` stub, yielding across `pcall`, `goto continue` via
+  `src/nvim/goto.lua`, noice.nvim's ffi reads, …) and patches plugin modules that would try what
+  can't work here (`patches`: blink.cmp's native matcher). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
   files plus a real-looking `.git`) and `github.ts` (GitHub API for commits, jsDelivr/raw for files;
   no proxy). Once the API limit is used up, the optional refs Worker (`worker/`, `VITE_GIT_REFS_URL`)
   says which commit a branch or tag points at, and passes on GitHub's .tar.gz of a commit so a plugin
@@ -67,7 +69,8 @@ tick items off as they land, and add new items you discover.
   copies it to `dist/sw.js` after a build and fills in the file lists and cache versions). It caches the
   app and Neovim (separate caches, content-hashed) and adds COOP/COEP to what it serves, so header-less
   hosts work after one reload (`src/pwa/pwa.ts`). It's off in dev. Cross-origin requests (plugin
-  downloads) are never touched. `src/pwa/pwa.ts` also keeps `beforeinstallprompt` (opt-in install) and
+  downloads) are never touched, except the Nerd Font symbols font (`SYMBOLS_FONT_URL`, which the
+  build reads from `src/ui/symbols-font.ts`): kept in its own cache for offline icons. `src/pwa/pwa.ts` also keeps `beforeinstallprompt` (opt-in install) and
   feeds `launchQueue` files (manifest `file_handlers`) to `FileManager.openHandles`.
 - **RPC gotcha:** while Neovim handles a request from the page, a `vim.wait()` inside it never sees a
   reply the page sends back as another request. Lua that must wait for the page uses `rpcrequest`
@@ -91,11 +94,13 @@ tick items off as they land, and add new items you discover.
 - **No threads for libuv.** Its thread pool (async `uv.fs_*`, `uv.new_work`, `uv.new_thread`, async
   `getaddrinfo`) can't start while Neovim blocks the worker, and Neovim then hangs for good.
   `plugins.lua` runs those calls on Neovim's thread and calls back on the next loop turn.
-- **Lua is PUC 5.1, not LuaJIT.** No `goto`, no hex string escapes, no ffi, and no yielding across
-  `pcall` (plugins.lua patches that last one).
+- **Lua is PUC 5.1, not LuaJIT.** No `goto` (plugins.lua rewrites the `goto continue` pattern when
+  code fails to load), no hex string escapes, no ffi, and no yielding across `pcall` (plugins.lua
+  patches that too).
 - **Privacy:** user files, configs and tokens stay in the browser. Don't send them anywhere
   except the plugin hosts the user's config names. The refs Worker sees only public repository
-  names (and the user's IP); never send it files, configs or the GitHub token.
+  names (and the user's IP); never send it files, configs or the GitHub token. The Nerd Font
+  symbols font comes from jsDelivr (a fixed, public URL: nothing about the user is sent).
 
 ## Conventions
 

@@ -4,13 +4,16 @@
 -- never exits, so vim.system():wait() hangs Neovim. This replaces the ways Lua code starts
 -- programs (vim.uv.spawn, vim.system, vim.fn.jobstart/system/systemlist):
 --   * `git` runs in the page (src/plugins/git.ts), which downloads repositories from GitHub;
+--   * `fd` (and `fdfind`) runs here, in Lua (fd.lua), for file pickers;
 --   * anything else fails at once, as if it wasn't installed, and the user is told once.
 -- Vimscript calls to system()/jobstart() can't be intercepted; vim-plug and Vundle are replaced
 -- instead (plug.vim).
 --
 -- Runs right after bootstrap.lua, before the user's config.
 
-local chan, plug_vim = ...
+local chan, plug_vim, fd_lua, goto_lua = ...
+local fd = assert(loadstring(fd_lua, '@vimanywhere/fd.lua'))()
+local rewrite_goto = assert(loadstring(goto_lua, '@vimanywhere/goto.lua'))()
 local uv = vim.uv
 _G.VimAnywhere = _G.VimAnywhere or {}
 local M = {}
@@ -75,6 +78,21 @@ if not jit.version:find('^LuaJIT 2%.1 %(VimAnywhere') then
   -- Real LuaJIT: nothing more to do.
 else
   local load51, loadfile51, xpcall51, format51, log51, rep51 = load, loadfile, xpcall, string.format, math.log, string.rep
+  local loadstring51 = loadstring
+  -- `goto continue` doesn't parse in Lua 5.1: when code fails to load, rewrite those loops
+  -- (goto.lua) and try again. Modules come through loadfile (vim._load_package, vim.loader).
+  local function retry_goto(src, name, err)
+    local fixed = src and rewrite_goto(src)
+    if not fixed then return nil, err end
+    local f = loadstring51(fixed, name)
+    if f then return f end
+    return nil, err
+  end
+  _G.loadstring = function(s, name)
+    local f, err = loadstring51(s, name)
+    if f or type(s) ~= 'string' then return f, err end
+    return retry_goto(s, name or s, err)
+  end
   -- load(string [, name, mode, env])
   _G.load = function(chunk, name, mode, env)
     local f, err
@@ -86,8 +104,23 @@ else
     if f and env then setfenv(f, env) end
     return f, err
   end
+  local dofile51 = dofile
+  _G.dofile = function(path)
+    if path == nil then return dofile51() end
+    local f, err = _G.loadfile(path)
+    if not f then error(err, 2) end
+    return f()
+  end
   _G.loadfile = function(path, mode, env)
     local f, err = loadfile51(path)
+    if not f and type(path) == 'string' then
+      local h = io.open(path, 'rb')
+      if h then
+        local src = h:read('*a')
+        h:close()
+        f, err = retry_goto(src, '@' .. path, err)
+      end
+    end
     if f and env then setfenv(f, env) end
     return f, err
   end
@@ -211,8 +244,20 @@ local function program(words)
   return words[1] and vim.fs.basename(tostring(words[1])):gsub('%.exe$', '') or ''
 end
 
-local function is_git(words)
-  return program(words) == 'git'
+--- Programs run in Lua, here: name -> function(args, cwd) -> { code, stdout, stderr }.
+local lua_programs = { fd = fd, fdfind = fd }
+
+--- Can we run this (git in the page, or one of lua_programs)?
+local function can_run(words)
+  local name = program(words)
+  return name == 'git' or lua_programs[name] ~= nil
+end
+
+--- A Lua program's result, or a failed run's if it throws.
+local function run_lua(words, cwd)
+  local ok, r = pcall(lua_programs[program(words)], vim.list_slice(words, 2), cwd or uv.cwd())
+  if ok then return r end
+  return { code = 1, stdout = '', stderr = tostring(r) }
 end
 
 local told = {}
@@ -231,7 +276,7 @@ local function unavailable(words)
     local list = #names == 1 and names[1]
       or table.concat(names, ', ', 1, #names - 1) .. ' and ' .. names[#names]
     VimAnywhere.notify(
-      ("VimAnywhere: %s %s available in the browser (there are no programs here; only git is emulated)."):format(
+      ("VimAnywhere: %s %s available in the browser (there are no programs here; only git and fd are emulated)."):format(
         list, #names == 1 and "isn't" or "aren't"
       ),
       vim.log.levels.WARN
@@ -269,8 +314,13 @@ end
 local pending = {}
 local next_id = 0
 
---- Run git in the page. `cb({code, stdout, stderr})` is called on the main loop.
-local function run_git(words, cwd, cb)
+--- Run git in the page (or a Lua program here). `cb({code, stdout, stderr})` is called on the
+--- main loop.
+local function run(words, cwd, cb)
+  if program(words) ~= 'git' then
+    vim.schedule(function() cb(run_lua(words, cwd)) end)
+    return
+  end
   next_id = next_id + 1
   pending[next_id] = cb
   notify('git', next_id, git_args(words), cwd or uv.cwd())
@@ -283,8 +333,9 @@ function M.done(id, result)
   if cb then vim.schedule(function() cb(result) end) end
 end
 
---- Run git and wait for it (blocks Neovim; the page keeps working).
-local function run_git_sync(words, cwd)
+--- Run git and wait for it (blocks Neovim; the page keeps working), or a Lua program.
+local function run_sync(words, cwd)
+  if program(words) ~= 'git' then return run_lua(words, cwd) end
   return vim.rpcrequest(chan, 'vimanywhere_git_sync', git_args(words), cwd or uv.cwd())
 end
 
@@ -311,24 +362,24 @@ local real_system, real_systemlist = vim.fn.system, vim.fn.systemlist
 
 vim.fn.system = function(cmd, ...)
   local words, cwd = argv(cmd)
-  if not is_git(words) then
+  if not can_run(words) then
     shell_error = nil
     unavailable(words)
     return real_system(cmd, ...)
   end
-  local r = run_git_sync(words, cwd)
+  local r = run_sync(words, cwd)
   shell_error = r.code
   return r.stdout .. r.stderr
 end
 
 vim.fn.systemlist = function(cmd, ...)
   local words, cwd = argv(cmd)
-  if not is_git(words) then
+  if not can_run(words) then
     shell_error = nil
     unavailable(words)
     return real_systemlist(cmd, ...)
   end
-  local r = run_git_sync(words, cwd)
+  local r = run_sync(words, cwd)
   shell_error = r.code
   local out = lines(r.stdout .. r.stderr)
   if out[#out] == '' then out[#out] = nil end
@@ -337,7 +388,7 @@ end
 
 local real_executable = vim.fn.executable
 vim.fn.executable = function(name)
-  if name == 'git' then return 1 end
+  if name == 'git' or lua_programs[name] then return 1 end
   return real_executable(name)
 end
 
@@ -350,14 +401,14 @@ local next_job = 1000000
 vim.fn.jobstart = function(cmd, opts)
   opts = opts or {}
   local words, cwd = argv(cmd, opts.cwd)
-  if not is_git(words) or opts.term or opts.pty then
+  if not can_run(words) or opts.term or opts.pty then
     unavailable(words)
     return real_jobstart(cmd, opts)
   end
   next_job = next_job + 1
   local id = next_job
   jobs[id] = false
-  run_git(words, cwd, function(r)
+  run(words, cwd, function(r)
     local function emit(cb, data, name)
       if type(cb) ~= 'function' then return end
       if opts[name .. '_buffered'] then
@@ -406,7 +457,7 @@ function SystemObj:wait(timeout)
     -- Not started yet (the usual vim.system(cmd):wait()): run it now, blocking. This also works
     -- while Neovim is busy with a request from the page, where vim.wait() would never see the reply.
     self._start = nil
-    self._finish(run_git_sync(self._words, self._cwd))
+    self._finish(run_sync(self._words, self._cwd))
   end
   if not self._result and not vim.in_fast_event() then
     vim.wait(timeout or 600000, function() return self._result ~= nil end, 10)
@@ -423,7 +474,7 @@ vim.system = function(cmd, opts, on_exit)
   end
   opts = opts or {}
   local words, cwd = argv(cmd, opts.cwd)
-  if not is_git(words) then
+  if not can_run(words) then
     unavailable(words)
     -- What vim.system does when a program isn't installed.
     error(('ENOENT: no such file or directory (cmd): %s'):format(tostring(words[1])), 0)
@@ -450,7 +501,7 @@ vim.system = function(cmd, opts, on_exit)
     if on_exit then on_exit(obj._result) end
   end
   -- Start on the next tick, unless :wait() comes first and runs it synchronously.
-  obj._start = function() run_git(words, cwd, obj._finish) end
+  obj._start = function() run(words, cwd, obj._finish) end
   vim.schedule(function()
     local start = obj._start
     obj._start = nil
@@ -525,7 +576,7 @@ do
   uv.spawn = function(path, options, on_exit)
     options = options or {}
     local words = vim.list_extend({ path }, options.args or {})
-    if not is_git(words) then
+    if not can_run(words) then
       unavailable(words)
       return nil, 'ENOENT: no such file or directory', 'ENOENT'
     end
@@ -539,7 +590,7 @@ do
     end
     next_pid = next_pid + 1
     local proc = setmetatable({ pid = next_pid, active = true, closing = false }, Process)
-    run_git(words, options.cwd, function(r)
+    run(words, options.cwd, function(r)
       for i, data in pairs({ [2] = r.stdout, [3] = r.stderr }) do
         local state = outputs[i]
         if state then
@@ -554,6 +605,32 @@ do
     return proc, proc.pid
   end
 end
+
+-- Plugin modules patched as they load ------------------------------------------------------------
+-- For plugins that would otherwise try something that can't work here, and say so at length.
+local patches = {
+  -- blink.cmp's fast matcher is a native library (downloaded with curl, checked with sha256sum):
+  -- it can't load in the browser. Use its Lua matcher straight away, without four messages.
+  ['blink.cmp.fuzzy.download'] = function(m)
+    m.ensure_downloaded = function(cb) vim.schedule(function() cb(nil, 'lua') end) end
+  end,
+}
+table.insert(package.loaders, 1, function(name)
+  local patch = patches[name]
+  if not patch then return nil end
+  for i = 2, #package.loaders do
+    local loader = package.loaders[i](name)
+    if type(loader) == 'function' then
+      return function(...)
+        local mod = loader(...)
+        if mod == nil then mod = package.loaded[name] end
+        if type(mod) == 'table' then pcall(patch, mod) end
+        return mod
+      end
+    end
+  end
+  return nil
+end)
 
 -- libuv's thread pool ---------------------------------------------------------------------------
 -- Async filesystem calls (uv.fs_* with a callback), uv.new_work and uv.new_thread run on threads.

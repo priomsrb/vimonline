@@ -90,6 +90,8 @@ export class Git {
         else if (a === '--version') return ok('git version 2.47.0 (VimAnywhere)\n');
         else if (a.startsWith('--git-dir=')) cwd = resolvePath(cwd, a.slice(10).replace(/\/\.git\/?$/, '') || '.');
         else if (a === '--git-dir') cwd = resolvePath(cwd, (args.shift() ?? '.').replace(/\/\.git\/?$/, '') || '.');
+        // Options with a separate value (`--work-tree <dir>`, blink.cmp's version check): skip it too.
+        else if (a === '--work-tree' || a === '--namespace') args.shift();
         // --no-pager, --literal-pathspecs, --work-tree=… and the like change nothing here.
       }
       const sub = args.shift();

@@ -4,6 +4,7 @@
 
 import { SmoothScroll, type CellRect } from './smooth-scroll';
 import type { EdgeColors } from './padding-frame';
+import { SYMBOLS_FAMILY } from './symbols-font';
 
 export interface HlAttr {
   foreground?: number;
@@ -36,7 +37,8 @@ export interface FontSettings {
 }
 
 export const DEFAULT_FONT: FontSettings = {
-  family: '"Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace',
+  // Nerd Font icons come from SYMBOLS_FAMILY (symbols-font.ts) unless an earlier font has them.
+  family: `"Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "${SYMBOLS_FAMILY}", monospace`,
   size: 15,
   lineHeight: 1.25,
 };
@@ -130,6 +132,12 @@ export class GridRenderer {
     this.font = font;
     this.measure();
     this.resizeCanvas();
+    this.markAllDirty();
+    this.paint();
+  }
+
+  /** A font in the list finished loading (the Nerd Font symbols): redraw with it. */
+  fontsLoaded(): void {
     this.markAllDirty();
     this.paint();
   }
@@ -519,6 +527,10 @@ export class GridRenderer {
   private paintGlyph(ch: string, x: number, y: number): void {
     const ctx = this.ctx;
     const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0xe0b0 && code <= 0xe0bf && ch.length === 1) {
+      this.paintPowerline(code, x, y);
+      return;
+    }
     if (code >= 0x2500 && code <= 0x259f) {
       const glyphHeight = this.glyphAscent + this.glyphDescent;
       const scale = this.cellHeight / glyphHeight;
@@ -530,6 +542,53 @@ export class GridRenderer {
       return;
     }
     ctx.fillText(ch, x, y + this.baseline);
+  }
+
+  /**
+   * Powerline separators (U+E0B0–E0BF: arrows, half circles, slants), drawn as shapes that fill
+   * the cell exactly, as terminals do. From a font they fill only the em box, which leaves a gap
+   * above and below in a taller cell (line height, 'linespace') and breaks status lines.
+   */
+  private paintPowerline(code: number, x: number, y: number): void {
+    const ctx = this.ctx;
+    const w = this.cellWidth;
+    const h = this.cellHeight;
+    const r = x + w;
+    const b = y + h;
+    const mid = y + h / 2;
+    ctx.save();
+    ctx.beginPath();
+    // Solid shapes reach a hair past the cell so no background shows through at its edges.
+    const e = 0.5;
+    switch (code) {
+      case 0xe0b0: ctx.moveTo(x - e, y - e); ctx.lineTo(r, mid); ctx.lineTo(x - e, b + e); break; //
+      case 0xe0b2: ctx.moveTo(r + e, y - e); ctx.lineTo(x, mid); ctx.lineTo(r + e, b + e); break; //
+      case 0xe0b4: ctx.moveTo(x - e, y - e); ctx.ellipse(x - e, mid, w + e, h / 2 + e, 0, -Math.PI / 2, Math.PI / 2); break; //
+      case 0xe0b6: ctx.moveTo(r + e, b + e); ctx.ellipse(r + e, mid, w + e, h / 2 + e, 0, Math.PI / 2, Math.PI * 1.5); break; //
+      case 0xe0b8: ctx.moveTo(x - e, y - e); ctx.lineTo(r + e, b + e); ctx.lineTo(x - e, b + e); break; //  ◣
+      case 0xe0ba: ctx.moveTo(r + e, y - e); ctx.lineTo(r + e, b + e); ctx.lineTo(x - e, b + e); break; //  ◢
+      case 0xe0bc: ctx.moveTo(x - e, y - e); ctx.lineTo(r + e, y - e); ctx.lineTo(x - e, b + e); break; //  ◤
+      case 0xe0be: ctx.moveTo(x - e, y - e); ctx.lineTo(r + e, y - e); ctx.lineTo(r + e, b + e); break; //  ◥
+      default: {
+        // Thin versions: the same outlines, stroked.
+        ctx.lineWidth = Math.max(1, Math.round(w / 8));
+        ctx.strokeStyle = ctx.fillStyle;
+        switch (code) {
+          case 0xe0b1: ctx.moveTo(x, y); ctx.lineTo(r, mid); ctx.lineTo(x, b); break;
+          case 0xe0b3: ctx.moveTo(r, y); ctx.lineTo(x, mid); ctx.lineTo(r, b); break;
+          case 0xe0b5: ctx.ellipse(x, mid, w - ctx.lineWidth / 2, h / 2, 0, -Math.PI / 2, Math.PI / 2); break;
+          case 0xe0b7: ctx.ellipse(r, mid, w - ctx.lineWidth / 2, h / 2, 0, Math.PI / 2, Math.PI * 1.5); break;
+          case 0xe0b9: case 0xe0bf: ctx.moveTo(x, y); ctx.lineTo(r, b); break;
+          case 0xe0bb: case 0xe0bd: ctx.moveTo(x, b); ctx.lineTo(r, y); break;
+        }
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   private paintCursor(): void {
@@ -570,7 +629,8 @@ export class GridRenderer {
       if (ch && ch !== ' ') {
         ctx.font = this.fontString(!!cell.attr.bold, !!cell.attr.italic);
         ctx.fillStyle = hex(cursorFg);
-        ctx.fillText(ch, x, y + this.baseline);
+        if (ch.length === 1 && ch.charCodeAt(0) < 0x7f) ctx.fillText(ch, x, y + this.baseline);
+        else this.paintGlyph(ch, x, y);
       }
     }
   }

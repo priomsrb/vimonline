@@ -234,11 +234,23 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   - [x] LazyVim stopped at "Press ENTER" (which took the next key): noice.nvim's ffi reads failed on
         every message (plugins.lua now fills in `_G.noice_C`), and VimAnywhere's own messages were
         echoed during startup, before noice took over (now `VimAnywhere.notify`, after VimEnter)
-  - [ ] snacks.nvim's file picker (LazyVim's Find File) finds nothing: it needs `fd`, `rg` or
-        `find`. A Lua finder (vim.fs.dir) for `files` would cover it
-  - [ ] blink.cmp: the prebuilt fuzzy matcher needs curl, and the Lua fallback uses `goto`
-        (fuzzy/lua/match.lua), so completion fails. Also `git --git-dir X --work-tree Y …` isn't
-        understood (blink.cmp's version check)
+  - [x] File pickers: `fd` (and `fdfind`) run in Lua (src/nvim/fd.lua): types, excludes,
+        extensions, hidden, .gitignore (simple patterns), patterns and search paths. snacks.nvim's
+        Find File works
+  - [x] `goto continue` loads: loadfile/loadstring/dofile retry failed code with loops ending in a
+        label rewritten to `repeat … until true` (src/nvim/goto.lua), including gotos from inner
+        loops. blink.cmp's Lua matcher loads and scores correctly
+  - [x] blink.cmp goes straight to its Lua matcher (its native one can't load here; plugins.lua
+        patches `blink.cmp.fuzzy.download` as it loads), and `git --work-tree <dir>` is understood
+  - [x] Nerd Font icons: "Symbols Nerd Font Mono" from jsDelivr (Nerd Fonts v3.4.0) as the last
+        fallback in the font list, loaded after startup (src/ui/symbols-font.ts). The service worker
+        keeps it in its own cache (the one cross-origin file it handles), so icons work offline
+  - [x] Powerline separators (U+E0B0–E0BF) are drawn as shapes filling the cell: from a font they
+        only filled the em box, leaving gaps above and below in status lines
+  - [ ] `rg` in Lua too, for "Find Text" / live grep (snacks, telescope)
+  - [ ] Other `goto` uses (labels not at the end of a loop: plenary's profiler) still don't load
+  - [ ] Profiles installed before tags came from the Worker can have plugins on a branch instead of
+        their `version` (blink.cmp on `main` needs blink.lib): `:Lazy update <plugin>` fixes it
   - [ ] Once, Neovim ran out of memory (256 MB, fixed in this build) after Enter at that prompt
         over the dashboard-as-text buffer; not reproduced since
   - [ ] Once, a fresh LazyVim install stopped after LazyVim itself: lazy.nvim's runner stayed

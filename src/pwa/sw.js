@@ -11,8 +11,13 @@
 //    COOP/COEP headers. Responses served from here get them added, so VimAnywhere also works on
 //    static hosts that can't set headers (after one reload; see src/pwa/pwa.ts).
 //
-// Only same-origin GETs are handled. Plugin downloads (GitHub, jsDelivr) go straight to the network.
+// Only same-origin GETs are handled, plus one file: the Nerd Font symbols font (src/ui/symbols-font.ts)
+// from jsDelivr, kept in its own cache so icons work offline too. Plugin downloads (GitHub,
+// jsDelivr) go straight to the network.
 
+const SYMBOLS_FONT_URL = __SYMBOLS_FONT_URL__;
+// Versioned by its URL (a new font version is a new URL, and a new cache).
+const FONT_CACHE = 'vimanywhere-font-' + SYMBOLS_FONT_URL.split('@')[1].split('/')[0];
 const APP_FILES = __APP_FILES__;
 const NVIM_FILES = __NVIM_FILES__;
 const NVIM_LAZY_FILES = __NVIM_LAZY_FILES__;
@@ -30,6 +35,9 @@ self.addEventListener('install', (event) => {
     for (const f of NVIM_FILES) {
       if (!(await nvim.match(BASE + f))) await nvim.add(BASE + f);
     }
+    // The icon font comes from another site: if it can't be reached now, the app still installs,
+    // and the font is kept the first time the page loads it (cachedFont).
+    await cachedFont().catch(() => {});
     await self.skipWaiting();
   })());
 });
@@ -37,7 +45,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (name.startsWith('vimanywhere-') && name !== APP_CACHE && name !== NVIM_CACHE) {
+      if (name.startsWith('vimanywhere-') && name !== APP_CACHE && name !== NVIM_CACHE && name !== FONT_CACHE) {
         await caches.delete(name);
       }
     }
@@ -95,10 +103,27 @@ function warm(client) {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  if (req.url === SYMBOLS_FONT_URL) {
+    event.respondWith(cachedFont());
+    return;
+  }
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   event.respondWith(respond(req, url));
 });
+
+/**
+ * The icon font: from its cache, or fetched (CORS, as FontFace asks for it) and kept. The response
+ * is jsDelivr's own, with its Cross-Origin-Resource-Policy: cross-origin, which the page's COEP needs.
+ */
+async function cachedFont() {
+  const cache = await caches.open(FONT_CACHE);
+  const hit = await cache.match(SYMBOLS_FONT_URL);
+  if (hit) return hit;
+  const res = await fetch(SYMBOLS_FONT_URL, { mode: 'cors', credentials: 'omit' });
+  if (res.ok) await cache.put(SYMBOLS_FONT_URL, res.clone());
+  return res;
+}
 
 async function cached(path) {
   for (const name of [APP_CACHE, NVIM_CACHE]) {

@@ -42,7 +42,11 @@ export function serviceWorker({ source }) {
       const nvim = files.filter((f) => f.startsWith('nvim/'));
       const lazy = nvim.filter((f) => f.startsWith('nvim/lazy/'));
       const app = files.filter((f) => !f.startsWith('nvim/'));
+      // The Nerd Font symbols font (src/ui/symbols-font.ts), cached for offline use.
+      const fontUrl = readFileSync('src/ui/symbols-font.ts', 'utf8').match(/^export const SYMBOLS_FONT_URL =\s*'([^']+)'/m)?.[1];
+      if (!fontUrl) throw new Error('vite-sw: SYMBOLS_FONT_URL not found in src/ui/symbols-font.ts');
       const sw = readFileSync(source, 'utf8')
+        .replace('__SYMBOLS_FONT_URL__', JSON.stringify(fontUrl))
         .replace('// @ts-nocheck\n', '')
         .replace('__APP_FILES__', JSON.stringify(app))
         .replace('__NVIM_FILES__', JSON.stringify(nvim.filter((f) => !f.startsWith('nvim/lazy/'))))
