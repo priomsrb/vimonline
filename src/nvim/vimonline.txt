@@ -140,9 +140,12 @@ g:vimonline_key_aliases
 g:vimonline_confirm_close		(default 'auto')
 	When the browser asks "Leave site?" as the page is closed or
 	reloaded:
-	  'auto'  only when something would be lost
+	  'auto'  when something would be lost, and for Ctrl+W in a
+	          normal tab (Ctrl is held as the page closes)
 	  1       also always in a normal tab, where Ctrl+W closes it
 	  0       never
+	When the question came from Ctrl+W and you stay on the page,
+	Neovim gets <C-w>: the next key finishes the window command.
 
 						*g:vimonline_smooth_scroll*
 g:vimonline_smooth_scroll		(default 200)
@@ -225,8 +228,9 @@ Neovim. Ways around that:
 - Install Vim Online as an app (|vimonline-install|): every key reaches
   Neovim without fullscreen.
 
-|:VimOnlineKeys| explains what applies right now. If Ctrl+W does close the
-tab, reopen it: your session and unsaved changes come back
+|:VimOnlineKeys| explains what applies right now. In a normal tab, Ctrl+W
+asks "Leave site?" first: stay, and Neovim gets <C-w>. If a tab does
+close, reopen it: your session and unsaved changes come back
 (|vimonline-session|). See |g:vimonline_confirm_close| for the "Leave
 site?" question.
 

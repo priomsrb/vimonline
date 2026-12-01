@@ -88,6 +88,8 @@ export class Editor {
   /** Scrolls the grid under the pointer (canvas and scrollbars). */
   private wheel: (e: WheelEvent) => void = () => {};
   readonly shortcuts = new Shortcuts();
+  /** Ctrl+W nearly closed the tab and the user stayed (it went to Neovim as <C-w>). */
+  onCtrlWKept: () => void = () => {};
   private readonly root: HTMLElement;
   private readonly input: HTMLTextAreaElement;
   private attached = false;
@@ -204,6 +206,11 @@ export class Editor {
     this.nvim.on('vimonline_modified', ([n, unrecoverable]) =>
       this.shortcuts.setModifiedBuffers(n as number, (unrecoverable as number | undefined) ?? 0));
     this.nvim.on('vimonline_confirm_close', ([value]) => this.shortcuts.setConfirmClose(value));
+    this.shortcuts.onCancelledCtrlW = () => this.whenLive(() => {
+      this.send('<C-w>');
+      this.focus();
+      this.onCtrlWKept();
+    });
     this.nvim.on('vimonline_key_aliases', ([table]) => this.shortcuts.setAliases(table));
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let smoothSetting: unknown = null;

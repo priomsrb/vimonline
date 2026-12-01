@@ -144,9 +144,10 @@ function storageSet(key: string, value: string): void {
 }
 
 /** Explain which keys the browser keeps in the current mode, and what to do instead. */
-function showKeysHint(editor: Editor, hint: Hint): void {
+function showKeysHint(editor: Editor, hint: Hint, afterCtrlW = false): void {
   const s = editor.shortcuts;
   const lines: HintLine[] = [];
+  if (afterCtrlW) lines.push('Ctrl+W nearly closed the tab. Staying on the page sent it to Neovim.');
   switch (s.mode) {
     case 'app':
       lines.push('Installed app: every key goes to Neovim, including Ctrl+W, Ctrl+T and Ctrl+N.');
@@ -414,6 +415,8 @@ async function boot(): Promise<void> {
   editor.nvim.onDownload = showDownload;
   editor.nvim.onLazyFetch = showLazyFetch;
   hint = new Hint(document.body);
+  // Even if the keys hint was dismissed before: this is the moment it's about. Never over another hint.
+  editor.onCtrlWKept = () => { if (!hint.visible) showKeysHint(editor, hint, true); };
   files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
   files.setPending(pendingLinks);
   files.onConfigCandidate = (c) => askToApplyConfig(editor, c, () => {

@@ -74,9 +74,10 @@ In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. Vim Online
 - **Install as an app** (Chrome/Edge): every key reaches Neovim without fullscreen.
 - `:VimOnlineKeys` explains what applies right now.
 
-If Ctrl+W does close the tab, reopen it: your session and unsaved changes come back. The browser only
-asks "Leave site?" when something would be lost. `let g:vimonline_confirm_close = 1` makes it always ask
-in a normal tab, `0` never.
+In a normal tab, Ctrl+W makes the browser ask "Leave site?": choose Cancel (or Stay) and it goes to
+Neovim as `<C-w>`, so the next key finishes the window command. Closing the tab any other way only asks
+when something would be lost, and if a tab does close, reopen it: your session and unsaved changes come
+back. `let g:vimonline_confirm_close = 1` makes it always ask in a normal tab, `0` never.
 
 ## Copy and paste
 

@@ -99,6 +99,9 @@ Results: [docs/spikes.md](docs/spikes.md)
   back (`?fresh` mode, the live copy over the storage quota, 'buftype' acwrite buffers). Modified buffers
   are tracked via `OptionSet modified` (Neovim 0.13 removed `BufModifiedSet`).
   `g:vimonline_confirm_close`: 'auto' (default), 1 = also always in tab mode (the old behaviour), 0 = never
+- [x] Ctrl+W in a tab asks too: the page never sees the W, but it sees Ctrl held as `beforeunload` fires.
+  Choosing to stay sends `<C-w>` to Neovim (a timer that only runs if the page survived the prompt)
+  - [x] Confirmed by hand (real Ctrl+W can't be scripted). The keys hint shows after it, even if dismissed before
 - [x] Alternate bindings when Ctrl+W/T/N are reserved: Alt+W/T/N by default, configurable with
   `g:vimonline_key_aliases` (live; `{}` turns them off); inactive in fullscreen-locked and app modes
 - [x] Hint explaining reserved keys: shown once in tab mode, again with `:VimOnlineKeys`

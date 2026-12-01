@@ -21,7 +21,6 @@ const keyboardApi = (navigator as Navigator & { keyboard?: KeyboardLockApi }).ke
 export const keyboardLockSupported = typeof keyboardApi?.lock === 'function';
 
 const APP_DISPLAY_MODES =['standalone', 'minimal-ui', 'window-controls-overlay'];
-
 export class Shortcuts {
   private locked = false;
   private aliases = new Map<string, string>();
@@ -35,6 +34,17 @@ export class Shortcuts {
    * hot exit in ?fresh mode, storage full). Set by the page when hot exit is on.
    */
   keepUnsaved: () => boolean = () => false;
+  /**
+   * The user cancelled the "Leave site?" prompt for a close that looked like Ctrl+W: they meant
+   * Vim's <C-w>, which the browser kept. Set by the editor to send it to Neovim.
+   */
+  onCancelledCtrlW: () => void = () => {};
+  /**
+   * The modifiers held as of the latest key event. The browser swallows the W of Ctrl+W in a tab, so
+   * "Ctrl is down" is all the page sees of it. Keys that would unload the page and do reach it
+   * (Ctrl+R, F5) go to Neovim instead, so they can't be mistaken for it.
+   */
+  private heldModifiers: { ctrl: boolean; shift: boolean; alt: boolean; meta: boolean } | null = null;
   private readonly listeners = new Set<(mode: KeyMode) => void>();
 
   constructor() {
@@ -45,12 +55,34 @@ export class Shortcuts {
     for (const m of APP_DISPLAY_MODES) {
       matchMedia(`(display-mode: ${m})`).addEventListener('change', () => this.emit());
     }
+    const track = (e: KeyboardEvent) => {
+      const m = { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey };
+      this.heldModifiers = m.ctrl || m.shift || m.alt || m.meta ? m : null;
+    };
+    window.addEventListener('keydown', track, true);
+    window.addEventListener('keyup', track, true);
+    // The keyup goes elsewhere once focus leaves (or the prompt takes it).
+    window.addEventListener('blur', () => (this.heldModifiers = null));
     window.addEventListener('beforeunload', (e) => {
-      if (this.shouldConfirmClose()) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
+      const ctrlW = this.looksLikeCtrlW();
+      if (!ctrlW && !this.shouldConfirmClose()) return;
+      e.preventDefault();
+      e.returnValue = '';
+      this.heldModifiers = null;
+      // The prompt blocks this thread; the timer only runs if the page is still here afterwards,
+      // i.e. the user chose to stay.
+      if (ctrlW) setTimeout(() => this.onCancelledCtrlW(), 0);
     });
+  }
+
+  /**
+   * The page is unloading while Ctrl alone is held and the browser keeps Ctrl+W: almost certainly
+   * Ctrl+W (also Ctrl+F4), meant for Vim. Closing with the mouse or the address bar doesn't hold Ctrl.
+   */
+  private looksLikeCtrlW(): boolean {
+    const m = this.heldModifiers;
+    if (!m || !m.ctrl || m.shift || m.alt || m.meta) return false;
+    return this.closeGuard && this.confirmClose !== 'never' && this.reservedKeysLost;
   }
 
   get mode(): KeyMode {
