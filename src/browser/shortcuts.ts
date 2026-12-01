@@ -29,7 +29,15 @@ export class Shortcuts {
   private locked = false;
   private aliases = new Map<string, string>();
   private modifiedBuffers = 0;
+  /** Modified buffers hot exit can't bring back ('buftype' acwrite etc.: oil.nvim, fugitive). */
+  private unrecoverableBuffers = 0;
   private closeGuard = true;
+  private confirmClose: 'auto' | 'always' | 'never' = 'auto';
+  /**
+   * Stores unsaved changes for the next visit right now, synchronously; false when it can't (no
+   * hot exit in ?fresh mode, storage full). Set by the page when hot exit is on.
+   */
+  keepUnsaved: () => boolean = () => false;
   private readonly listeners = new Set<(mode: KeyMode) => void>();
 
   constructor() {
@@ -92,8 +100,15 @@ export class Shortcuts {
     return this.aliases.get(normalizeKey(keys)) ?? keys;
   }
 
-  setModifiedBuffers(n: number): void {
+  setModifiedBuffers(n: number, unrecoverable = 0): void {
     this.modifiedBuffers = n;
+    this.unrecoverableBuffers = unrecoverable;
+  }
+
+  /** g:vimanywhere_confirm_close: 'auto' (default), 1 = always in a tab, 0 = never. */
+  setConfirmClose(value: unknown): void {
+    this.confirmClose = value === 0 || value === false ? 'never'
+      : value === 1 || value === true ? 'always' : 'auto';
   }
 
   /** Neovim has exited (and saved on its way out): leaving the page loses nothing any more. */
@@ -102,12 +117,15 @@ export class Shortcuts {
   }
 
   /**
-   * Confirm before the page closes if there's unsaved work, or always in modes where
-   * Ctrl+W/T/N go to the browser (an accidental Ctrl+W would close the tab).
+   * Confirm before the page closes only if something would be lost. Hot exit brings unsaved changes
+   * back on the next visit, so an accidental Ctrl+W in a tab costs a reload, not work. 'always'
+   * (the old behaviour) also confirms whenever Ctrl+W/T/N go to the browser.
    */
   shouldConfirmClose(): boolean {
-    if (!this.closeGuard) return false;
-    return this.modifiedBuffers > 0 || this.reservedKeysLost;
+    if (!this.closeGuard || this.confirmClose === 'never') return false;
+    if (this.confirmClose === 'always') return this.modifiedBuffers > 0 || this.reservedKeysLost;
+    if (this.unrecoverableBuffers > 0) return true;
+    return this.modifiedBuffers > 0 && !this.keepUnsaved();
   }
 
   async toggleFullscreen(): Promise<void> {

@@ -30,16 +30,22 @@ export class LiveUnsaved {
     return json ? [{ path: LIVE_PATH, data: new TextEncoder().encode(json) }] : [];
   }
 
-  /** Write the copy now. Synchronous, so it works while the page is being unloaded. */
-  persist(): void {
-    if (!this.restored) return;
+  /**
+   * Write the copy now. Synchronous, so it works while the page is being unloaded. False when it
+   * couldn't be written: the next visit then only has the periodic save, up to 5 s old.
+   */
+  persist(): boolean {
+    // Not restored yet: the previous copy stays (and keys typed meanwhile are still queued).
+    if (!this.restored) return true;
     const buffers = [...this.buffers.values()];
     try {
       if (buffers.length) localStorage.setItem(KEY, JSON.stringify({ savedAt: Date.now(), buffers }));
       else localStorage.removeItem(KEY);
+      return true;
     } catch (e) {
-      // Over quota (very large unsaved buffers): the periodic save in ~ still has them, up to 5 s old.
+      // Over quota (very large unsaved buffers), or storage blocked.
       console.warn('could not keep unsaved changes for the next visit', e);
+      return false;
     }
   }
 

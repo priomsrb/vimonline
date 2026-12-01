@@ -414,6 +414,8 @@ async function boot(): Promise<void> {
     const sync = new FsSync(home, links, (msg) => editor.message(msg, true));
     editor.nvim.onFsChange = (c) => sync.apply(c);
     const live = new LiveUnsaved(editor.nvim);
+    // Hot exit is on: closing the page loses nothing as long as the live copy can be written.
+    editor.shortcuts.keepUnsaved = () => cleared || live.persist();
     // Hidden = switching tabs, minimising, or about to close. The live copy of unsaved buffers is
     // written synchronously (always completes); the full session save is best effort.
     const saveNow = () => {

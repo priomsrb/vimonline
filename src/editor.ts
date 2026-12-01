@@ -197,7 +197,9 @@ export class Editor {
     this.nvim.on('vimanywhere_mobile_keys', ([value]) => this.mobileKeys.setSetting(value));
     this.nvim.on('vimanywhere_clipboard_shortcuts', ([on]) => (this.clipboardShortcuts = on !== 0 && on !== false));
 
-    this.nvim.on('vimanywhere_modified', ([n]) => this.shortcuts.setModifiedBuffers(n as number));
+    this.nvim.on('vimanywhere_modified', ([n, unrecoverable]) =>
+      this.shortcuts.setModifiedBuffers(n as number, (unrecoverable as number | undefined) ?? 0));
+    this.nvim.on('vimanywhere_confirm_close', ([value]) => this.shortcuts.setConfirmClose(value));
     this.nvim.on('vimanywhere_key_aliases', ([table]) => this.shortcuts.setAliases(table));
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let smoothSetting: unknown = null;

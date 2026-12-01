@@ -74,6 +74,10 @@ In a normal browser tab, Ctrl+W, Ctrl+T and Ctrl+N go to the browser. VimAnywher
 - **Install as an app** (Chrome/Edge): every key reaches Neovim without fullscreen.
 - `:VimAnywhereKeys` explains what applies right now.
 
+If Ctrl+W does close the tab, reopen it: your session and unsaved changes come back. The browser only
+asks "Leave site?" when something would be lost. `let g:vimanywhere_confirm_close = 1` makes it always ask
+in a normal tab, `0` never.
+
 ## Copy and paste
 
 **Ctrl+C**, **Ctrl+X** and **Ctrl+V** (**Cmd** on macOS) use the system clipboard, depending on the mode:

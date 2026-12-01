@@ -88,8 +88,10 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] Key mode detection: tab / fullscreen / fullscreen + Keyboard Lock / installed app (`src/browser/shortcuts.ts`)
 - [x] Fullscreen toggle + Keyboard Lock (F11, `:VimAnywhereFullscreen`, hint button) — tested by hand in Chrome
   - [x] Firefox fullscreen: Ctrl+W still closes the tab (no Keyboard Lock), as expected; aliases + close guard apply
-- [x] `beforeunload` guard: always in tab mode (an accidental Ctrl+W closes the tab), otherwise only with modified buffers
-  (tracked via `OptionSet modified` — Neovim 0.13 removed `BufModifiedSet`)
+- [x] `beforeunload` guard, only when closing would lose something: modified buffers hot exit can't bring
+  back (`?fresh` mode, the live copy over the storage quota, 'buftype' acwrite buffers). Modified buffers
+  are tracked via `OptionSet modified` (Neovim 0.13 removed `BufModifiedSet`).
+  `g:vimanywhere_confirm_close`: 'auto' (default), 1 = also always in tab mode (the old behaviour), 0 = never
 - [x] Alternate bindings when Ctrl+W/T/N are reserved: Alt+W/T/N by default, configurable with
   `g:vimanywhere_key_aliases` (live; `{}` turns them off); inactive in fullscreen-locked and app modes
 - [x] Hint explaining reserved keys: shown once in tab mode, again with `:VimAnywhereKeys`
@@ -165,7 +167,6 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimanywhere/` (s
 - [x] After `:q`, a card over the dimmed last screen instead of "reload the page" (`src/ui/exit-screen.ts`):
   "Resume session" (Enter), "Start again" (one load without the session; unsaved changes come back as
   hidden buffers), or safe mode; j/k (or arrows) choose, Enter runs. The close guard is off once Neovim has exited
-- [ ] Revisit the close guard: with hot exit, always confirming in tab mode may be more annoying than useful
 - [ ] Two tabs open at once would both write the same session; detect a second tab (BroadcastChannel) and make it read-only or warn
 
 ## Phase 5 — Config (`.vimrc` / `init.lua`)

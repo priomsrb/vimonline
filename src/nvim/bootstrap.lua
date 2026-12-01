@@ -43,19 +43,21 @@ vim.cmd([[
 ]])
 notify('clipboard_shortcuts', vim.g.vimanywhere_clipboard_shortcuts == nil and 1 or vim.g.vimanywhere_clipboard_shortcuts)
 
--- Report how many listed buffers have unsaved changes, so the page can warn before closing.
+-- Report how many listed buffers have unsaved changes, and how many of those hot exit can't bring
+-- back (only 'buftype' '' is kept: session.lua), so the page can warn before closing.
 local group = vim.api.nvim_create_augroup('vimanywhere', { clear = true })
-local last_modified = -1
+local last_modified, last_unrecoverable = -1, -1
 local function report_modified()
-  local n = 0
+  local n, unrecoverable = 0, 0
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buflisted and vim.bo[b].modified then
       n = n + 1
+      if vim.bo[b].buftype ~= '' then unrecoverable = unrecoverable + 1 end
     end
   end
-  if n ~= last_modified then
-    last_modified = n
-    notify('modified', n)
+  if n ~= last_modified or unrecoverable ~= last_unrecoverable then
+    last_modified, last_unrecoverable = n, unrecoverable
+    notify('modified', n, unrecoverable)
   end
 end
 local function schedule_report() vim.schedule(report_modified) end
@@ -66,6 +68,17 @@ vim.api.nvim_create_autocmd({ 'BufAdd', 'BufDelete', 'BufWipeout', 'BufWritePost
   callback = schedule_report,
 })
 report_modified()
+
+-- Asking "Leave site?" when the page is closed or reloaded. 'auto' (default): only when something
+-- would be lost (unsaved changes hot exit can't bring back, e.g. in ?fresh mode). 1: also always in
+-- a normal tab, where Ctrl+W closes it. 0: never.
+vim.cmd([[
+  function! VimAnywhereConfirmCloseChanged(dict, key, change) abort
+    call rpcnotify(g:vimanywhere_channel, 'vimanywhere_confirm_close', get(g:, 'vimanywhere_confirm_close', 'auto'))
+  endfunction
+  call dictwatcheradd(g:, 'vimanywhere_confirm_close', 'VimAnywhereConfirmCloseChanged')
+]])
+notify('confirm_close', vim.g.vimanywhere_confirm_close == nil and 'auto' or vim.g.vimanywhere_confirm_close)
 
 -- Key aliases for keys the browser reserves (Ctrl+W/T/N in a normal tab).
 -- Users can override in their config: let g:vimanywhere_key_aliases = {'<A-w>': '<C-w>'}
