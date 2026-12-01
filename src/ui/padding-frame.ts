@@ -1,13 +1,18 @@
 // Paints the padding around the grid (and the leftover pixels when the window isn't a whole number
 // of cells) in the background colour of the nearest edge cell, so a statusline, cursorline or a
-// split's colour runs out to the window edge. It's a canvas behind the grid canvas that fills the root.
+// split's colour runs out to the window edge. Below the last row it uses the Normal background
+// instead. It's a canvas behind the grid canvas that fills the root.
 
 /** Background colours of the grid's outer cells. */
 export interface EdgeColors {
   left: number[]; // per row, column 0
   right: number[]; // per row, last column
   top: number[]; // per column, row 0
-  bottom: number[]; // per column, last row
+  /**
+   * The Normal background, for below the last row. That row is usually the statusline or
+   * cmdline, and stretching it down into the leftover pixels looks odd.
+   */
+  bottom: number;
 }
 
 export interface FrameLayout {
@@ -103,9 +108,10 @@ export class PaddingFrame {
       ctx.fillStyle = hex(c);
       ctx.fillRect(colEdge(a), 0, colEdge(b) - colEdge(a), gridTop + 1);
     });
-    runs(edges.bottom, (a, b, c) => {
-      ctx.fillStyle = hex(c);
-      ctx.fillRect(colEdge(a), gridBottom - 1, colEdge(b) - colEdge(a), H - gridBottom + 1);
-    });
+    // Bottom: the full width (over the side strips' corners) in the Normal background.
+    if (H > gridBottom) {
+      ctx.fillStyle = hex(edges.bottom);
+      ctx.fillRect(0, gridBottom, W, H - gridBottom);
+    }
   }
 }

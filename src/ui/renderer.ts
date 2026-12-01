@@ -178,18 +178,14 @@ export class GridRenderer {
     const left: number[] = [];
     const right: number[] = [];
     const top: number[] = [];
-    const bottom: number[] = [];
     for (let r = 0; r < this.rows; r++) {
       left.push(bg(r, 0));
       right.push(bg(r, this.cols - 1));
     }
     if (this.rows) {
-      for (let c = 0; c < this.cols; c++) {
-        top.push(bg(0, c));
-        bottom.push(bg(this.rows - 1, c));
-      }
+      for (let c = 0; c < this.cols; c++) top.push(bg(0, c));
     }
-    return { left, right, top, bottom };
+    return { left, right, top, bottom: this.defaultBg };
   }
 
   /** CSS-pixel position of the cursor cell, relative to the canvas. */
