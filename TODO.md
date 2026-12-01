@@ -211,15 +211,25 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   - [x] Refs Worker (`worker/`, Cloudflare): `git ls-remote` for the page via git protocol v2
         `ls-refs` (not the API: no quota, no token), cached 5 min at the edge. The page uses it once
         the API limit is used up (`VITE_GIT_REFS_URL`); NvChad installed 26/27 with the API blocked
+  - [x] Plugins as one archive each: the Worker passes on codeload's .tar.gz of a commit (cached for
+        good), the page unpacks it (`DecompressionStream` + `tar.ts`) and falls back to file by file.
+        LazyVim/starter: 6,324 requests and >2 min → 113 requests, 32 archives in ~15 s.
+        `npm run dev` serves the Worker at /__refs, so local runs use it by default
   - [ ] Deploy the refs Worker and set `VITE_GIT_REFS_URL` for production builds
   - [ ] `clone -b v2.5` is taken for a tag because it looks like a version (NvChad's v2.5 is a
         branch, so lazy.nvim always offers an update): ask the refs Worker which it is when available
   - [ ] Share branch → commit lookups across profiles (lazy.nvim, telescope… are in most configs), so
         trying a second config doesn't need the API again; one large config (LazyVim, ~45 plugins)
         uses up the 60 requests an hour
-  - [ ] Async libuv calls (`uv.fs_*` with a callback, `uv.new_work`) deadlock Neovim: libuv's thread
-        pool waits for pthreads that can't start while Neovim blocks the worker. Hangs LazyVim
-        (nvim-treesitter's installer, blink.cmp)
+  - [x] Async libuv calls (`uv.fs_*` with a callback, `uv.new_work`, `uv.new_thread`) deadlocked
+        Neovim: libuv's thread pool waits for pthreads that can't start while Neovim blocks the worker
+        (the build has no pre-started pthread pool). plugins.lua runs them on Neovim's thread and calls
+        back on the next loop turn. LazyVim (mason.nvim promisifies every `uv.fs_*`) now starts
+  - [x] Clones list tags through the refs Worker (free, all of them) instead of only when the API has
+        budget to spare: lazy.nvim's `version = "*"` (LazyVim's blink.cmp) found no versions and
+        installed `main`, which needs blink.lib
+  - [ ] Once, a fresh LazyVim install stopped after LazyVim itself: lazy.nvim's runner stayed
+        suspended with no task running (a reload carried on; a second fresh install didn't repeat it)
   - [ ] Dotfiles detection: copy `vimrc.*` siblings (thoughtbot's `vimrc.bundles`); explain
         installer-based configs (amix/vimrc); report jsDelivr's 50 MB limit (SpaceVim) and missing repos
         instead of "rate limit"

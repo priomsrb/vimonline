@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 // @ts-expect-error plain JS build helper without type declarations
 import { serviceWorker } from './scripts/vite-sw.mjs';
+import { localRefsWorker } from './scripts/vite-refs.ts';
 
 // SharedArrayBuffer (needed by the Neovim wasm build's threads and stdin ring buffer)
 // is only available when the page is cross-origin isolated.
@@ -20,6 +21,6 @@ export default defineConfig(({ mode }) => {
       : { headers: crossOriginIsolation, port: 5173, strictPort: true },
     preview: { headers: crossOriginIsolation, port: 4173, strictPort: true },
     build: { target: 'es2022' },
-    plugins: [serviceWorker({ source: 'src/pwa/sw.js' }), ...(lan ? [basicSsl()] : [])],
+    plugins: [serviceWorker({ source: 'src/pwa/sw.js' }), localRefsWorker(), ...(lan ? [basicSsl()] : [])],
   };
 });

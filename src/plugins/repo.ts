@@ -7,7 +7,7 @@
 
 import type { NvimClient } from '../nvim/client';
 import { writeIntoNvim } from '../files/inject';
-import { GitError, type CommitInfo, type GitHub, type RemoteFile, type RepoId } from './github';
+import { contentHash, GitError, type CommitInfo, type GitHub, type RemoteFile, type RepoId } from './github';
 
 export interface RepoMeta {
   v: 1;
@@ -156,7 +156,7 @@ export class Repos {
         meta.remote[defaultBranch] = main.sha;
       }
     }
-    if (opts.tags !== false && !tip.pseudo && this.gh.canSpare) {
+    if (opts.tags !== false && !tip.pseudo && this.gh.canListTags) {
       meta.tags = { ...(await this.gh.tags(id).catch(() => ({}))), ...meta.tags };
     }
     if (opts.checkout !== false) await this.writeTree(dir, meta, commit, opts.progress);
@@ -176,7 +176,7 @@ export class Repos {
       meta.remote[b] = c.sha;
     }
     meta.fetchHead = meta.remote[meta.branch ?? meta.defaultBranch];
-    if (opts.tags && this.gh.canSpare) meta.tags = { ...meta.tags, ...(await this.gh.tags(id).catch(() => ({}))) };
+    if (opts.tags && this.gh.canListTags) meta.tags = { ...meta.tags, ...(await this.gh.tags(id).catch(() => ({}))) };
     await this.writeGitDir(dir, meta);
   }
 
@@ -255,24 +255,42 @@ export class Repos {
     await this.writeGitDir(dir, meta);
   }
 
-  /** Make the working tree match `commit`, downloading only files that changed. */
+  /**
+   * Make the working tree match `commit`, writing only files that changed. The whole commit comes
+   * as one archive when the refs Worker is there, and otherwise file by file.
+   */
   private async writeTree(dir: string, meta: RepoMeta, commit: CommitInfo, progress?: RepoProgress): Promise<void> {
     const id = { owner: meta.owner, repo: meta.repo };
     const ref = commit.pseudo ? commit.source ?? meta.defaultBranch : commit.sha;
-    const listing: RemoteFile[] = (await this.gh.listFiles(id, ref, commit.tree)).filter(
-      (f) => !SKIP.test(f.path) && f.size <= MAX_FILE_BYTES && !f.path.startsWith('.git/'),
-    );
+    const keep = (path: string, size: number) => !SKIP.test(path) && size <= MAX_FILE_BYTES && !path.startsWith('.git/');
+
+    let listing: RemoteFile[];
+    let get: (f: RemoteFile) => Promise<Uint8Array>;
+    if (!commit.pseudo) progress?.('downloading');
+    const archive = commit.pseudo ? null : await this.gh.archive(id, commit.sha);
+    if (archive) {
+      // Hashed like jsDelivr's listing, so a later file-by-file update still sees what's unchanged.
+      listing = await Promise.all(
+        [...archive]
+          .filter(([path, data]) => keep(path, data.length))
+          .map(async ([path, data]) => ({ path, size: data.length, hash: await contentHash(data) })),
+      );
+      get = async (f) => archive.get(f.path)!;
+    } else {
+      listing = (await this.gh.listFiles(id, ref, commit.tree)).filter((f) => keep(f.path, f.size));
+      get = (f) => this.gh.file(id, ref, f.path, f.hash);
+    }
     const wanted = new Map(listing.map((f) => [f.path, f.hash]));
     const changed = listing.filter((f) => meta.files[f.path] !== f.hash);
     const gone = Object.keys(meta.files).filter((p) => !wanted.has(p));
 
     let done = 0;
     const total = changed.length;
-    progress?.(`0/${total} files`);
+    if (!archive) progress?.(`0/${total} files`);
     const entries = await Promise.all(
       changed.map(async (f) => {
-        const data = await this.gh.file(id, ref, f.path, f.hash);
-        progress?.(`${++done}/${total} files`);
+        const data = await get(f);
+        if (!archive) progress?.(`${++done}/${total} files`);
         return { path: `${dir}/${f.path}`, data };
       }),
     );

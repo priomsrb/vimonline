@@ -9,7 +9,14 @@
 //   GET /v1/github/<owner>/<repo>
 //   → { "head": "main", "branches": { "main": "<sha>" }, "tags": { "v1.0": "<sha>" } }
 //
-// Tags are peeled to the commit they point at. Errors: { "error": "…" } with 400, 404, 405, 502.
+// Tags are peeled to the commit they point at.
+//
+//   GET /v1/github/<owner>/<repo>/tar/<full commit id>
+//   → GitHub's .tar.gz of that commit (from codeload.github.com, which has no CORS either), passed
+//     through unchanged: one download instead of one per file. A commit never changes, so it's
+//     cached for good, at the edge and in the browser.
+//
+// Errors: { "error": "…" } with 400, 404, 405, 502.
 
 export interface Refs {
   /** The default branch, if HEAD points at one. */
@@ -27,6 +34,10 @@ const BROWSER_CACHE_SECONDS = 60;
 const TIMEOUT_MS = 10_000;
 /** Plenty for branches and tags (neovim/neovim: 8 KB); stops runaway responses. */
 const MAX_BYTES = 4 << 20;
+/** Archives: plugins are well under this (snacks.nvim, with its screenshots: 18 MB). */
+const MAX_ARCHIVE_BYTES = 100 << 20;
+const ARCHIVE_TIMEOUT_MS = 60_000;
+const FOREVER = 'public, max-age=31536000, immutable';
 
 const pktLine = (s: string) => (s.length + 4).toString(16).padStart(4, '0') + s;
 
@@ -116,16 +127,65 @@ export async function lookUp(owner: string, repo: string, fetchImpl: typeof fetc
   }
 }
 
+/** Errors the stream once more than `max` bytes have gone through. */
+function capped(max: number): TransformStream<Uint8Array, Uint8Array> {
+  let seen = 0;
+  return new TransformStream({
+    transform(chunk, controller) {
+      seen += chunk.byteLength;
+      if (seen > max) controller.error(new Error('archive too large'));
+      else controller.enqueue(chunk);
+    },
+  });
+}
+
+/** GitHub's .tar.gz of one commit, streamed through. */
+export async function archive(owner: string, repo: string, sha: string, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`https://codeload.github.com/${owner}/${repo}/tar.gz/${sha}`, {
+      headers: { 'User-Agent': 'vimanywhere-refs' },
+      signal: AbortSignal.timeout(ARCHIVE_TIMEOUT_MS),
+    });
+  } catch (e) {
+    return json(502, { error: `GitHub didn't answer: ${e instanceof Error ? e.message : String(e)}` });
+  }
+  if (res.status === 404) return json(404, { error: `${sha} not found in ${owner}/${repo} (or it's private)` });
+  if (!res.ok || !res.body) return json(502, { error: `GitHub answered ${res.status}` });
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVE_BYTES) return json(502, { error: 'archive too large' });
+  return new Response(res.body.pipeThrough(capped(MAX_ARCHIVE_BYTES)), {
+    headers: { ...CORS, 'Content-Type': 'application/gzip', 'Cache-Control': FOREVER },
+  });
+}
+
+/** Keeps work going after the response is sent (the Worker's ctx.waitUntil). */
+export type WaitUntil = (work: Promise<unknown>) => void;
+
 /** Route a request; `cache` is the edge cache (absent when run outside Cloudflare). */
-export async function handle(request: Request, cache?: Cache, fetchImpl: typeof fetch = fetch): Promise<Response> {
+export async function handle(
+  request: Request,
+  cache?: Cache,
+  fetchImpl: typeof fetch = fetch,
+  waitUntil?: WaitUntil,
+): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (request.method !== 'GET') return json(405, { error: 'only GET' });
   const url = new URL(request.url);
-  const m = url.pathname.match(/^\/v1\/github\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/);
+  const m = url.pathname.match(/^\/v1\/github\/([^/]+)\/([^/]+?)(?:\.git)?(?:\/tar\/([^/]+))?\/?$/);
   if (!m) return json(404, { error: 'use /v1/github/<owner>/<repo>' });
-  const [owner, repo] = [m[1], m[2]];
+  const [owner, repo, sha] = [m[1], m[2], m[3]];
   if (!OWNER.test(owner) || !REPO.test(repo) || repo === '.' || repo === '..') {
     return json(400, { error: 'not a GitHub repository name' });
+  }
+  if (sha !== undefined) {
+    // Only full commit ids: they never change, so every answer can be cached for good.
+    if (!/^[0-9a-f]{40}$/.test(sha)) return json(400, { error: 'use a full commit id (40 lowercase hex digits)' });
+    const key = new Request(`${url.origin}/v1/github/${owner.toLowerCase()}/${repo.toLowerCase()}/tar/${sha}`);
+    const cached = await cache?.match(key);
+    if (cached) return cached;
+    const res = await archive(owner, repo, sha, fetchImpl);
+    if (cache && waitUntil && res.ok) waitUntil(cache.put(key, res.clone()).catch(() => {}));
+    return res;
   }
 
   // One cache entry per repository, whatever the query string or letter case.
@@ -143,7 +203,7 @@ export async function handle(request: Request, cache?: Cache, fetchImpl: typeof 
 }
 
 export default {
-  async fetch(request: Request): Promise<Response> {
-    return handle(request, (caches as unknown as { default: Cache }).default);
+  async fetch(request: Request, _env: unknown, ctx: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
+    return handle(request, (caches as unknown as { default: Cache }).default, fetch, (work) => ctx.waitUntil(work));
   },
 };

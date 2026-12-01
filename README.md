@@ -44,7 +44,9 @@ Plugins are downloaded from GitHub straight from your browser, with no git and n
   `:VimAnywhereGitHubToken` (it needs no permissions); it stays in your browser. Without one, plugins
   pinned in `lazy-lock.json` still install once the limit is used up; others may have to wait.
   Deployments with the refs Worker (see [worker/README.md](worker/README.md)) keep installing
-  everything exactly; only commit messages are missing from lazy.nvim's log.
+  everything exactly; only commit messages are missing from lazy.nvim's log. The Worker also hands
+  each plugin over as one archive, so a large config installs in seconds instead of minutes.
+  `npm run dev` runs it for you.
 - **What can't work:** anything that runs a program (`make`, compilers, `fzf`, language servers,
   `:TSInstall`), and plugins hosted outside GitHub. Downloads have no git history.
 - This Neovim uses Lua 5.1 rather than LuaJIT. VimAnywhere fills in the LuaJIT features plugins usually

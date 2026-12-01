@@ -11,7 +11,11 @@
 //   up from the file hashes (`CommitInfo.pseudo`), and every download is checked against the
 //   listing's hash, so an out-of-date copy fails clearly instead of mixing old and new files.
 // - With the refs Worker configured (worker/, VITE_GIT_REFS_URL), branches and tags keep resolving
-//   to exact commits after the limit is used up; only commit messages and dates are missing.
+//   to exact commits after the limit is used up; only commit messages and dates are missing. It
+//   also passes on GitHub's .tar.gz of a commit, so a plugin is one download instead of hundreds
+//   (`archive()`); if that fails, files are downloaded one by one as above.
+
+import { canGunzip, gunzip, untar } from './tar';
 
 export interface RepoId {
   owner: string;
@@ -70,7 +74,7 @@ async function sha1Hex(text: string): Promise<string> {
 }
 
 /** A file's hash the way jsDelivr's listing gives it (base64 SHA-256). */
-async function jsdelivrHash(data: Uint8Array): Promise<string> {
+export async function contentHash(data: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data as Uint8Array<ArrayBuffer>));
   let bin = '';
   for (const b of digest) bin += String.fromCharCode(b);
@@ -85,6 +89,10 @@ const FULL_SHA = /^[0-9a-f]{40}$/i;
  */
 const REFS_URL = String(import.meta.env.VITE_GIT_REFS_URL ?? '').replace(/\/+$/, '') || null;
 const REFS_TTL_MS = 60_000;
+/** Archives bigger than this are downloaded file by file instead (which skips screenshots). */
+const MAX_ARCHIVE_BYTES = 64 << 20;
+/** Stop asking for archives after this many failures in a row (the Worker is down or over its limit). */
+const MAX_ARCHIVE_FAILURES = 3;
 
 /** The refs Worker's answer. */
 interface Refs {
@@ -119,6 +127,8 @@ export class GitHub {
   onRateLimited?: (resetAt: Date, hasToken: boolean) => void;
   private rateLimitReported = false;
   private readonly downloads = new Semaphore(16);
+  private readonly archives = new Semaphore(6);
+  private archiveFailures = 0;
 
   get token(): string | null {
     return storageGet(TOKEN_KEY);
@@ -142,6 +152,11 @@ export class GitHub {
   /** Is there API budget to spare for optional extras (like tag lists)? */
   get canSpare(): boolean {
     return !!this.token || this.rateRemaining === null || this.rateRemaining > 30;
+  }
+
+  /** Can tags be listed without using up the API (the refs Worker lists them for free)? */
+  get canListTags(): boolean {
+    return this.hasRefsLookup || this.canSpare;
   }
 
   private async api<T>(path: string): Promise<T> {
@@ -236,7 +251,7 @@ export class GitHub {
         const name = ref === 'HEAD' ? refs.head ?? ref : ref.replace(/^refs\/(heads|tags)\//, '');
         const sha = refs.branches[name] ?? refs.tags[name];
         if (!sha) throw new NotFound(`'${ref}' not found in ${r.owner}/${r.repo}`);
-        return this.bareCommit(r, sha);
+        return this.bareCommit(r, sha, false);
       }
       // Fall back to jsDelivr, which can serve a branch or tag without the API.
       const files = await this.jsdelivrList(r, ref);
@@ -245,9 +260,12 @@ export class GitHub {
     }
   }
 
-  /** A commit known only by its full id (no message or date): it can still be listed exactly. */
-  private async bareCommit(r: RepoId, sha: string): Promise<CommitInfo> {
-    await this.jsdelivrList(r, sha).catch(() => {
+  /**
+   * A commit known only by its full id (no message or date): it can still be listed exactly.
+   * `verify`: check that it exists (not needed for ids the refs Worker just gave us).
+   */
+  private async bareCommit(r: RepoId, sha: string, verify = true): Promise<CommitInfo> {
+    if (verify) await this.jsdelivrList(r, sha).catch(() => {
       throw new GitError(
         `can't look up commit ${sha} in ${r.owner}/${r.repo}: GitHub's rate limit is used up ` +
           "and jsDelivr doesn't have it (set a token with :VimAnywhereGitHubToken)",
@@ -256,18 +274,15 @@ export class GitHub {
     return { sha, date: new Date().toISOString(), subject: "(no details: GitHub's rate limit is used up)", author: '' };
   }
 
-  /** Tags and the commits they point at (first 100). */
+  /** Tags and the commits they point at (all of them from the refs Worker, else the API's first 100). */
   async tags(r: RepoId): Promise<Record<string, string>> {
-    try {
-      const list = await this.api<{ name: string; commit: { sha: string } }[]>(
-        `/repos/${r.owner}/${r.repo}/tags?per_page=100`,
-      );
-      return Object.fromEntries(list.map((t) => [t.name, t.commit.sha]));
-    } catch (e) {
-      const tags = e instanceof RateLimited ? await this.viaRefs(r, (refs) => refs.tags) : undefined;
-      if (tags) return tags;
-      throw e;
-    }
+    // The Worker costs no API budget and peels annotated tags: ask it first.
+    const fromRefs = await this.viaRefs(r, (refs) => refs.tags);
+    if (fromRefs) return fromRefs;
+    const list = await this.api<{ name: string; commit: { sha: string } }[]>(
+      `/repos/${r.owner}/${r.repo}/tags?per_page=100`,
+    );
+    return Object.fromEntries(list.map((t) => [t.name, t.commit.sha]));
   }
 
   /** Branch names and their commits (first 100). */
@@ -311,6 +326,34 @@ export class GitHub {
     if (res.status === 404) throw new NotFound(`repository '${r.owner}/${r.repo}' not found on GitHub (or it's private)`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as Refs;
+  }
+
+  /**
+   * Every file of a commit in one download: GitHub's .tar.gz, through the refs Worker. Null when
+   * there's no Worker or it fails (the caller then downloads files one by one).
+   */
+  async archive(r: RepoId, sha: string): Promise<Map<string, Uint8Array> | null> {
+    if (!REFS_URL || !canGunzip || !FULL_SHA.test(sha) || this.archiveFailures >= MAX_ARCHIVE_FAILURES) return null;
+    sha = sha.toLowerCase();
+    try {
+      const files = await this.archives.run(async () => {
+        const res = await fetch(`${REFS_URL}/v1/github/${r.owner}/${r.repo}/tar/${sha}`);
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVE_BYTES) {
+          await res.body.cancel();
+          return null;
+        }
+        const tar = untar(await gunzip(res.body));
+        if (tar.comment !== sha) throw new Error(`the archive is of ${tar.comment ?? 'an unknown commit'}, not ${sha}`);
+        return tar.files;
+      });
+      this.archiveFailures = 0;
+      return files;
+    } catch (e) {
+      this.archiveFailures++;
+      console.warn(`[vimanywhere] archive of ${r.owner}/${r.repo}@${sha} failed, downloading files one by one:`, e);
+      return null;
+    }
   }
 
   /** Every file in the repository at `ref` (a commit id, or a branch for pseudo commits). */
@@ -361,7 +404,7 @@ export class GitHub {
       if (e instanceof NotFound && expected && !FULL_SHA.test(ref)) throw this.outOfDate(r, ref);
       throw e;
     }
-    if (expected?.startsWith('jsd:') && (await jsdelivrHash(data)) !== expected) {
+    if (expected?.startsWith('jsd:') && (await contentHash(data)) !== expected) {
       if (!FULL_SHA.test(ref)) throw this.outOfDate(r, ref);
       throw new GitError(`${path} from ${r.owner}/${r.repo} doesn't match its listing (try again)`);
     }

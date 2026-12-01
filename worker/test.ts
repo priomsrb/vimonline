@@ -103,6 +103,37 @@ test('uses and fills the edge cache', async () => {
   assert.match(again.headers.get('cache-control') ?? '', /s-maxage=300/);
 });
 
+test('archives: streamed from codeload, cached for good', async () => {
+  const store = new Map<string, Response>();
+  const cache = {
+    match: async (r: Request) => store.get(r.url)?.clone(),
+    put: async (r: Request, res: Response) => { store.set(r.url, new Response(await res.arrayBuffer(), res)); },
+  } as unknown as Cache;
+  const pending: Promise<unknown>[] = [];
+  const gh = fakeGitHub(200, 'tarball');
+  const res = await handle(get(`/v1/github/folke/Lazy.nvim/tar/${A}`), cache, gh.impl, (p) => pending.push(p));
+  assert.deepEqual(gh.calls, [`https://codeload.github.com/folke/Lazy.nvim/tar.gz/${A}`]);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), 'tarball');
+  assert.match(res.headers.get('cache-control') ?? '', /immutable/);
+  assert.equal(res.headers.get('content-type'), 'application/gzip');
+  assert.equal(res.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  await Promise.all(pending);
+  const again = await handle(get(`/v1/github/folke/lazy.nvim/tar/${A}`), cache, gh.impl);
+  assert.equal(await again.text(), 'tarball');
+  assert.equal(gh.calls.length, 1);
+});
+
+test('archives: only full commit ids; 404 passes through, other failures are 502', async () => {
+  const gh = fakeGitHub(200);
+  assert.equal((await handle(get('/v1/github/a/b/tar/main'), undefined, gh.impl)).status, 400);
+  assert.equal((await handle(get('/v1/github/a/b/tar/abc123'), undefined, gh.impl)).status, 400);
+  assert.equal((await handle(get(`/v1/github/a/b/tar/${A.toUpperCase()}`), undefined, gh.impl)).status, 400);
+  assert.deepEqual(gh.calls, []);
+  assert.equal((await handle(get(`/v1/github/a/b/tar/${A}`), undefined, fakeGitHub(404).impl)).status, 404);
+  assert.equal((await handle(get(`/v1/github/a/b/tar/${A}`), undefined, fakeGitHub(500).impl)).status, 502);
+});
+
 test('live: real GitHub', { skip: !process.env.LIVE }, async () => {
   const res = await handle(get('/v1/github/folke/lazy.nvim'));
   assert.equal(res.status, 200);
@@ -111,4 +142,8 @@ test('live: real GitHub', { skip: !process.env.LIVE }, async () => {
   assert.match(refs.branches.main, /^[0-9a-f]{40}$/);
   assert.match(refs.tags.stable, /^[0-9a-f]{40}$/);
   assert.equal((await handle(get('/v1/github/nobody-here-xyz/nothing'))).status, 404);
+  const tar = await handle(get(`/v1/github/folke/lazy.nvim/tar/${refs.tags.stable}`));
+  assert.equal(tar.status, 200);
+  const bytes = new Uint8Array(await tar.arrayBuffer());
+  assert.deepEqual([bytes[0], bytes[1]], [0x1f, 0x8b]); // gzip
 });

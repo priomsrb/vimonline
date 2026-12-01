@@ -58,7 +58,9 @@ tick items off as they land, and add new items you discover.
   across `pcall`, …). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
   files plus a real-looking `.git`) and `github.ts` (GitHub API for commits, jsDelivr/raw for files;
   no proxy). Once the API limit is used up, the optional refs Worker (`worker/`, `VITE_GIT_REFS_URL`)
-  says which commit a branch or tag points at. Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
+  says which commit a branch or tag points at, and passes on GitHub's .tar.gz of a commit so a plugin
+  is one download (`src/plugins/tar.ts` unpacks it; any failure falls back to file by file).
+  `npm run dev` serves the Worker itself at `/__refs` (`scripts/vite-refs.ts`). Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
   are replaced by `src/nvim/plug.vim`, which is sourced as `/vimanywhere/autoload/*.vim` (Vim requires
   `plug#begin` to live in `autoload/plug.vim`).
 - **PWA:** `public/manifest.webmanifest` + `src/pwa/sw.js` (plain JS, not bundled: `scripts/vite-sw.mjs`
@@ -74,8 +76,9 @@ tick items off as they land, and add new items you discover.
 ## Constraints
 
 - **Static site.** The app needs no server. The one server piece is the optional refs Worker
-  (`worker/`, a Cloudflare Worker): it only looks up public GitHub refs, holds no secrets, stores
-  nothing, and the app must keep working without it (`VITE_GIT_REFS_URL` unset).
+  (`worker/`, a Cloudflare Worker): it only looks up public GitHub refs and passes on their
+  archives, holds no secrets, stores nothing, and the app must keep working without it
+  (`VITE_GIT_REFS_URL` unset in a build).
 - **Cross-origin isolation is required** (SharedArrayBuffer): the dev server must send
   `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
   (production builds also get them from the service worker).
@@ -85,6 +88,9 @@ tick items off as they land, and add new items you discover.
 - **No external binaries** exist in the wasm sandbox (no git, shell, curl). Anything that
   needs them must be shimmed in JS or reported clearly to the user. A real `uv.spawn` "succeeds" but
   never exits, so the real `vim.system(...):wait()` **hangs Neovim**; `plugins.lua` replaces them all.
+- **No threads for libuv.** Its thread pool (async `uv.fs_*`, `uv.new_work`, `uv.new_thread`, async
+  `getaddrinfo`) can't start while Neovim blocks the worker, and Neovim then hangs for good.
+  `plugins.lua` runs those calls on Neovim's thread and calls back on the next loop turn.
 - **Lua is PUC 5.1, not LuaJIT.** No `goto`, no hex string escapes, no ffi, and no yielding across
   `pcall` (plugins.lua patches that last one).
 - **Privacy:** user files, configs and tokens stay in the browser. Don't send them anywhere

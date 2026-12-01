@@ -518,6 +518,109 @@ do
   end
 end
 
+-- libuv's thread pool ---------------------------------------------------------------------------
+-- Async filesystem calls (uv.fs_* with a callback), uv.new_work and uv.new_thread run on threads.
+-- Emscripten starts a thread by creating a Web Worker from this one, which only happens once this
+-- worker gets back to its event loop, and Neovim never does: libuv waits for its pool threads to
+-- start, and Neovim hangs for good (mason.nvim at startup, nvim-treesitter's installer, …).
+-- Files are in memory here, so the calls run at once on Neovim's own thread instead, and the
+-- callback runs on the next turn of the event loop, as if a thread had done the work.
+do
+  local pack, unpack_ = table.pack, unpack
+
+  local function later(cb, res)
+    vim.schedule(function() cb(unpack_(res, 1, res.n)) end)
+  end
+
+  -- What an async call returns instead of a uv_fs_t (only ever passed back to uv.cancel).
+  local Request = {}
+  local function is_request(v) return getmetatable(v) == Request end
+
+  --- `real` called the synchronous way (callback slot set to nil), its result passed to the callback
+  --- the way the async form would: cb(err) or cb(nil, results...).
+  local function run_now(real, ...)
+    local n = select('#', ...)
+    local args = { ... }
+    local slot
+    for i = 1, n do
+      if type(args[i]) == 'function' then slot = i break end
+    end
+    if not slot then return real(...) end
+    local cb = args[slot]
+    args[slot] = nil
+    local res = pack(pcall(real, unpack_(args, 1, n)))
+    if not res[1] then
+      later(cb, pack(tostring(res[2])))
+    elseif res[2] == nil and res.n >= 3 and res[3] ~= nil then
+      later(cb, pack(res[3])) -- nil, message, name
+    else
+      later(cb, pack(nil, unpack_(res, 2, res.n)))
+    end
+    return setmetatable({}, Request)
+  end
+
+  for name, real in pairs(uv) do
+    if type(real) == 'function' and (
+      (name:match('^fs_') and not name:match('^fs_event_') and not name:match('^fs_poll_'))
+      or name == 'getaddrinfo' or name == 'getnameinfo' or name == 'random'
+    ) then
+      uv[name] = function(...) return run_now(real, ...) end
+    end
+  end
+
+  local real_cancel = uv.cancel
+  uv.cancel = function(req)
+    if is_request(req) then return nil, 'EBUSY: resource busy or locked', 'EBUSY' end
+    return real_cancel(req)
+  end
+
+  -- uv.new_work(work, after) + uv.queue_work(ctx, ...): work(...) runs on the next loop turn, then
+  -- after(results...). (On a real thread, work gets a fresh Lua state; here it shares this one.)
+  local Work = {}
+  Work.__index = Work
+  function Work:queue(...)
+    local args = pack(...)
+    vim.schedule(function()
+      local res = pack(pcall(self.work, unpack_(args, 1, args.n)))
+      if not res[1] then
+        vim.notify('uv work failed: ' .. tostring(res[2]), vim.log.levels.ERROR)
+      elseif self.after then
+        self.after(unpack_(res, 2, res.n))
+      end
+    end)
+    return true
+  end
+  local function as_function(f)
+    if type(f) == 'string' then return assert(loadstring(f)) end
+    return f
+  end
+  uv.new_work = function(work, after)
+    return setmetatable({ work = as_function(work), after = after }, Work)
+  end
+  local real_queue_work = uv.queue_work
+  uv.queue_work = function(ctx, ...)
+    if getmetatable(ctx) == Work then return ctx:queue(...) end
+    return real_queue_work(ctx, ...)
+  end
+
+  -- uv.new_thread([options], entry, ...): entry runs on the next loop turn; join() returns at once.
+  local Thread = {}
+  Thread.__index = Thread
+  function Thread:join() return true end
+  function Thread:equal(other) return rawequal(self, other) end
+  uv.new_thread = function(...)
+    local args = pack(...)
+    local first = 1
+    if type(args[1]) == 'table' then first = 2 end
+    local entry = as_function(args[first])
+    vim.schedule(function()
+      local ok, err = pcall(entry, unpack_(args, first + 1, args.n))
+      if not ok then vim.notify('uv thread failed: ' .. tostring(err), vim.log.levels.ERROR) end
+    end)
+    return setmetatable({}, Thread)
+  end
+end
+
 -- Plugin installs for vim-plug and Vundle (see plug.vim) ---------------------------------------
 
 local P = {}

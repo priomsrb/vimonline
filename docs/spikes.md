@@ -47,7 +47,7 @@ own frontend anyway (Phase 1); the demo's worker + transport are a useful refere
 | `api.github.com` repo / commits / `git/trees/HEAD?recursive=1` | ✅ (60 req/h unauthenticated) |
 | `raw.githubusercontent.com/{o}/{r}/{ref}/{path}` | ✅ |
 | `api.github.com/.../tarball` → `codeload.github.com` | ❌ CORS allows only `render.githubusercontent.com` |
-| `codeload.github.com/.../tar.gz` | ❌ same |
+| `codeload.github.com/.../tar.gz` | ❌ same (the refs Worker passes it on instead: 168 KB in 0.3 s for grug-far.nvim, 18 MB in 1.1 s for snacks.nvim; the pax `comment` is the commit id, and every file's SHA-256 matched jsDelivr's listing) |
 | `github.com/{o}/{r}/archive/*.zip` | ❌ no CORS header |
 | `github.com/{o}/{r}.git/info/refs` (git smart HTTP) | ❌ no CORS header → isomorphic-git needs a proxy |
 | `cdn.jsdelivr.net/gh/...` file | ✅ |
