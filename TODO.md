@@ -130,6 +130,11 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] Disk links survive reloads: re-read at startup if permission is still granted, otherwise a
   "Reconnect" hint / `:VimAnywhereReconnect` (permission prompts need a click)
 - [x] `?fresh` URL starts without saved files and saves nothing (escape hatch)
+- [x] URLs: `:e`/`:r`/`:source https://…` and `vim.net.request` download with the page's `fetch()`
+  (`src/nvim/net.lua`, `src/files/fetch-url.ts`) instead of curl; netrw's http(s) autocmds are dropped.
+  Only sites that allow CORS work (raw.githubusercontent.com, gists, jsDelivr); github.com `/blob/`
+  links are read from their raw copy. `:w` to a URL is refused with a `:saveas ~/…` hint
+  - [ ] Archives (`.zip`/`.tar.gz` URLs) open as text; Neovim's net.lua browses them
 - [x] Disabled Neovim 0.13's autoread file watcher (`g:loaded_autoread`): no file-watch API in wasm (ENOSYS on every write)
 - [ ] Forget old disk links (they accumulate; add `:VimAnywhereForget` or prune unused ones)
 - [ ] Storage quota: call `navigator.storage.persist()` and warn when close to quota

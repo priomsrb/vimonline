@@ -76,6 +76,10 @@ tick items off as they land, and add new items you discover.
   downloads) are never touched, except the Nerd Font symbols font (`SYMBOLS_FONT_URL`, which the
   build reads from `src/ui/symbols-font.ts`): kept in its own cache for offline icons. `src/pwa/pwa.ts` also keeps `beforeinstallprompt` (opt-in install) and
   feeds `launchQueue` files (manifest `file_handlers`) to `FileManager.openHandles`.
+- **URLs:** `src/nvim/net.lua` (runs after plugins.lua) replaces `vim.net.request` (curl) and
+  Neovim's `plugin/net.lua` with requests to the page (`src/files/fetch-url.ts`, `fetch()`; the body
+  comes back as a temp file through `inject.ts`), and handles `:e`/`:r`/`:source https://…`
+  synchronously. CORS decides which sites work.
 - **RPC gotcha:** while Neovim handles a request from the page, a `vim.wait()` inside it never sees a
   reply the page sends back as another request. Lua that must wait for the page uses `rpcrequest`
   (nested requests do work); keep page → Neovim requests short.

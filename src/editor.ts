@@ -7,6 +7,8 @@ import SESSION_LUA from './nvim/session.lua?raw';
 import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import SEARCH_LUA from './nvim/search.lua?raw';
 import GOTO_LUA from './nvim/goto.lua?raw';
+import NET_LUA from './nvim/net.lua?raw';
+import { serveFetch } from './files/fetch-url';
 import PLUG_VIM from './nvim/plug.vim?raw';
 import { GridRenderer } from './ui/renderer';
 import { loadSymbolsFont } from './ui/symbols-font';
@@ -231,6 +233,7 @@ export class Editor {
     this.bindKeyboard();
     this.bindMouse(canvas);
     this.bindClipboard();
+    serveFetch(this.nvim);
     new ResizeObserver(() => this.resize()).observe(root);
     if (opts.restoreScreen) this.restoreScreen();
     // Focused already, so keys typed while Neovim starts are kept (sent once it's live).
@@ -295,6 +298,8 @@ export class Editor {
     await this.nvim.lua(BOOTSTRAP_LUA, [channel]);
     // Programs (git) and plugin managers, before the user's config can start any.
     await this.nvim.lua(PLUGINS_LUA, [channel, PLUG_VIM, SEARCH_LUA, GOTO_LUA]);
+    // URLs (:e https://…, vim.net.request), downloaded by the page.
+    await this.nvim.lua(NET_LUA, [channel]);
     // Before attaching: Neovim loads the user's config and plugins once a UI attaches, and the
     // session is restored on VimEnter after that.
     if (this.opts.session !== false) {
