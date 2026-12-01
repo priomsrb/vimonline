@@ -18,16 +18,10 @@ VimAnywhere.intro = M
 local ns = api.nvim_create_namespace('vimanywhere.intro')
 local group = api.nvim_create_augroup('vimanywhere.intro', { clear = true })
 
-local function version()
-  local v = vim.version()
-  return ('Neovim %d.%d%s'):format(v.major, v.minor, v.prerelease and ' (nightly)' or '')
-end
-
 --- The screen as rows of { text, highlight } chunks; `center` rows are centered on their own,
 --- the others are aligned as one block.
 local function content()
   local mod = opts.mac and 'Cmd' or 'Ctrl'
-  local alt = opts.mac and 'Option' or 'Alt'
   local rows = {}
   local function center(text, hl) rows[#rows + 1] = { center = true, { text, hl } } end
   local function blank() rows[#rows + 1] = {} end
@@ -39,27 +33,22 @@ local function content()
 
   center('VimAnywhere', 'Title')
   center('Neovim in your browser', 'Comment')
-  center(version(), 'Comment')
   blank()
   heading('Keys')
   item('F11', opts.keyboard_lock and 'fullscreen: every key reaches Neovim' or 'fullscreen')
-  item(alt .. '+W / T / N', 'act as Ctrl+W / T / N (the browser keeps those)')
   item(mod .. '+C / X / V', 'copy, cut, paste with the system clipboard')
-  item(mod .. ' + / - / 0', 'font size')
   blank()
   heading('Commands')
   item(':VimAnywhereOpen', 'open files from your computer', 'Identifier')
   item(':VimAnywhereOpenFolder', 'open a folder from your computer', 'Identifier')
-  item(':VimAnywhereConfig', 'edit your config', 'Identifier')
-  item(':VimAnywhereKeys', 'which keys the browser keeps', 'Identifier')
   item(':VimAnywhereInstall', 'install as an app: every key works', 'Identifier')
   item(':VimAnywhere<Tab>', 'all the commands', 'Identifier')
   blank()
   heading('Notes')
   note('Files in ~ are saved in this browser; files opened from disk are written back.')
-  note('Drop files or folders here to open them, or your init.lua / .vimrc to use it.')
-  if opts.site then note('Try someone\'s config: ' .. opts.site .. '<owner>/<repo>') end
-  note('Windows, files and unsaved changes come back after a reload.')
+  note('Drop files or folders here to open them.')
+  note('Drop your init.lua or .vimrc to use your config.')
+  if opts.site then note('Try someone\'s config from GitHub: ' .. opts.site .. '<owner>/<repo>') end
   return rows
 end
 
