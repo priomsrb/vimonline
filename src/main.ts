@@ -18,7 +18,7 @@ import { PluginService } from './plugins/plugins';
 import { askForToken, installPluginsAfterRestart, watchMissingPlugins } from './plugins/plugins-ui';
 import { GitHub } from './plugins/github';
 import {
-  configFromProfile, fetchRepoConfig, readMarker, repoConfigEntries, requestKeep, shortCommit, takeKeepRequest,
+  configFromProfile, fetchRepoConfig, readMarker, repoConfigEntries, requestKeep, shortCommit, commitLabel, takeKeepRequest,
   updateRepoConfig, type RepoConfigMarker,
 } from './config/repo-config';
 import { mainProfileUrl, profileId, profileRepo, repoLabel } from './storage/profile';
@@ -349,7 +349,7 @@ async function boot(): Promise<void> {
         editor.message('The config is already up to date.');
         return;
       }
-      editor.message(`Updated the config to ${shortCommit(res.to)} (${res.to.subject}). Restarting…`);
+      editor.message(`Updated the config to ${commitLabel(res.to)}. Restarting…`);
       installPluginsAfterRestart();
       setTimeout(() => void restart(), 800);
     } finally {
@@ -536,7 +536,7 @@ async function boot(): Promise<void> {
         storageSessionSet(TRIAL_HINT, null);
         hint.show(
           [
-            `Trying the config from ${label} (${shortCommit(m.commit)}: ${m.commit.subject}).`,
+            `Trying the config from ${label} (${commitLabel(m.commit)}).`,
             'This page keeps its own files and session; your own config is untouched.',
             ...(m.submodules ? ["Its git submodules weren't downloaded."] : []),
           ],

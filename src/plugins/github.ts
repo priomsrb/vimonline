@@ -120,6 +120,9 @@ class Semaphore {
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
+/** The subject of a commit known only by its id (GitHub's rate limit was used up). */
+export const NO_DETAILS_SUBJECT = "(no details: GitHub's rate limit is used up)";
+
 export class GitHub {
   rateRemaining: number | null = null;
   private rateReset = 0;
@@ -271,7 +274,7 @@ export class GitHub {
           "and jsDelivr doesn't have it (set a token with :VimAnywhereGitHubToken)",
       );
     });
-    return { sha, date: new Date().toISOString(), subject: "(no details: GitHub's rate limit is used up)", author: '' };
+    return { sha, date: new Date().toISOString(), subject: NO_DETAILS_SUBJECT, author: '' };
   }
 
   /** Tags and the commits they point at (all of them from the refs Worker, else the API's first 100). */

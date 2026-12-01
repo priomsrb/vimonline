@@ -10,7 +10,7 @@
 import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
 import { writeIntoNvim } from '../files/inject';
-import { GitError, type CommitInfo, type GitHub, type RepoId } from '../plugins/github';
+import { GitError, NO_DETAILS_SUBJECT, type CommitInfo, type GitHub, type RepoId } from '../plugins/github';
 import { FILES, getAll } from '../storage/idb';
 import { repoLabel, type RepoSpec } from '../storage/profile';
 import { configEntries, configKindOfFile, installPath, type ConfigCandidate, type ConfigKind } from './config';
@@ -279,6 +279,12 @@ export async function configFromProfile(profile: string): Promise<ConfigCandidat
 
 export function shortCommit(c: CommitInfo): string {
   return c.pseudo ? (c.source ?? 'latest') : c.sha.slice(0, 7);
+}
+
+/** The short commit, with its subject when there is a real one ("803bc18: Fix …", or just "803bc18"). */
+export function commitLabel(c: CommitInfo): string {
+  const short = shortCommit(c);
+  return c.pseudo || !c.subject || c.subject === NO_DETAILS_SUBJECT ? short : `${short}: ${c.subject}`;
 }
 
 const KEEP_KEY = 'vimanywhere.keepConfigFrom';
