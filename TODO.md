@@ -180,7 +180,14 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimonline/` (so 
 - [x] After `:q`, a card over the dimmed last screen instead of "reload the page" (`src/ui/exit-screen.ts`):
   "Resume session" (Enter), "Start again" (one load without the session; unsaved changes come back as
   hidden buffers), or safe mode; j/k (or arrows) choose, Enter runs. The close guard is off once Neovim has exited
-- [ ] Two tabs open at once would both write the same session; detect a second tab (BroadcastChannel) and make it read-only or warn
+- [x] One page per profile (`src/storage/profile-lock.ts`): a Web Lock per profile, taken before anything saved is
+  read. A second tab or window waits with "Use it here" (BroadcastChannel: the holder saves, terminates Neovim
+  and shows a card with its own "Use it here"), and starts by itself when the other closes. A holder that
+  doesn't answer in 5 s has the lock stolen and stops without saving. `?fresh` takes no lock. Tested in Chrome
+  (hand-over with unsaved changes, taking it back, closing the holder, stealing from a holder that ignores it)
+  - [ ] Test in Firefox and Safari
+  - [ ] A restart (config applied, Restart button) reloads the page, so a tab waiting meanwhile gets the profile
+        and the restarted page shows the wait card. Rare; could hand the lock back via sessionStorage
 
 ## Phase 5 — Config (`.vimrc` / `init.lua`)
 
@@ -358,8 +365,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
       disk like a drop. `launch_handler: focus-existing` sends them to the open window
 - [x] Test the install flow and "Open with" by hand (the built-in test browser has no install support):
       `:VimOnlineInstall` and "Open with Vim Online" both work (tested by hand 2026-11-26)
-- [ ] Two windows (a tab and the app) run separate Neovims on the same `~` storage: last write wins.
-      Detect with BroadcastChannel / Web Locks and warn, or make the second one read-only
+- [x] Two windows (a tab and the app) ran separate Neovims on the same `~` storage: one page per profile now
+      (Phase 4)
 - [ ] Tell the user when a new version is ready (a waiting service worker) instead of only on next load
 
 ## Launch (public at usevim.online)
@@ -375,7 +382,7 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - [x] The rename to Vim Online had turned the Lua global `VimAnywhere` into `Vim Online` in three snippets the
   page sends (syntax errors): saving the session when the tab is hidden, `Editor.message` (fell back to echo)
   and the session's reconnect after `:VimOnlineReconnect`
-- [ ] Two tabs/windows on one profile (Phase 4 and 7): decide how to handle it before launch
+- [x] Two tabs/windows on one profile: one runs at a time, with "Use it here" (Phase 4)
 - [x] Page title before the app loads still said "VimOnline"
 - [ ] Pin the Neovim build used for production: a fresh checkout downloads whatever nightly is current, and the
   `nightly` release asset is replaced, so an older one can't be downloaded again. Keep a copy of the tested zip

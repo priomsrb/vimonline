@@ -7,6 +7,7 @@ import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
 import { LiveUnsaved } from './storage/live-unsaved';
+import { ProfileLock } from './storage/profile-lock';
 import { formatBytes, isQuotaError, keepStorage, storageNearlyFull } from './storage/quota';
 import { loadLastScreen } from './storage/last-screen';
 import { clearAllStorage } from './storage/clear-all';
@@ -126,6 +127,8 @@ function showDownload(loaded: number, total: number): void {
 const TRIAL_HINT = `vimonline.trialHint@${profileId}`;
 /** Set by the exit card's "Start again": the next load starts without the last session. */
 const START_EMPTY = `vimonline.startEmpty@${profileId}`;
+/** "Use it here" on a page that handed its profile to another: take it back right after the reload. */
+const TAKE_OVER = `vimonline.takeOver@${profileId}`;
 
 function storageSessionSet(key: string, value: string | null): void {
   try {
@@ -288,6 +291,24 @@ async function boot(): Promise<void> {
   const home = new HomeStore();
   const links = new DiskLinks();
 
+  // One page per profile (src/storage/profile-lock.ts), before anything saved is read. ?fresh saves
+  // nothing, so it can run beside another page.
+  const lock = !fresh && ProfileLock.supported ? new ProfileLock(profileId) : null;
+  if (lock) {
+    // Asked for the profile before the editor is set up: nothing to save yet; reloading lets go of
+    // it and this page waits like any other. (Replaced once the editor saves files, below.)
+    lock.onRequested = () => { location.reload(); };
+    const takeOverNow = sessionGet(TAKE_OVER) !== null;
+    storageSessionSet(TAKE_OVER, null);
+    const acquired = lock.acquire(() => showStatus(
+      'Vim Online is open in another tab or window. Close it there, or use it here: that one saves and stops.',
+      false,
+      { label: 'Use it here', run: () => { showStatus('Waiting for the other tab to save…'); lock.takeOver(); } },
+    ));
+    if (takeOverNow) lock.takeOver();
+    await acquired;
+  }
+
   // With the last session's screen to show (Editor.restoreScreen), the startup steps aren't worth a word.
   const quiet = !fresh && !startEmpty && loadLastScreen() !== null;
   showStatus(quiet ? null : 'Loading saved files…');
@@ -353,8 +374,11 @@ async function boot(): Promise<void> {
   let restart = async (url = normalModeUrl()) => { location.href = url; };
   /** Store what Neovim has written so far (nothing to do in ?fresh mode). */
   let flushSaves = async () => {};
-  /** :VimOnlineClearAll ran: save nothing more, the page is about to reload. */
-  let cleared = false;
+  /**
+   * Save nothing more: :VimOnlineClearAll ran (the page is about to reload), or another page took
+   * over this profile.
+   */
+  let savingStopped = false;
   const editor = new Editor(root, {
     preload,
     session: !fresh,
@@ -428,7 +452,7 @@ async function boot(): Promise<void> {
       cancelValue: false,
     });
     if (!choice) { editor.focus(); return; }
-    cleared = true;
+    savingStopped = true;
     editor.nvim.onFsChange = () => {};
     editor.shortcuts.stopGuardingClose();
     showStatus('Deleting saved data…');
@@ -465,11 +489,11 @@ async function boot(): Promise<void> {
     editor.nvim.onFsChange = (c) => sync.apply(c);
     const live = new LiveUnsaved(editor.nvim);
     // Hot exit is on: closing the page loses nothing as long as the live copy can be written.
-    editor.shortcuts.keepUnsaved = () => cleared || live.persist();
+    editor.shortcuts.keepUnsaved = () => savingStopped || live.persist();
     // Hidden = switching tabs, minimising, or about to close. The live copy of unsaved buffers is
     // written synchronously (always completes); the full session save is best effort.
     const saveNow = () => {
-      if (cleared) return;
+      if (savingStopped) return;
       live.persist();
       editor.saveScreen();
       void editor.saveSession().then(() => sync.flush()).catch(() => {});
@@ -480,6 +504,32 @@ async function boot(): Promise<void> {
       live.persist();
       await sync.flush();
     };
+    if (lock) {
+      // Another page asked for this profile: save everything, then stop this editor. If it took the
+      // profile without waiting (this page didn't answer in time), anything saved now would overwrite
+      // its files, so just stop.
+      lock.onRequested = async (stolen) => {
+        if (savingStopped) return;
+        if (!stolen) {
+          live.persist();
+          editor.saveScreen();
+          await Promise.race([editor.saveSession().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+          await sync.flush();
+        }
+        savingStopped = true;
+        editor.nvim.onFsChange = () => {};
+        editor.shortcuts.stopGuardingClose();
+        editor.nvim.terminate();
+        hint.hide();
+        document.body.classList.add('nvim-exited');
+        showStatus(
+          'Vim Online is open in another tab or window now, so this one has stopped (they would ' +
+            "overwrite each other's files).",
+          false,
+          { label: 'Use it here', run: () => { storageSessionSet(TAKE_OVER, '1'); location.reload(); } },
+        );
+      };
+    }
     restart =async (url = normalModeUrl()) => {
       showStatus('Restarting…');
       // A stuck config means Neovim won't answer; don't let that block the restart.

@@ -23,6 +23,8 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
 - From your second visit on, Vim Online asks the browser to keep its storage when the disk runs low
   (Firefox asks you first), and tells you if browser storage gets nearly full.
+- Vim Online runs in one tab or window at a time, so two can't overwrite each other's files. Opening a
+  second one offers **Use it here**: the first one saves everything and stops.
 
 ## Your config
 

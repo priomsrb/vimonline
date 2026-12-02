@@ -37,6 +37,9 @@ tick items off as they land, and add new items you discover.
 - **Sessions:** `src/nvim/session.lua` runs right after the bootstrap, before `nvim_ui_attach` (Neovim
   only loads the user's config and plugins once a UI attaches); it restores on VimEnter. Global
   `VimOnline.session` is how the page calls in (`save`, `reconnected`).
+- **One page per profile:** `src/storage/profile-lock.ts` holds a Web Lock for the profile, taken in `boot()`
+  before anything saved is read; another page waits, or asks for it ("Use it here") and the holder saves and
+  stops. Anything new that writes per-profile state must stop when `savingStopped` is set in `main.ts`.
 - **Leaving the page:** nothing asynchronous finishes during unload, and anything that goes through
   Neovim is asynchronous. Data that must survive a reload has to already be on the page and be
   written synchronously in `pagehide`/`visibilitychange` (see `src/storage/live-unsaved.ts`).

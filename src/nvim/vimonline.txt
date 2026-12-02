@@ -213,6 +213,15 @@ almost full, or a save fails because it is full, Vim Online tells you:
 delete files you no longer need (old plugins, ~/files), or start over with
 |:VimOnlineClearAll|.
 
+						*vimonline-one-tab*
+Vim Online runs in one tab or window at a time (per profile): two would
+overwrite each other's files and session. Opening it again shows "Vim Online
+is open in another tab or window". Close the other one and this one starts,
+or choose "Use it here": the other one saves everything, including unsaved
+changes, and stops. A tab that doesn't answer within a few seconds (a frozen
+background tab) is stopped without saving. A ?fresh page saves nothing, so it
+can run beside another.
+
 ==============================================================================
 5. Sessions						*vimonline-session*
 
