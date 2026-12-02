@@ -241,6 +241,14 @@ export class Editor {
       if (name === 'fullscreen') this.toggleFullscreen();
       else this.opts.onCommand?.(name as string);
     });
+    // vim.ui.open (gx, :Open, start screen links): true unless the browser blocked the tab. Comes
+    // straight from a key or click, so it still counts as the user's action.
+    this.nvim.handle('vimonline_open_url', ([url]) => {
+      if (typeof url !== 'string' || !/^(https?:\/\/|mailto:)/i.test(url)) return false;
+      const w = window.open(url, '_blank');
+      if (w) w.opener = null;
+      return !!w;
+    });
     this.shortcuts.onModeChange(() => this.focus());
 
     this.bindKeyboard();

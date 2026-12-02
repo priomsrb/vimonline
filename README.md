@@ -98,6 +98,8 @@ back. `let g:vimonline_confirm_close = 1` makes it always ask in a normal tab, `
 `let g:vimonline_clipboard_shortcuts = 0` leaves Ctrl/Cmd+C/X/V to Neovim (Ctrl+Shift+V still pastes).
 The `+` and `*` registers always use the system clipboard, so `"+y` and `"+p` work either way.
 
+`gx` (and `:Open`, `vim.ui.open()`) opens web links in a new browser tab.
+
 ## Smooth scrolling
 
 Scrolling (`Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`, `j`/`k` at the edge, the mouse wheel) glides instead

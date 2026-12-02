@@ -59,6 +59,29 @@ vim.cmd([[
 ]])
 notify('clipboard_shortcuts', vim.g.vimonline_clipboard_shortcuts == nil and 1 or vim.g.vimonline_clipboard_shortcuts)
 
+-- vim.ui.open (gx, :Open): web links open in a new browser tab. There is no system handler for
+-- anything else (files, other schemes), and a custom opt.cmd has no program to run.
+local ui_open = vim.ui.open
+vim.ui.open = function(path, opt)
+  if opt and opt.cmd then return ui_open(path, opt) end
+  if type(path) ~= 'string' or not (path:match('^https?://') or path:match('^mailto:')) then
+    return nil, ('vim.ui.open: only web links can be opened here (%s)'):format(tostring(path))
+  end
+  if not vim.rpcrequest(chan, 'vimonline_open_url', path) then
+    return nil, 'vim.ui.open: the browser blocked the new tab'
+  end
+  -- What callers expect from vim.system (gx waits on it): already done.
+  local done = { code = 0, signal = 0, stdout = '', stderr = '' }
+  return {
+    cmd = { 'browser', path },
+    pid = 0,
+    wait = function() return done end,
+    kill = function() end,
+    write = function() end,
+    is_closing = function() return true end,
+  }
+end
+
 -- Report how many listed buffers have unsaved changes, and how many of those hot exit can't bring
 -- back (only 'buftype' '' is kept: session.lua), so the page can warn before closing.
 local group = vim.api.nvim_create_augroup('vimonline', { clear = true })

@@ -269,6 +269,11 @@ the mode:
 
 |g:vimonline_clipboard_shortcuts| = 0 leaves Ctrl/Cmd+C/X/V to Neovim.
 
+							*vimonline-gx*
+|gx|, |:Open| and |vim.ui.open()| open web links (http, https, mailto) in a
+new browser tab. There is no program to open anything else, such as files.
+Click the link at the bottom of the start screen to open it.
+
 ==============================================================================
 8. Font, padding and scrolling				*vimonline-display*
 
@@ -399,6 +404,7 @@ There are no programs in the browser: no shell, no git, no curl.
   there's no shell to run.
 - git, fd and rg are emulated for plugins (|vimonline-plugins|); other
   programs fail as "not installed".
+- |gx| opens only web links, in a new browser tab (|vimonline-gx|).
 - Only plugins hosted on GitHub can be installed.
 - Neovim here uses Lua 5.1, not LuaJIT. Vim Online fills in the LuaJIT
   features plugins usually need, including `goto continue` in loops, but other

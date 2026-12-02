@@ -70,6 +70,11 @@ Results: [docs/spikes.md](docs/spikes.md)
   and commands, notes. Virtual lines in the empty startup buffer, cleared by the first edit, split or
   buffer change; descriptions stack under keys in narrow windows. Shown only in the user's own profile,
   without a config, when the session left nothing open; `:VimOnlineIntro` shows it again
+  - [x] The Issues link is clickable: a buffer-local `<LeftMouse>` map checks `getmousepos()` against
+        where `layout()` put it, and opens it with `vim.ui.open`
+- [x] `vim.ui.open` (`gx`, `:Open`) opens http/https/mailto links in a new tab (`vimonline_open_url`
+      request, so a blocked popup is reported); anything else says it can't be opened here
+  - [ ] Pointer cursor over the start screen link (the page would need the link's cells)
 - [x] `:help vimonline` (`src/nvim/vimonline.txt`): user docs for every command, setting, and
   the browser's limits. bootstrap.lua writes it to `/vimonline/doc` with helptags and keeps that
   directory in 'runtimepath' after configs that reset it

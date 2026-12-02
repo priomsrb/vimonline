@@ -30,6 +30,10 @@ local function content()
     rows[#rows + 1] = { { '  ' .. key, key_hl or 'Special' }, { '', pad = true }, { desc, 'Normal' } }
   end
   local function note(text) rows[#rows + 1] = { { '  ' .. text, 'Comment' } } end
+  -- A note ending in a clickable web link.
+  local function link(text, url)
+    rows[#rows + 1] = { link = true, { '  ' .. text .. ' ', 'Comment' }, { url, 'Underlined', url = url } }
+  end
 
   center('Vim Online', 'Title')
   center('Neovim in your browser', 'Comment')
@@ -51,7 +55,7 @@ local function content()
   item(':VimOnline<Tab>', 'all the commands', 'Identifier')
   item(':help vimonline', 'how Vim Online works', 'Identifier')
   blank()
-  note('Bugs and ideas: https://github.com/priomsrb/vimonline/issues')
+  link('Bugs and ideas:', 'https://github.com/priomsrb/vimonline/issues')
   return rows
 end
 
@@ -76,7 +80,8 @@ local function wrap(text, width)
   return lines
 end
 
---- Lay the content out for a window `width` x `height`: a list of virt_lines.
+--- Lay the content out for a window `width` x `height`: a list of virt_lines, and where the links
+--- are ({ row, first, last, url }: the virt_line, and its first and last screen columns, 0-based).
 local function layout(width, height)
   local rows = content()
   -- The key column: as wide as the widest key.
@@ -100,7 +105,13 @@ local function layout(width, height)
         r[2] = { string.rep(' ', keys - vim.fn.strdisplaywidth(r[1][1]) + 3), 'Normal' }
         out[#out + 1] = r
       end
-    elseif narrow and r[1] and r[1][2] == 'Comment' and not r.center then
+    elseif narrow and r.link and width_of(r) > width - 2 then
+      -- The link on its own line.
+      out[#out + 1] = { { '  ' .. vim.trim(r[1][1]), 'Comment' } }
+      local shown_url = r[2][1]
+      if vim.fn.strdisplaywidth(shown_url) > width - 6 then shown_url = shown_url:gsub('^https?://', '') end
+      out[#out + 1] = { link = true, { '    ', 'Normal' }, { shown_url, r[2][2], url = r[2].url } }
+    elseif narrow and r[1] and r[1][2] == 'Comment' and not r.center and not r.link then
       for i, l in ipairs(wrap(vim.trim(r[1][1]), width - 4)) do
         out[#out + 1] = { { (i == 1 and '  ' or '    ') .. l, 'Comment' } }
       end
@@ -121,18 +132,24 @@ local function layout(width, height)
     if not r.center then block = math.max(block, width_of(r)) end
   end
   local left = math.max(0, math.floor((width - block) / 2))
-  local lines = {}
+  local lines, links = {}, {}
   for _ = 1, math.max(0, math.floor((height - #rows) / 2) - 1) do lines[#lines + 1] = { { '', 'Normal' } } end
   for _, r in ipairs(rows) do
     local pad = r.center and math.max(0, math.floor((width - width_of(r)) / 2)) or left
     local line = { { string.rep(' ', pad), 'Normal' } }
-    for _, c in ipairs(r) do line[#line + 1] = { c[1], c[2] } end
+    local col = pad
+    for _, c in ipairs(r) do
+      line[#line + 1] = { c[1], c[2] }
+      local w = vim.fn.strdisplaywidth(c[1])
+      if c.url then links[#links + 1] = { row = #lines + 1, first = col, last = col + w - 1, url = c.url } end
+      col = col + w
+    end
     lines[#lines + 1] = line
   end
-  return lines
+  return lines, links
 end
 
-local shown -- { buf, win } while the screen is up
+local shown -- { buf, win, links } while the screen is up
 
 local function is_empty(buf)
   return api.nvim_buf_get_name(buf) == '' and vim.bo[buf].buftype == '' and not vim.bo[buf].modified
@@ -141,7 +158,10 @@ end
 
 function M.hide()
   if not shown then return end
-  if api.nvim_buf_is_valid(shown.buf) then api.nvim_buf_clear_namespace(shown.buf, ns, 0, -1) end
+  if api.nvim_buf_is_valid(shown.buf) then
+    api.nvim_buf_clear_namespace(shown.buf, ns, 0, -1)
+    pcall(vim.keymap.del, 'n', '<LeftMouse>', { buffer = shown.buf })
+  end
   shown = nil
   api.nvim_clear_autocmds({ group = group })
 end
@@ -150,9 +170,32 @@ local function draw()
   if not shown then return end
   if not (api.nvim_win_is_valid(shown.win) and api.nvim_buf_is_valid(shown.buf)) then return M.hide() end
   api.nvim_buf_clear_namespace(shown.buf, ns, 0, -1)
-  api.nvim_buf_set_extmark(shown.buf, ns, 0, 0, {
-    virt_lines = layout(api.nvim_win_get_width(shown.win), api.nvim_win_get_height(shown.win)),
-  })
+  local lines, links = layout(api.nvim_win_get_width(shown.win), api.nvim_win_get_height(shown.win))
+  shown.links = links
+  api.nvim_buf_set_extmark(shown.buf, ns, 0, 0, { virt_lines = lines })
+end
+
+--- The link under the mouse, if the last click was on one.
+local function clicked_link()
+  local pos = vim.fn.getmousepos()
+  if not shown or pos.winid ~= shown.win or vim.fn.line('w0', shown.win) ~= 1 then return end
+  -- The buffer's one line is window row 1, the virtual lines follow; virt_lines start after the
+  -- number/sign columns, like the text.
+  local info = vim.fn.getwininfo(shown.win)[1]
+  local row, col = pos.winrow - 1, pos.wincol - 1 - (info and info.textoff or 0)
+  for _, l in ipairs(shown.links or {}) do
+    if l.row == row and col >= l.first and col <= l.last then return l.url end
+  end
+end
+
+local function on_click()
+  local url = clicked_link()
+  if not url then
+    -- Not on a link: an ordinary click.
+    return api.nvim_feedkeys(vim.keycode('<LeftMouse>'), 'ni', false)
+  end
+  local _, err = vim.ui.open(url)
+  if err then vim.notify(err, vim.log.levels.ERROR) end
 end
 
 --- Show the start screen in the current window (in a new empty buffer if this one isn't empty).
@@ -161,6 +204,7 @@ function M.show()
   if not is_empty(api.nvim_get_current_buf()) then vim.cmd.enew() end
   shown = { buf = api.nvim_get_current_buf(), win = api.nvim_get_current_win() }
   draw()
+  vim.keymap.set('n', '<LeftMouse>', on_click, { buffer = shown.buf, desc = 'Open a start screen link' })
   -- Gone as soon as the buffer is used or the window changes, like Neovim's intro.
   api.nvim_create_autocmd({ 'InsertEnter', 'TextChanged', 'BufLeave', 'WinNew', 'TabNew' }, {
     group = group,
