@@ -20,6 +20,8 @@ export class HomeStore {
   private queue: Op[] = [];
   private flushing: Promise<void> | null = null;
   private timer = 0;
+  /** A background save failed (the writes in it are lost). */
+  onError: (e: unknown) => void = (e) => console.error('saving files failed', e);
 
   /** Everything stored, ready to preload into Neovim. */
   async load(): Promise<PreloadEntry[]> {
@@ -72,7 +74,7 @@ export class HomeStore {
   private push(op: Op): void {
     this.queue.push(op);
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.flush().catch((e) => console.error('saving files failed', e)), 50);
+    this.timer = window.setTimeout(() => void this.flush().catch((e) => this.onError(e)), 50);
   }
 
   private async drain(): Promise<void> {

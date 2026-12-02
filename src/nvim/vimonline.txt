@@ -205,6 +205,13 @@ with Vim Online"); they stay linked to disk.
 Files dropped while Neovim is running are opened in it. Clearing the
 browser's site data for Vim Online deletes everything under ~.
 
+						*vimonline-storage-full*
+From your second visit on, Vim Online asks the browser to keep its storage
+even when your disk runs low (Firefox asks you first). If browser storage is
+almost full, or a save fails because it is full, Vim Online tells you:
+delete files you no longer need (old plugins, ~/files), or start over with
+|:VimOnlineClearAll|.
+
 ==============================================================================
 5. Sessions						*vimonline-session*
 

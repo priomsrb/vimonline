@@ -152,7 +152,10 @@ Results: [docs/spikes.md](docs/spikes.md)
   profile's IndexedDB database and the app's localStorage/sessionStorage keys (not disk files, not the
   offline cache), then reloads. Other tabs close their database when it's deleted and stop saving
 - [ ] Forget old disk links (they accumulate; add `:VimOnlineForget` or prune unused ones)
-- [ ] Storage quota: call `navigator.storage.persist()` and warn when close to quota
+- [x] Storage quota (`src/storage/quota.ts`): `navigator.storage.persist()` from the second visit on (Firefox
+  asks the user, so not on a first look); a hint when usage passes 90% of the quota (checked at startup and every
+  10 min) or a save to IndexedDB fails with a quota error. Once per load
+  - [ ] Test by hand: Firefox's permission prompt, and a real quota error (Chrome devtools can lower the quota)
 - [ ] Notice when a linked file changed on disk (compare `lastModified` on focus, then `:checktime`)
 
 ## Phase 4 — Session restore

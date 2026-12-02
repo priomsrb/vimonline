@@ -7,6 +7,7 @@ import { HomeStore } from './storage/home-store';
 import { DiskLinks } from './storage/disk-links';
 import { FsSync } from './storage/fs-sync';
 import { LiveUnsaved } from './storage/live-unsaved';
+import { formatBytes, isQuotaError, keepStorage, storageNearlyFull } from './storage/quota';
 import { loadLastScreen } from './storage/last-screen';
 import { clearAllStorage } from './storage/clear-all';
 import { showDialog } from './ui/dialog';
@@ -239,6 +240,35 @@ function safeModeUrl(): string {
   return url.href.replace('safe=', 'safe');
 }
 
+/**
+ * Ask the browser to keep this site's storage (once there's something to keep: Firefox asks the
+ * user), and say when it's nearly full or a save failed because it's full. Each is said once a load.
+ */
+function watchStorage(editor: Editor, home: HomeStore, hint: Hint, hadSavedFiles: boolean): void {
+  if (hadSavedFiles) void keepStorage();
+  let warned = false;
+  const warn = (lines: string[]) => {
+    if (warned) return;
+    warned = true;
+    const text = [...lines, 'Delete files you no longer need (old plugins, ~/files), or start over with :VimOnlineClearAll.'];
+    if (hint.visible) editor.message(text.join(' '), true);
+    else hint.show(text, [], () => editor.focus());
+  };
+  const check = async () => {
+    const full = await storageNearlyFull();
+    if (full) {
+      warn([`Browser storage is almost full: ${formatBytes(full.usage)} of ${formatBytes(full.quota)} used. ` +
+        'Files under ~ may stop saving.']);
+    }
+  };
+  void check();
+  setInterval(() => void check(), 10 * 60_000);
+  home.onError = (e) => {
+    console.error('saving files failed', e);
+    if (isQuotaError(e)) warn(["Browser storage is full: the last changes under ~ couldn't be saved."]);
+  };
+}
+
 function normalModeUrl(): string {
   const url = new URL(location.href);
   url.searchParams.delete('safe');
@@ -263,6 +293,8 @@ async function boot(): Promise<void> {
   showStatus(quiet ? null : 'Loading saved files…');
   let preload: PreloadEntry[] = [];
   let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
+  /** Something was saved by an earlier visit (so this browser's storage is worth keeping). */
+  let hadSavedFiles = false;
   if (!fresh) {
     // indexedDB.open() waits, with no event at all, while a deletion of the database is queued behind
     // a connection another tab still holds (:VimOnlineClearAll with Vim Online open elsewhere, e.g. a
@@ -275,6 +307,7 @@ async function boot(): Promise<void> {
     ), 3000);
     try {
       preload = await home.load();
+      hadSavedFiles = preload.length > 0;
       clearTimeout(stalled);
       showStatus(quiet ? null : 'Loading saved files…');
       preload.push(...LiveUnsaved.preload());
@@ -513,6 +546,7 @@ async function boot(): Promise<void> {
 
   await editor.start();
   started = true;
+  if (!fresh) watchStorage(editor, home, hint, hadSavedFiles);
   if (fresh) editor.message('Started fresh: saved files were not loaded, and changes will not be saved.');
   if (safe) {
     hint.show(
