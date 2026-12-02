@@ -349,7 +349,7 @@ export class Editor {
   /** Save the session now (e.g. the tab is being hidden or closed). */
   async saveSession(): Promise<void> {
     if (!this.attached || this.opts.session === false) return;
-    await this.nvim.lua('if Vim Online and VimOnline.session then VimOnline.session.save(true) end');
+    await this.nvim.lua('if VimOnline and VimOnline.session then VimOnline.session.save(true) end');
   }
 
   /** Show a message in Neovim's message area. */
@@ -362,7 +362,7 @@ export class Editor {
       this.nvim.request('nvim_echo', [[[text, error ? 'ErrorMsg' : 'Normal']], true, {}]).catch(() => {});
     this.nvim
       .request('nvim_exec_lua', [
-        'if not (Vim Online and VimOnline.notify) then return false end VimOnline.notify(...) return true',
+        'if not (VimOnline and VimOnline.notify) then return false end VimOnline.notify(...) return true',
         [text, error ? 4 : 2],
       ])
       .then((ok) => { if (!ok) void echo(); }, echo);

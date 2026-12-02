@@ -247,7 +247,7 @@ export class FileManager {
   /** Let Neovim reload buffers that were waiting for these mounts (see session.lua). */
   private async markReconnected(mounts: string[]): Promise<void> {
     await this.nvim.lua(
-      'if Vim Online and VimOnline.session then VimOnline.session.reconnected(...) end',
+      'if VimOnline and VimOnline.session then VimOnline.session.reconnected(...) end',
       [mounts],
     );
     await this.nvim.request('nvim_command', ['silent! checktime']);
