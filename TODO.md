@@ -393,6 +393,15 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   `nightly` release asset is replaced, so an older one can't be downloaded again. Keep a copy of the tested zip
 - [ ] Test on the real host: service worker routing, `/<owner>/<repo>` links, the one-reload COOP/COEP setup
 - [ ] Safari: at least load and edit
+- [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
+  under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
+  calls; `npm run test:lazyvim` for LazyVim/starter (install, restart, pickers, explorer, flash, blink.cmp,
+  grug-far, terminal, :Lazy/:Mason, :checkhealth)
+  - [ ] Run them in CI (GitHub Actions); a `GITHUB_TOKEN` secret is optional (the refs Worker covers the limit)
+  - [ ] Firefox (and WebKit) projects for the basic suite
+  - [ ] More configs (NvChad, kickstart.nvim, a vim-plug one) in the slow suite
+  - [ ] A reload within 5 s of opening a file restores its unsaved changes but not which buffer was current:
+        the session is only saved every 5 s, and its pagehide save can't finish (found while writing the tests)
 
 ## Phase 8 — Accounts & cloud (final step)
 

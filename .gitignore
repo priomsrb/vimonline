@@ -9,3 +9,5 @@ build/
 .toolchain/
 public/nvim/
 .nvim/
+test-results/
+playwright-report/

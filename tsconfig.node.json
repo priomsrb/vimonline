@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "scripts/*.ts", "worker/test.ts", "worker/dev.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "scripts/*.ts", "worker/test.ts", "worker/dev.ts", "tests/**/*.ts"]
 }

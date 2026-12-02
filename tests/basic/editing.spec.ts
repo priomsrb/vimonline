@@ -1,0 +1,175 @@
+import { expect, test } from '@playwright/test';
+import {
+  bufferLines, collectPageErrors, errorMessages, ex, idleNormal, keys, lua, openEditor, screenContains, tryLua,
+  waitForNeovim,
+} from '../helpers';
+
+// Each test gets a fresh browser context: empty IndexedDB/localStorage, i.e. a first visit.
+
+test('starts and shows the start screen without errors', async ({ page }) => {
+  const pageErrors = collectPageErrors(page);
+  await openEditor(page);
+  await screenContains(page, 'Neovim in your browser');
+  await idleNormal(page);
+  expect(await lua<string>(page, 'return vim.v.errmsg')).toBe('');
+  expect(await errorMessages(page)).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('basic editing through the keyboard', async ({ page }) => {
+  await openEditor(page);
+
+  // Insert, new lines, Esc.
+  await keys(page, 'i', 'hello world', 'Enter', 'second line', 'Enter', 'third line', 'Escape');
+  await expect.poll(() => bufferLines(page)).toEqual(['hello world', 'second line', 'third line']);
+  await screenContains(page, 'second line');
+
+  // Motions and operators: gg0, dw, dd, p, u, Ctrl+R ('nostartofline': gg keeps the column).
+  await keys(page, 'g', 'g', '0', 'd', 'w');
+  await expect.poll(() => bufferLines(page)).toEqual(['world', 'second line', 'third line']);
+  await keys(page, 'j', 'd', 'd');
+  await expect.poll(() => bufferLines(page)).toEqual(['world', 'third line']);
+  await keys(page, 'p');
+  await expect.poll(() => bufferLines(page)).toEqual(['world', 'third line', 'second line']);
+  await keys(page, 'u');
+  await expect.poll(() => bufferLines(page)).toEqual(['world', 'third line']);
+  await keys(page, 'Control+r');
+  await expect.poll(() => bufferLines(page)).toEqual(['world', 'third line', 'second line']);
+
+  // Change word + dot repeat.
+  await keys(page, 'g', 'g', '0', 'c', 'w', 'big', 'Escape', 'j', '0', '.');
+  await expect.poll(() => bufferLines(page)).toEqual(['big', 'big line', 'second line']);
+
+  // Visual line mode, yank, put.
+  await keys(page, 'g', 'g', 'V', 'j', 'y', 'G', 'p');
+  await expect.poll(() => bufferLines(page)).toEqual(['big', 'big line', 'second line', 'big', 'big line']);
+
+  // Ex commands typed on the command line: substitute, global delete.
+  await ex(page, '%s/big/small/g');
+  await expect.poll(() => bufferLines(page)).toEqual(['small', 'small line', 'second line', 'small', 'small line']);
+  await ex(page, 'g/second/d');
+  await expect.poll(() => bufferLines(page)).toEqual(['small', 'small line', 'small', 'small line']);
+
+  // Search.
+  await keys(page, 'g', 'g', '0', '/', 'line', 'Enter');
+  await expect.poll(() => lua(page, 'return vim.api.nvim_win_get_cursor(0)')).toEqual([2, 6]);
+
+  await idleNormal(page);
+  expect(await errorMessages(page)).toEqual([]);
+});
+
+test('files under ~ are written and survive a reload', async ({ page }) => {
+  await openEditor(page);
+  await lua(page, "vim.fn.mkdir(vim.fn.expand('~/notes'), 'p')");
+  await ex(page, 'e ~/notes/todo.txt');
+  await keys(page, 'i', 'buy milk', 'Escape');
+  await ex(page, 'w');
+  await expect
+    .poll(() => lua(page, "return vim.fn.readfile(vim.fn.expand('~/notes/todo.txt'))"))
+    .toEqual(['buy milk']);
+  await idleNormal(page);
+
+  // Let the periodic session save (every 5 s, session.lua) record the open buffer; the save on
+  // pagehide is best effort. The write itself goes to IndexedDB right away (fs-sync).
+  await page.waitForTimeout(6000);
+  await page.reload();
+  await waitForNeovim(page);
+  await expect
+    .poll(() => tryLua(page, "return vim.fn.readfile(vim.fn.expand('~/notes/todo.txt'))"))
+    .toEqual(['buy milk']);
+  // The session brings the file back as the current buffer.
+  await expect.poll(() => tryLua(page, "return vim.fn.expand('%:t')")).toBe('todo.txt');
+});
+
+test('unsaved changes come back after a reload (hot exit)', async ({ page }) => {
+  await openEditor(page);
+  await ex(page, 'e ~/draft.txt');
+  await keys(page, 'i', 'not saved yet', 'Escape');
+  await idleNormal(page);
+  // Reload right away: the live copy is written synchronously on pagehide (live-unsaved.ts), so the
+  // change must come back even though no periodic session save ran since it was typed.
+  await page.reload();
+  await waitForNeovim(page);
+  const draft = `
+    local b = vim.fn.bufnr(vim.fn.expand('~/draft.txt'))
+    if b < 0 then return vim.NIL end
+    return { lines = vim.api.nvim_buf_get_lines(b, 0, -1, false), modified = vim.bo[b].modified }
+  `;
+  await expect.poll(() => tryLua(page, draft)).toEqual({ lines: ['not saved yet'], modified: true });
+});
+
+test('runtime files load on demand (:help, filetype plugins, syntax)', async ({ page }) => {
+  await openEditor(page);
+  await ex(page, 'help vimonline');
+  await expect.poll(() => tryLua(page, 'return vim.bo.buftype')).toBe('help');
+  await screenContains(page, /vimonline/i);
+  await ex(page, 'help usr_01.txt');
+  await expect.poll(() => tryLua(page, "return vim.fn.expand('%:t')")).toBe('usr_01.txt');
+  await ex(page, 'only');
+
+  await ex(page, 'e ~/x.lua');
+  await keys(page, 'i', 'local x = 1', 'Escape');
+  await expect.poll(() => tryLua(page, 'return vim.bo.filetype')).toBe('lua');
+  // Treesitter's Lua parser ships with Neovim.
+  await expect
+    .poll(() => tryLua(page, 'local ok, p = pcall(vim.treesitter.get_parser, 0, "lua") return ok and p ~= nil'))
+    .toBe(true);
+  await idleNormal(page);
+  expect(await errorMessages(page)).toEqual([]);
+});
+
+test('process shims: rg, fd and git run without hanging, others fail cleanly', async ({ page }) => {
+  await openEditor(page);
+  await lua(page, `
+    local dir = vim.fn.expand('~/proj')
+    vim.fn.mkdir(dir .. '/sub', 'p')
+    vim.fn.writefile({ 'alpha', 'needle here' }, dir .. '/a.txt')
+    vim.fn.writefile({ 'needle again' }, dir .. '/sub/b.md')
+  `);
+
+  const rg = await lua<{ code: number; stdout: string }>(page, `
+    local r = vim.system({ 'rg', '--no-heading', '-n', 'needle', vim.fn.expand('~/proj') }, { text = true }):wait()
+    return { code = r.code, stdout = r.stdout }
+  `, [], 10_000);
+  expect(rg.code).toBe(0);
+  expect(rg.stdout).toContain('a.txt:2:needle here');
+  expect(rg.stdout).toContain('b.md:1:needle again');
+
+  const fd = await lua<string[]>(page, `
+    return vim.fn.systemlist({ 'fd', '--type', 'f', '--extension', 'md', '.', vim.fn.expand('~/proj') })
+  `, [], 10_000);
+  expect(fd.map((l) => l.replace(/\\/g, '/'))).toEqual([expect.stringMatching(/sub\/b\.md$/)]);
+
+  const git = await lua<{ code: number }>(page, `
+    local r = vim.system({ 'git', '--version' }, { text = true }):wait()
+    return { code = r.code }
+  `, [], 10_000);
+  expect(git.code).toBe(0);
+
+  // Anything else isn't installed: it must fail (not hang Neovim).
+  const other = await lua<{ ok: boolean; code: number | null }>(page, `
+    local ok, r = pcall(function() return vim.system({ 'make', '--version' }):wait() end)
+    return { ok = ok, code = ok and r.code or vim.NIL }
+  `, [], 10_000);
+  expect(other.ok && other.code === 0).toBe(false);
+  expect(await lua(page, "return vim.fn.executable('make')")).toBe(0);
+});
+
+test('async libuv calls and vim.wait work (no thread pool in wasm)', async ({ page }) => {
+  await openEditor(page);
+  const res = await lua<{ stat: boolean; waited: boolean; elapsed: number }>(page, `
+    local path = vim.fn.expand('~/async.txt')
+    vim.fn.writefile({ 'x' }, path)
+    local got
+    vim.uv.fs_stat(path, function(err, st) got = (err == nil and st ~= nil) end)
+    local waited = vim.wait(2000, function() return got ~= nil end, 10)
+    local t0 = vim.uv.hrtime()
+    vim.wait(50)
+    local elapsed = (vim.uv.hrtime() - t0) / 1e6
+    return { stat = got == true, waited = waited, elapsed = elapsed }
+  `, [], 10_000);
+  expect(res.waited).toBe(true);
+  expect(res.stat).toBe(true);
+  expect(res.elapsed).toBeGreaterThanOrEqual(40);
+  expect(res.elapsed).toBeLessThan(2000);
+});

@@ -151,7 +151,7 @@ change the font size.
 
 ## Run it
 
-Requires Node.js 20+.
+Requires Node.js 20.12+.
 
 ```sh
 npm install
@@ -175,6 +175,8 @@ The first `npm run dev`/`build` downloads Neovim's latest nightly wasm build (ab
 ([docs/download-size.md](docs/download-size.md)). `npm run nvim:update` replaces it with the newest nightly.
 
 `node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
+
+To work on Vim Online (tests, a GitHub token for them, conventions), see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Privacy
 

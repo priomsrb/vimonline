@@ -125,6 +125,10 @@ tick items off as they land, and add new items you discover.
 
 - TypeScript, Vite. `npm run dev` (port 5173), `npm run build`, `npm run preview` (port 4173),
   `npm run typecheck`. To move to the latest Neovim nightly, run `npm run nvim:update`.
+- Tests: `npm test` (Playwright, `tests/basic`, offline) after any change to the page or the Lua side;
+  `npm run test:lazyvim` (`tests/lazyvim`, downloads LazyVim/starter) after changes to plugins.lua, search.lua,
+  goto.lua, git or downloads. Tests drive keys through `page.keyboard` and read state over RPC
+  (`tests/helpers.ts`: `lua()`, `screenText()`). A new workaround for a plugin gets a test there.
   `npm run dev:lan` serves https://<LAN IP>:5174 (self-signed) for testing on a phone: plain http on a
   LAN IP isn't a secure context, so SharedArrayBuffer is unavailable there.
 - Prefer small modules with clear boundaries under `src/`: `nvim/`, `ui/`, later `storage/`, `plugins/`.

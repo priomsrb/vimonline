@@ -21,9 +21,13 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p worker && tsc -p tsconfig.node.json",
     "refs:dev": "node --experimental-strip-types --no-warnings worker/dev.ts",
-    "refs:test": "node --experimental-strip-types --no-warnings --test worker/test.ts"
+    "refs:test": "node --experimental-strip-types --no-warnings --test worker/test.ts",
+    "test": "playwright test --project=basic",
+    "test:lazyvim": "playwright test --project=lazyvim",
+    "test:all": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.7",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "fflate": "^0.8.3",
