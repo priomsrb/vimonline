@@ -18,6 +18,8 @@ tick items off as they land, and add new items you discover.
   `.nvim/.nightly.json` records which nightly it is. It then repackages it into `public/nvim/`
   (git-ignored): gzipped wasm, a small "core" runtime package, and every other runtime file gzipped on its
   own and loaded the first time Neovim reads it. See [docs/download-size.md](docs/download-size.md).
+  `public/licenses/` holds the licences of everything the site serves (Neovim's LICENSE.txt is a copy):
+  keep it in step when the page starts serving or loading something new.
 - **Worker:** `public/nvim-worker.js` is plain JS on purpose. Emscripten starts pthreads by loading
   the worker's own URL as a classic script, so it can't be bundled or contain ES imports, and it's
   wrapped in an IIFE because it shares the global scope with `nvim.js`.

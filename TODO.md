@@ -238,6 +238,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
         LazyVim/starter: 6,324 requests and >2 min → 113 requests, 32 archives in ~15 s.
         `npm run dev` serves the Worker at /__refs, so local runs use it by default
   - [ ] Deploy the refs Worker and set `VITE_GIT_REFS_URL` for production builds
+  - [ ] Before that, limit it: it passes on any public repo's archive (up to 100 MB) with `ACAO: *`, so anyone
+        could use it as a GitHub download proxy. Allow only our origin(s), or a Cloudflare rate-limiting rule
   - [ ] `clone -b v2.5` is taken for a tag because it looks like a version (NvChad's v2.5 is a
         branch, so lazy.nvim always offers an update): ask the refs Worker which it is when available
   - [ ] Share branch → commit lookups across profiles (lazy.nvim, telescope… are in most configs), so
@@ -360,6 +362,26 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
       Detect with BroadcastChannel / Web Locks and warn, or make the second one read-only
 - [ ] Tell the user when a new version is ready (a waiting service worker) instead of only on next load
 
+## Launch (public at usevim.online)
+
+- [x] Third-party licences served at `/licenses/` (`public/licenses/`: Neovim's LICENSE.txt, fflate, and a
+  README listing what isn't in Neovim's list); README, `:help vimonline-licenses`
+  - [ ] `public/licenses/neovim.txt` is a copy: refresh it after `npm run nvim:update` if Neovim's changes
+  - [ ] unibilium (LGPL-3) and xdiff (LGPL-2) are statically linked into Neovim's wasm, like Neovim's own
+        release builds: check what LGPL asks of a site that serves it (source is public; relinking?)
+- [x] Privacy notes in the README and `:help vimonline-privacy`; GitHub Issues link on the start screen, in
+  `:help vimonline-issues` and the README
+- [x] README rewritten for users (was "will live at…", "Planned features")
+- [x] The rename to Vim Online had turned the Lua global `VimAnywhere` into `Vim Online` in three snippets the
+  page sends (syntax errors): saving the session when the tab is hidden, `Editor.message` (fell back to echo)
+  and the session's reconnect after `:VimOnlineReconnect`
+- [ ] Two tabs/windows on one profile (Phase 4 and 7): decide how to handle it before launch
+- [x] Page title before the app loads still said "VimOnline"
+- [ ] Pin the Neovim build used for production: a fresh checkout downloads whatever nightly is current, and the
+  `nightly` release asset is replaced, so an older one can't be downloaded again. Keep a copy of the tested zip
+- [ ] Test on the real host: service worker routing, `/<owner>/<repo>` links, the one-reload COOP/COEP setup
+- [ ] Safari: at least load and edit
+
 ## Phase 8 — Accounts & cloud (final step)
 
 - [ ] Choose backend / hosting (COOP/COEP headers preferred; the service worker covers hosts without them)
@@ -375,5 +397,6 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - **Neovim**, not classic Vim (vim.wasm is stuck on 8.1/2019). Must support both `.vimrc` and `init.lua`.
 - **Chromium first**, but Firefox/Safari must run with reduced features.
 - **Purely static** for now — no backend, no proxy we host. Plugin downloads go directly from the user's browser.
-- **Hosting:** localhost for now.
+- **Hosting:** static, at [usevim.online](https://usevim.online) (host to be chosen; the service worker covers
+  hosts that can't send COOP/COEP); optional refs Worker on Cloudflare.
 - **PWA:** installable, opt-in.

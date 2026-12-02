@@ -1,13 +1,14 @@
 # Vim Online
 
-Real Neovim in the browser, compiled to WebAssembly. It will live at [usevim.online](https://usevim.online).
+Real Neovim in the browser, compiled to WebAssembly: [usevim.online](https://usevim.online).
 
-Planned features: drag & drop files, save back to disk (Chromium) or browser storage,
-session restore, `.vimrc` / `init.lua` support with automatic plugin install, optional PWA
-install. See [TODO.md](TODO.md) for the plan and status.
+Drop in files or whole folders and save them back to disk (Chrome/Edge) or keep them in the browser.
+Your session comes back when you return, your `.vimrc` / `init.lua` works with its plugins installed
+for you, and it runs offline and can be installed as an app. Nothing to sign up for, and your files
+never leave your browser.
 
-Status: Phase 7: Neovim runs in the page with your files, session, config and plugins, works
-offline, and can be installed as an app.
+Found a bug, or a config or plugin that doesn't work? [Open an issue](https://github.com/priomsrb/vimonline/issues).
+`:help vimonline` inside the editor covers everything below in more detail.
 
 ## Files
 
@@ -20,6 +21,8 @@ offline, and can be installed as an app.
 - Everything under `~` (your config, plugins, files saved in the browser) is kept between visits.
 - `:VimOnlineSaveAs` saves the current buffer to a new file on your computer.
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
+- From your second visit on, Vim Online asks the browser to keep its storage when the disk runs low
+  (Firefox asks you first), and tells you if browser storage gets nearly full.
 
 ## Your config
 
@@ -169,7 +172,17 @@ The first `npm run dev`/`build` downloads Neovim's latest nightly wasm build (ab
 
 `node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
 
+## Privacy
+
+There's no account and no server holding your data: files, config, session and GitHub token stay in
+your browser. Plugin and config downloads go straight from your browser to GitHub and jsDelivr. A
+deployment's refs Worker ([worker/README.md](worker/README.md)) sees only the names of the public
+repositories it looks up (and your IP address). The GitHub token is only sent to api.github.com. The
+Nerd Font icons are downloaded once from jsDelivr.
+
 ## License
 
 [MIT](LICENSE). The Neovim build that Vim Online downloads and serves is Neovim's own, under the
-[Apache 2.0 and Vim licenses](https://github.com/neovim/neovim/blob/master/LICENSE.txt).
+[Apache 2.0 and Vim licenses](public/licenses/neovim.txt), and it includes libraries under their own
+licenses. [public/licenses/README.txt](public/licenses/README.txt) lists everything the site serves
+(also at `/licenses/README.txt` on the site).

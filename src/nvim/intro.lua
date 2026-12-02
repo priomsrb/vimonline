@@ -50,6 +50,8 @@ local function content()
   item(':VimOnlineInstall', 'install as an app: every key works', 'Identifier')
   item(':VimOnline<Tab>', 'all the commands', 'Identifier')
   item(':help vimonline', 'how Vim Online works', 'Identifier')
+  blank()
+  note('Bugs and ideas: https://github.com/priomsrb/vimonline/issues')
   return rows
 end
 

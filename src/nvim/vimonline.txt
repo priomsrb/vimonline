@@ -24,6 +24,7 @@ and plugins, and what can't work here.
 14. Install and offline		|vimonline-install|
 15. Limitations			|vimonline-limitations|
 16. Troubleshooting		|vimonline-troubleshooting|
+17. Privacy and licenses	|vimonline-privacy|
 
 ==============================================================================
 1. Introduction						*vimonline-intro*
@@ -411,5 +412,33 @@ If saved state breaks startup, add ?fresh to the address to start without
 loading anything saved.
 
 To start over completely, use |:VimOnlineClearAll|.
+
+							*vimonline-issues*
+Found a bug, or a config or plugin that doesn't work? Report it at
+	https://github.com/priomsrb/vimonline/issues
+A link to the config (or the lines that fail) and the browser you use help.
+
+==============================================================================
+17. Privacy and licenses				*vimonline-privacy*
+
+There is no account and no server holding your data. Your files, config,
+session and GitHub token stay in this browser. What leaves it:
+- Plugin and config downloads go straight from your browser to GitHub
+  (api.github.com, raw.githubusercontent.com) and jsDelivr, for the
+  repositories your config names.
+- Where the site has its plugin lookup service (it says which commit a
+  branch points at, and hands over a plugin as one download), that service
+  sees the names of those public repositories and your IP address, never
+  your files, config or token.
+- The GitHub token (|:VimOnlineGitHubToken|) is sent only to api.github.com.
+- |:edit| of an https:// address fetches that address.
+- The Nerd Font icons are downloaded once from jsDelivr.
+
+						*vimonline-licenses*
+Vim Online's own code is under the MIT license. Neovim, and the libraries in
+it, keep their own licenses (Apache 2.0 and the Vim license for Neovim; see
+|license|). The full list is at
+	https://usevim.online/licenses/README.txt
+Source: https://github.com/priomsrb/vimonline
 
  vim:tw=78:ts=8:noet:ft=help:norl:
