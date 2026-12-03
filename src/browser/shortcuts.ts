@@ -20,6 +20,11 @@ interface KeyboardLockApi {
 const keyboardApi = (navigator as Navigator & { keyboard?: KeyboardLockApi }).keyboard;
 export const keyboardLockSupported = typeof keyboardApi?.lock === 'function';
 
+/** macOS, iPadOS and iOS: the browser's shortcuts use Cmd, so Ctrl+W/T/N always reach the page. */
+const ctrlKeysFree = /Mac|iPhone|iPad|iPod/i.test(
+  (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || '',
+);
+
 const APP_DISPLAY_MODES =['standalone', 'minimal-ui', 'window-controls-overlay'];
 export class Shortcuts {
   private locked = false;
@@ -93,6 +98,7 @@ export class Shortcuts {
 
   /** True when Ctrl+W/T/N can't reach the page, so aliases apply. */
   get reservedKeysLost(): boolean {
+    if (ctrlKeysFree) return false;
     const m = this.mode;
     return m === 'tab' || m === 'fullscreen';
   }

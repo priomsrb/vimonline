@@ -242,3 +242,23 @@ test('async libuv calls and vim.wait work (no thread pool in wasm)', async ({ pa
   expect(res.elapsed).toBeGreaterThanOrEqual(40);
   expect(res.elapsed).toBeLessThan(2000);
 });
+
+// The keys hint is about Ctrl+W/T/N, which browsers only keep on Windows/Linux: on Apple platforms they use Cmd.
+for (const [name, platform, userAgentData, shown] of [
+  ['Windows', 'Win32', { platform: 'Windows' }, true],
+  ['macOS', 'MacIntel', { platform: 'macOS' }, false],
+] as const) {
+  test(`the browser-keeps-Ctrl+W hint is ${shown ? 'shown' : 'not shown'} on ${name}`, async ({ page }) => {
+    await page.addInitScript(([p, uad]) => {
+      Object.defineProperty(navigator, 'platform', { get: () => p });
+      Object.defineProperty(navigator, 'userAgentData', { get: () => uad });
+    }, [platform, userAgentData] as const);
+    await openEditor(page);
+    await idleNormal(page);
+    const reserved = await page.evaluate(() => (window as any).editor.shortcuts.reservedKeysLost);
+    expect(reserved).toBe(shown);
+    const banner = page.getByText('keeps Ctrl+W, Ctrl+T and Ctrl+N for itself');
+    if (shown) await expect(banner).toBeVisible();
+    else await expect(banner).toHaveCount(0);
+  });
+}
