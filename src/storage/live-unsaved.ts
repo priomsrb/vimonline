@@ -1,5 +1,6 @@
-// A live copy of Neovim's unsaved buffers, kept on the page so it can be saved synchronously
-// when the page is left. (A save that has to go through Neovim can't finish during unload.)
+// A live copy of Neovim's unsaved buffers and window views (cursor, scroll), kept on the page so it
+// can be saved synchronously when the page is left. (A save that has to go through Neovim can't
+// finish during unload.)
 // Fed by session.lua's 'vimonline_unsaved' notifications; read back at the next startup.
 
 import type { NvimClient } from '../nvim/client';
@@ -15,8 +16,18 @@ interface LiveBuffer {
   lines: string[];
 }
 
+/** Where a window's cursor and scroll are (session.lua's view_entry). */
+interface LiveView {
+  tab: number;
+  win: number;
+  name: string;
+  view: Record<string, number>;
+}
+
 export class LiveUnsaved {
   private readonly buffers = new Map<number, LiveBuffer>();
+  /** By `${tab}:${win}`. */
+  private views = new Map<string, LiveView>();
   /** Until Neovim has used the previous copy, leaving must not overwrite it. */
   private restored = false;
 
@@ -38,9 +49,14 @@ export class LiveUnsaved {
     // Not restored yet: the previous copy stays (and keys typed meanwhile are still queued).
     if (!this.restored) return true;
     const buffers = [...this.buffers.values()];
+    const views = [...this.views.values()];
     try {
-      if (buffers.length) localStorage.setItem(KEY, JSON.stringify({ savedAt: Date.now(), buffers }));
-      else localStorage.removeItem(KEY);
+      // No `buffers` when nothing is unsaved: session.lua then falls back to its own stash.
+      if (buffers.length || views.length) {
+        localStorage.setItem(KEY, JSON.stringify({ savedAt: Date.now(), buffers: buffers.length ? buffers : undefined, views }));
+      } else {
+        localStorage.removeItem(KEY);
+      }
       return true;
     } catch (e) {
       // Over quota (very large unsaved buffers), or storage blocked.
@@ -69,6 +85,17 @@ export class LiveUnsaved {
       case 'drop':
         this.buffers.delete(buf);
         break;
+      case 'view': {
+        const v = args[1] as LiveView;
+        this.views.set(`${v.tab}:${v.win}`, v);
+        break;
+      }
+      case 'views': {
+        // An empty Lua table may arrive as {} rather than [].
+        const list = Array.isArray(args[1]) ? (args[1] as LiveView[]) : [];
+        this.views = new Map(list.map((v) => [`${v.tab}:${v.win}`, v]));
+        break;
+      }
       case 'restored':
         // Neovim has applied the previous copy; from now on our copy is the newest.
         this.restored = true;

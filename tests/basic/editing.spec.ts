@@ -31,23 +31,45 @@ test('the start screen\'s "Click here" opens the tutor', async ({ page }) => {
   await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
 });
 
+/** Line, column (0-based) and top line of the current window. */
+const CURSOR = 'local v = vim.fn.winsaveview() return { v.lnum, v.col, v.topline }';
+
 // :Tutor edits a copy in /tmp, which isn't saved: the session would bring back an empty window.
 test('the tutorial comes back where it was left after a reload', async ({ page }) => {
   await openEditor(page);
   await ex(page, 'Tutor');
   await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
-  await keys(page, '4', '0', 'G');
-  await idleNormal(page);
-  // The session is saved through the page (fs-sync → IndexedDB): give it a moment.
-  await lua(page, 'VimOnline.session.save(true)');
+  // Let the session save that follows opening a file (300 ms) record the tutor window.
   await page.waitForTimeout(1000);
+  await keys(page, '4', '0', 'G', 'w', 'w');
+  await idleNormal(page);
+  const before = await lua<number[]>(page, CURSOR);
+  // Reload right away: the cursor comes from the page's live copy, not a session save.
   await page.reload();
   await waitForNeovim(page);
   await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
-  expect(await lua<number>(page, 'return vim.fn.line(".")')).toBe(40);
+  expect(await lua<number[]>(page, CURSOR)).toEqual(before);
+  expect(before[0]).toBe(40);
+  expect(before[1]).toBeGreaterThan(0);
   expect(await lua<number>(page, 'return vim.fn.line("$")')).toBeGreaterThan(100);
   // The dead copy is gone, not left as an empty buffer.
   expect(await lua<number>(page, 'return #vim.fn.getbufinfo({ buflisted = 1 })')).toBe(1);
+});
+
+test('the cursor and scroll come back after an immediate reload', async ({ page }) => {
+  await openEditor(page);
+  await lua(page, "local l = {} for i = 1, 200 do l[i] = 'line ' .. i .. ' with some words' end vim.fn.writefile(l, vim.fn.expand('~/long.txt'))");
+  await ex(page, 'e ~/long.txt');
+  await page.waitForTimeout(1000);
+  await keys(page, '1', '2', '0', 'G', 'w', 'w');
+  await idleNormal(page);
+  const before = await lua<number[]>(page, CURSOR);
+  await page.reload();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua<string>(page, 'return vim.api.nvim_buf_get_name(0)')).toBe('/home/user/long.txt');
+  expect(await lua<number[]>(page, CURSOR)).toEqual(before);
+  expect(before).toEqual([120, 9, expect.any(Number)]);
+  expect(before[2]).toBeGreaterThan(1);
 });
 
 test('a lost /tmp file is dropped after a reload, and the start screen shows', async ({ page }) => {

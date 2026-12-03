@@ -407,6 +407,46 @@ api.nvim_create_autocmd('OptionSet', {
     if not users_text(buf) then send_drop(buf) end
   end,
 })
+-- Window views (cursor, scroll), for the same reason: the session is saved every few seconds, so
+-- a reload would otherwise lose where the cursor went since. Events:
+--   'view', entry        the current window's view changed
+--   'views', entries     the views of every window (windows opened, closed or moved)
+-- entry = { tab, win, name, view }: tab and window numbers, the buffer's name, winsaveview().
+
+local function view_entry(win)
+  local name = api.nvim_buf_get_name(api.nvim_win_get_buf(win))
+  if name == '' or api.nvim_win_get_config(win).relative ~= '' then return nil end
+  return {
+    tab = api.nvim_tabpage_get_number(api.nvim_win_get_tabpage(win)),
+    win = api.nvim_win_get_number(win),
+    name = name,
+    view = api.nvim_win_call(win, vim.fn.winsaveview),
+  }
+end
+
+api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'WinScrolled' }, {
+  group = group,
+  callback = function()
+    if not restored then return end
+    local e = view_entry(api.nvim_get_current_win())
+    if e then live('view', e) end
+  end,
+})
+
+local function send_views()
+  if not restored then return end
+  local entries = {}
+  for _, win in ipairs(api.nvim_list_wins()) do
+    entries[#entries + 1] = view_entry(win)
+  end
+  live('views', entries)
+end
+api.nvim_create_autocmd({ 'BufWinEnter', 'WinNew', 'WinClosed', 'TabNew', 'TabClosed', 'TabEnter' }, {
+  group = group,
+  -- Scheduled: WinClosed runs while the window still exists.
+  callback = function() vim.schedule(send_views) end,
+})
+
 -- Renamed: the page's copy needs the new name.
 api.nvim_create_autocmd('BufFilePost', {
   group = group,
@@ -427,9 +467,10 @@ end
 --- Files under /tmp don't survive a reload (only ~ is saved), so the session brings their windows
 --- back as empty buffers. Reopen tutorials where the user left off; drop the rest, which leaves the
 --- startup buffer empty when nothing else was open, so the start screen shows.
-local function reopen_lost_temp_files()
+local function reopen_lost_temp_files(live_views)
   -- The session can't keep their cursor: it lands on an empty buffer and is clamped to line 1.
-  local views = read_json(temp_views_file) or {}
+  -- The page's live copy is the newest; temp-views.json is from the last session save.
+  local views = vim.tbl_extend('force', read_json(temp_views_file) or {}, live_views)
   for _, buf in ipairs(api.nvim_list_bufs()) do
     local name = api.nvim_buf_get_name(buf)
     if vim.startswith(name, '/tmp/') and vim.fn.filereadable(name) == 0 and not vim.bo[buf].modified then
@@ -453,6 +494,25 @@ local function reopen_lost_temp_files()
   end
 end
 
+--- Put windows back where the page's live copy says they were (newer than the session, see
+--- "Window views" above). Returns the views by file name, for files that are reopened later.
+local function restore_live_views(live)
+  local by_name = {}
+  if not live or type(live.views) ~= 'table' then return by_name end
+  local tabs = api.nvim_list_tabpages()
+  for _, e in ipairs(live.views) do
+    if type(e) == 'table' and type(e.name) == 'string' and type(e.view) == 'table' then
+      by_name[e.name] = by_name[e.name] or e.view
+      local tab = tabs[e.tab]
+      local win = tab and api.nvim_tabpage_list_wins(tab)[e.win]
+      if win and api.nvim_buf_get_name(api.nvim_win_get_buf(win)) == e.name then
+        pcall(api.nvim_win_call, win, function() vim.fn.winrestview(e.view) end)
+      end
+    end
+  end
+  return by_name
+end
+
 function M.forget()
   vim.fn.delete(session_file)
   vim.fn.delete(temp_views_file)
@@ -466,8 +526,11 @@ api.nvim_create_user_command('VimOnlineForgetSession', function()
 end, { desc = 'Forget the saved session (windows, open files, unsaved changes)' })
 
 local function restore()
+  local live_copy = read_json(live_file)
+  local sourced = false
   -- opts.empty: "Start again" after :q. The old session is replaced by this one at the next save.
   if not opts.empty and vim.fn.argc() == 0 and vim.fn.filereadable(session_file) == 1 then
+    sourced = true
     local ok, err = pcall(vim.cmd, 'silent source ' .. vim.fn.fnameescape(session_file))
     if not ok then
       -- Keep the broken file for inspection, but don't trip over it again.
@@ -482,8 +545,14 @@ local function restore()
   if not ok then
     api.nvim_echo({ { 'Vim Online: could not restore unsaved changes: ' .. tostring(err), 'WarningMsg' } }, true, {})
   end
+  -- After restore_unsaved, so cursors land in the restored text.
+  local live_views = {}
+  if sourced then
+    ok, live_views = pcall(restore_live_views, live_copy)
+    if not ok then live_views = {} end
+  end
   -- After restore_unsaved: a /tmp file with restored unsaved changes is modified, and kept.
-  ok, err = pcall(reopen_lost_temp_files)
+  ok, err = pcall(reopen_lost_temp_files, live_views)
   if not ok then
     api.nvim_echo({ { 'Vim Online: could not reopen temporary files: ' .. tostring(err), 'WarningMsg' } }, true, {})
   end
@@ -496,6 +565,7 @@ local function restore()
       send_full(buf)
     end
   end
+  send_views()
   live('restored')
   M.save(true)
   if #pending_mounts > 0 then
