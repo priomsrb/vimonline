@@ -262,3 +262,30 @@ for (const [name, platform, userAgentData, shown] of [
     else await expect(banner).toHaveCount(0);
   });
 }
+
+test('after :q, "Close" is offered only where the page can close the tab, and closes it', async ({ page, context, baseURL }) => {
+  // A tab with history before the app (here about:blank) can't be closed by the page: no "Close".
+  await openEditor(page);
+  await keys(page, ':q', 'Enter');
+  const card = page.locator('.exit-card');
+  await expect(card.getByRole('button', { name: 'Start again' })).toBeVisible();
+  expect(await card.locator('.exit-actions button').evaluateAll((bs) => bs.map((b) => b.firstChild?.textContent))).toEqual(['Resume session', 'Start again', 'Start in safe mode']);
+  await page.goto('about:blank'); // gives up the profile for the next page
+
+  // A tab a script opened can be closed: "Close" is below "Start again", j moves there, Enter runs it.
+  const popupPromise = context.waitForEvent('page');
+  await page.evaluate((url) => window.open(url), baseURL!);
+  const popup = await popupPromise;
+  await waitForNeovim(popup);
+  await keys(popup, ':q', 'Enter');
+  const popupCard = popup.locator('.exit-card');
+  await expect(popupCard.getByRole('button', { name: 'Close' })).toBeVisible();
+  expect(await popupCard.locator('.exit-actions button').evaluateAll((bs) => bs.map((b) => b.firstChild?.textContent)))
+    .toEqual(['Resume session', 'Start again', 'Close', 'Start in safe mode']);
+  const closed = popup.waitForEvent('close');
+  await popup.keyboard.press('j');
+  await popup.keyboard.press('j');
+  // The tab can close before the key's release is sent.
+  await popup.keyboard.press('Enter').catch(() => {});
+  await closed;
+});

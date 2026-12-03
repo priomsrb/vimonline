@@ -184,7 +184,7 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimonline/` (so 
 - [x] Escape hatches: `?fresh`; `:VimOnlineForgetSession`; a session that fails to load is moved to `session.vim.bad`
 - [x] After `:q`, a card over the dimmed last screen instead of "reload the page" (`src/ui/exit-screen.ts`):
   "Resume session" (Enter), "Start again" (one load without the session; unsaved changes come back as
-  hidden buffers), or safe mode; j/k (or arrows) choose, Enter runs. The close guard is off once Neovim has exited
+  hidden buffers), "Close" (only where the browser lets the page close the tab: an app window, a tab opened by a script, or one whose history is just this page), or safe mode; j/k (or arrows) choose, Enter runs. The close guard is off once Neovim has exited
 - [x] One page per profile (`src/storage/profile-lock.ts`): a Web Lock per profile, taken before anything saved is
   read. A second tab or window waits with "Use it here" (BroadcastChannel: the holder saves, terminates Neovim
   and shows a card with its own "Use it here"), and starts by itself when the other closes. A holder that

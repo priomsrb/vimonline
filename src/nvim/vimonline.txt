@@ -234,7 +234,8 @@ Files in /tmp aren't kept. A window on one is closed when the page reopens,
 except |:Tutor|, which reopens at the same place (exercises start fresh).
 
 |:VimOnlineForgetSession| starts over. After |:quit| the page offers to
-start again with an empty session.
+start again with an empty session, or to close the tab (when the browser lets
+the page do that: in the installed app, or a tab with no other history).
 
 ==============================================================================
 6. Keys and the browser					*vimonline-keys*

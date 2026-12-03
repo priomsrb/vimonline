@@ -564,6 +564,21 @@ async function boot(): Promise<void> {
         location.reload();
       }),
     };
+    // Browsers only let a page close a tab that a script opened, or one whose history is just this
+    // page (the HTML spec's "script-closable"; Chrome, Firefox and Safari all follow it); an installed
+    // app's window always closes. The option is only offered then. A tab opened by a script on another
+    // site looks like neither (COOP cuts `opener`), so it misses out. If the page is still here after
+    // closing anyway, say so.
+    const canClose = editor.shortcuts.mode === 'app' || window.opener != null || history.length === 1;
+    const close = {
+      label: 'Close',
+      run: async () => {
+        await flushSaves().catch(() => {});
+        window.close();
+        await new Promise((r) => setTimeout(r, 300));
+        return 'The browser won\'t let this page close its tab. Close it yourself.';
+      },
+    };
     const safeMode = { label: 'Start in safe mode', small: true, run: relaunch(() => { location.href = safeModeUrl(); }) };
     const title = code === 0 ? 'Neovim has exited' : `Neovim exited with code ${code}`;
     if (fresh) {
@@ -572,6 +587,7 @@ async function boot(): Promise<void> {
         title,
         lines: ['This was a fresh start, so nothing was saved.'],
         primary: { label: 'Start again', run: () => location.reload() },
+        others: canClose ? [close] : [],
       });
       return;
     }
@@ -579,7 +595,7 @@ async function boot(): Promise<void> {
       title,
       lines: ['Your files and session are saved.'],
       primary: { label: 'Resume session', run: relaunch(() => location.reload()) },
-      others: safe ? [startAgain] : [startAgain, safeMode],
+      others: [startAgain, ...(canClose ? [close] : []), ...(safe ? [] : [safeMode])],
     });
   };
   watchStartup(editor, {

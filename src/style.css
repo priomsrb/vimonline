@@ -509,6 +509,11 @@ body {
   cursor: progress;
 }
 
+.exit-card .exit-note {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
 .exit-actions kbd {
   margin-left: 6px;
   padding: 1px 5px;

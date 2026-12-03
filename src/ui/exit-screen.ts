@@ -6,7 +6,14 @@ export interface ExitScreenOptions {
   /** The main button; Enter runs it too. */
   primary: { label: string; run: () => void };
   /** Quieter choices under the main button, one per line; `small` ones are quieter still. */
-  others?: { label: string; run: () => void; small?: boolean }[];
+  others?: ExitAction[];
+}
+
+export interface ExitAction {
+  label: string;
+  /** May resolve to a message instead: it didn't work, so the message is shown and the card stays usable. */
+  run: () => void | Promise<string | void>;
+  small?: boolean;
 }
 
 export function showExitScreen(opts: ExitScreenOptions): void {
@@ -31,7 +38,10 @@ export function showExitScreen(opts: ExitScreenOptions): void {
   const actions = document.createElement('div');
   actions.className = 'exit-actions';
   let ran = false;
-  const button = (a: { label: string; run: () => void }, primary: boolean) => {
+  const note = document.createElement('p');
+  note.className = 'exit-note';
+  note.setAttribute('role', 'status');
+  const button = (a: ExitAction, primary: boolean) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = primary ? 'primary' : '';
@@ -40,7 +50,14 @@ export function showExitScreen(opts: ExitScreenOptions): void {
       if (ran) return;
       ran = true;
       b.disabled = true;
-      a.run();
+      void Promise.resolve(a.run()).then((failed) => {
+        if (!failed) return;
+        note.textContent = failed;
+        if (!note.isConnected) actions.after(note);
+        ran = false;
+        b.disabled = false;
+        b.focus();
+      });
     });
     return b;
   };
