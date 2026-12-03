@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 // @ts-expect-error plain JS build helper without type declarations
 import { serviceWorker } from './scripts/vite-sw.mjs';
@@ -12,6 +12,25 @@ const crossOriginIsolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+// Vite sends server.headers on 200s only: a 304 for a public/ file (nvim-worker.js after a reload)
+// comes back without them, and Safari then refuses to start the worker under COEP. Setting them
+// before any handler runs puts them on every response, 304s included.
+const isolationOn304: Plugin = {
+  name: 'vimonline-isolation-headers',
+  configureServer(server) {
+    server.middlewares.use((_req, res, next) => {
+      for (const [k, v] of Object.entries(crossOriginIsolation)) res.setHeader(k, v);
+      next();
+    });
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use((_req, res, next) => {
+      for (const [k, v] of Object.entries(crossOriginIsolation)) res.setHeader(k, v);
+      next();
+    });
+  },
+};
+
 // `npm run dev:lan` (mode 'lan'): reachable from other devices (a phone on the same Wi-Fi) over HTTPS with
 // a self-signed certificate. Cross-origin isolation needs a secure context, and http://<LAN IP> isn't one.
 export default defineConfig(({ mode }) => {
@@ -22,6 +41,6 @@ export default defineConfig(({ mode }) => {
       : { headers: crossOriginIsolation, port: 5173, strictPort: true },
     preview: { headers: crossOriginIsolation, port: 4173, strictPort: true },
     build: { target: 'es2022' },
-    plugins: [serviceWorker({ source: 'src/pwa/sw.js' }), localRefsWorker(), stockNvim(), ...(lan ? [basicSsl()] : [])],
+    plugins: [isolationOn304, serviceWorker({ source: 'src/pwa/sw.js' }), localRefsWorker(), stockNvim(), ...(lan ? [basicSsl()] : [])],
   };
 });

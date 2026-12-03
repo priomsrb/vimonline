@@ -256,9 +256,24 @@ export class Editor {
     this.bindClipboard();
     serveFetch(this.nvim);
     new ResizeObserver(() => this.resize()).observe(root);
+    this.watchPixelRatio();
     if (opts.restoreScreen) this.restoreScreen();
     // Focused already, so keys typed while Neovim starts are kept (sent once it's live).
     this.focus();
+  }
+
+  /** devicePixelRatio can change with no resize (the window moved to a display with another ratio):
+   *  re-measure, or the canvas stays drawn at the old ratio. */
+  private watchPixelRatio(): void {
+    const watch = () => {
+      const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      mq.addEventListener('change', () => {
+        this.fit(); // re-measures and reallocates the canvas at the new ratio
+        this.resize();
+        watch();
+      }, { once: true });
+    };
+    watch();
   }
 
   /** Paint the screen saved when the page was last left, until Neovim has drawn its own. */

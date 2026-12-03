@@ -115,6 +115,10 @@ export class GridRenderer {
       bg: hex(this.defaultBg),
     }));
     this.measure();
+    // Not shown until it has the grid's size (sizeVisible). Safari keeps compositing a canvas at
+    // whatever it set up for its first paint: shown at the default 300x150 while Neovim starts (no
+    // saved screen to restore), it stays blurry after it's resized, until it's re-displayed.
+    canvas.style.display = 'none';
   }
 
   /** Smooth-scroll settle time in ms (0 = off). */
@@ -405,6 +409,7 @@ export class GridRenderer {
       this.canvas.width = this.back.width;
       this.canvas.height = this.back.height;
     }
+    if (this.back.width && this.back.height) this.canvas.style.display = '';
   }
 
   private fontString(bold: boolean, italic: boolean): string {
