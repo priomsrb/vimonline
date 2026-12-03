@@ -46,6 +46,11 @@ export type WorkerInMessage =
       type: 'init'; ring: SharedArrayBuffer; args: string[]; preload: PreloadEntry[];
       /** Log every runtime file fetched lazily (page URL has ?loglazy), to tune CORE in setup-nvim.mjs. */
       logLazy: boolean;
+      /**
+       * ?bare (dev only): run the official build as downloaded, from this URL (nvim.js, nvim.wasm,
+       * nvim.data), without our runtime repackaging or filesystem hooks.
+       */
+      stockBase?: string;
     }
   | { type: 'shutdown' };
 

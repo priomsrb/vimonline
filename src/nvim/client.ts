@@ -39,7 +39,8 @@ export class NvimClient {
   /** A file changed inside Neovim under a watched root (see FsOp). */
   onFsChange: (change: FsOp) => void = () => {};
 
-  constructor(args: string[] = ['nvim', '--embed'], preload: PreloadEntry[] = []) {
+  /** `stockBase`: see WorkerInMessage (the ?bare page). */
+  constructor(args: string[] = ['nvim', '--embed'], preload: PreloadEntry[] = [], stockBase?: string) {
     const ring = new SharedArrayBuffer(RING_HEADER_BYTES + RING_CAPACITY);
     this.ringState = new Int32Array(ring, 0, 3);
     this.ringData = new Uint8Array(ring, RING_HEADER_BYTES);
@@ -49,7 +50,7 @@ export class NvimClient {
     this.worker.onerror = (e) => console.error('[nvim worker]', e.message);
     const transfer = preload.flatMap((e) => (e.data ? [e.data.buffer as ArrayBuffer] : []));
     const logLazy = new URLSearchParams(location.search).has('loglazy');
-    this.worker.postMessage({ type: 'init', ring, args, preload, logLazy } satisfies WorkerInMessage, transfer);
+    this.worker.postMessage({ type: 'init', ring, args, preload, logLazy, stockBase } satisfies WorkerInMessage, transfer);
   }
 
   request<T = unknown>(method: string, params: unknown[] = []): Promise<T> {

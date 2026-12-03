@@ -689,6 +689,12 @@ if (!crossOriginIsolated) {
       true,
     );
   });
+} else if (import.meta.env.DEV && new URLSearchParams(location.search).has('bare')) {
+  // Neovim as downloaded, without our Lua or page features (src/bare.ts), for comparing against.
+  void import('./bare').then(({ startBare }) => startBare(root, statusEl)).catch((e) => {
+    console.error(e);
+    showStatus(`Neovim failed to start: ${errorText(e)}`, true);
+  });
 } else {
   registerServiceWorker(progress);
   boot().catch((e) => {

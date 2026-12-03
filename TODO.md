@@ -207,6 +207,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
   to `*.backup-<date>` first. Restart = save session, flush storage, reload (session comes back)
 - [x] Windows configs: `_vimrc` and `vimfiles/` are recognised, and CRLF line endings in config text files
   (`*.vim`, `*.lua`, `*vimrc`) are converted to LF on install, like dos2unix (files with NUL bytes untouched)
+- [x] `?bare` (dev only): stock Neovim as downloaded, blank FS, none of our Lua or page features, for
+  comparing regressions and performance (`src/bare.ts`)
 - [x] Safe mode `?safe` (`-u NORC`: no user config, but plugins, files and session load). Offered when:
   the config reports errors at startup (`v:errmsg` at VimEnter), Neovim hasn't reached VimEnter after 15 s
   and doesn't answer (a "Press ENTER" prompt doesn't count as stuck), or Neovim exits while starting

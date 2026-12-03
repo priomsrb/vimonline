@@ -338,10 +338,97 @@ function installRuntime(runtime) {
   }
 }
 
-/** @param {{ ring: SharedArrayBuffer, args: string[], preload?: any[], logLazy?: boolean }} msg */
+/**
+ * Hook Neovim's stdin to the ring and its stdout to the page, and make the FS look like what Neovim
+ * expects (also needed by the ?bare page: Neovim can't run in the browser without it).
+ */
+function connectStdio() {
+  const statePtr = mod.ccall('uv_browser_get_shared_state_ptr', 'number', [], []);
+  post({ type: 'shared-state', memory: mod.HEAPU8.buffer, statePtr });
+
+  const stdin = mod.FS.streams[0];
+  if (!stdin.tty) throw new Error('stdin is not TTY-backed');
+  stdin.tty.ops.get_char = () => {
+    const b = popByte();
+    if (b !== -1) {
+      syncReadable();
+      return b;
+    }
+    if (Atomics.load(ringState, RING_CLOSED) === 1) return null; // EOF
+    return undefined; // EAGAIN
+  };
+
+  const stdout = mod.FS.streams[1];
+  stdout.stream_ops.write = (
+    /** @type {any} */ _s, /** @type {Uint8Array} */ buf, /** @type {number} */ off, /** @type {number} */ len,
+  ) => {
+    const chunk = buf.slice(off, off + len);
+    post({ type: 'stdout', bytes: chunk }, [chunk.buffer]);
+    return len;
+  };
+}
+
+/** @param {any} m */
+function setEnv(m) {
+  m.ENV.TERM = 'xterm-256color';
+  m.ENV.HOME = '/home/user';
+  m.ENV.VIMRUNTIME = '/runtime';
+}
+
+function makeDirs() {
+  patchStat();
+  for (const dir of ['/home/user/.config/nvim', '/home/user/.local/share/nvim', '/runtime/parser']) {
+    mkdirp(dir);
+  }
+  // Treesitter parsers are linked statically in this build; these placeholders let
+  // Neovim's parser lookup on 'runtimepath' succeed (same as the upstream demo).
+  for (const p of ['lua', 'c', 'vim', 'vimdoc', 'query', 'markdown', 'markdown_inline']) {
+    try { mod.FS.writeFile(`/runtime/parser/${p}.so`, ''); } catch { /* ignore */ }
+  }
+}
+
+/** @param {string[]} args */
+async function runNvim(args) {
+  const { argc, argv } = makeArgv(args);
+  post({ type: 'started' });
+  let code = 0;
+  try {
+    code = await mod._nvim_main(argc, argv);
+  } catch (/** @type {any} */ e) {
+    if (e?.name === 'ExitStatus') code = e.status ?? 0;
+    else { log(`Neovim crashed: ${e?.message}\n${e?.stack}`, 'error'); code = -1; }
+  }
+  post({ type: 'exit', code });
+}
+
+/**
+ * ?bare (dev only): the official build as downloaded. Emscripten loads nvim.wasm and the whole
+ * nvim.data itself; nothing is preloaded, nothing is watched, and the page runs none of our Lua.
+ * @param {string} base
+ * @param {string[]} args
+ */
+async function startBare(base, args) {
+  importScripts(base + 'nvim.js');
+  // @ts-ignore -- global defined by nvim.js
+  mod = await createNvim({
+    locateFile: (/** @type {string} */ p) => base + p,
+    noInitialRun: true,
+    stdout: () => {},
+    stderr: () => {},
+    print: (/** @type {string} */ t) => log(t),
+    printErr: (/** @type {string} */ t) => post({ type: 'stderr', text: t }),
+    preRun: [setEnv],
+  });
+  connectStdio();
+  makeDirs();
+  await runNvim(args);
+}
+
+/** @param {{ ring: SharedArrayBuffer, args: string[], preload?: any[], logLazy?: boolean, stockBase?: string }} msg */
 async function start(msg) {
   ringState = new Int32Array(msg.ring, 0, 3);
   ringData = new Uint8Array(msg.ring, RING_HEADER_BYTES);
+  if (msg.stockBase) return startBare(msg.stockBase, msg.args);
   // @ts-ignore
   self.VIMONLINE_LOG_LAZY = msg.logLazy;
   // Everything Neovim needs to start is fetched in parallel. Without startup.json (an older
@@ -372,61 +459,15 @@ async function start(msg) {
     stderr: () => {},
     print: (/** @type {string} */ t) => log(t),
     printErr: (/** @type {string} */ t) => post({ type: 'stderr', text: t }),
-    preRun: [(/** @type {any} */ m) => {
-      m.ENV.TERM = 'xterm-256color';
-      m.ENV.HOME = '/home/user';
-      m.ENV.VIMRUNTIME = '/runtime';
-    }],
+    preRun: [setEnv],
   });
 
-  const statePtr = mod.ccall('uv_browser_get_shared_state_ptr', 'number', [], []);
-  post({ type: 'shared-state', memory: mod.HEAPU8.buffer, statePtr });
-
-  const stdin = mod.FS.streams[0];
-  if (!stdin.tty) throw new Error('stdin is not TTY-backed');
-  stdin.tty.ops.get_char = () => {
-    const b = popByte();
-    if (b !== -1) {
-      syncReadable();
-      return b;
-    }
-    if (Atomics.load(ringState, RING_CLOSED) === 1) return null; // EOF
-    return undefined; // EAGAIN
-  };
-
-  const stdout = mod.FS.streams[1];
-  stdout.stream_ops.write = (
-    /** @type {any} */ _s, /** @type {Uint8Array} */ buf, /** @type {number} */ off, /** @type {number} */ len,
-  ) => {
-    const chunk = buf.slice(off, off + len);
-    post({ type: 'stdout', bytes: chunk }, [chunk.buffer]);
-    return len;
-  };
-
+  connectStdio();
   installRuntime(await runtime);
-  patchStat();
-  for (const dir of ['/home/user/.config/nvim', '/home/user/.local/share/nvim', '/runtime/parser']) {
-    try { mod.FS.mkdir(dir); } catch { /* exists */ }
-  }
-  // Treesitter parsers are linked statically in this build; these placeholders let
-  // Neovim's parser lookup on 'runtimepath' succeed (same as the upstream demo).
-  for (const p of ['lua', 'c', 'vim', 'vimdoc', 'query', 'markdown', 'markdown_inline']) {
-    try { mod.FS.writeFile(`/runtime/parser/${p}.so`, ''); } catch { /* ignore */ }
-  }
-
+  makeDirs();
   preload(msg.preload || []);
   watchFs();
-
-  const { argc, argv } = makeArgv(msg.args);
-  post({ type: 'started' });
-  let code = 0;
-  try {
-    code = await mod._nvim_main(argc, argv);
-  } catch (/** @type {any} */ e) {
-    if (e?.name === 'ExitStatus') code = e.status ?? 0;
-    else { log(`Neovim crashed: ${e?.message}\n${e?.stack}`, 'error'); code = -1; }
-  }
-  post({ type: 'exit', code });
+  await runNvim(msg.args);
 }
 
 if (!isPthread) {
