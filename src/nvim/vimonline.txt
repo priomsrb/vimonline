@@ -230,6 +230,9 @@ and even unsaved changes come back when you reopen the page. They are saved
 every few seconds and when the tab is hidden, so closing the tab by accident
 loses nothing: reopen it.
 
+Files in /tmp aren't kept. A window on one is closed when the page reopens,
+except |:Tutor|, which reopens at the same place (exercises start fresh).
+
 |:VimOnlineForgetSession| starts over. After |:quit| the page offers to
 start again with an empty session.
 

@@ -25,6 +25,8 @@ local unsaved_dir = state_dir .. '/unsaved'
 local unsaved_index = unsaved_dir .. '/index.json'
 -- Written by the page from its live copy of unsaved buffers (see "Live copy" below).
 local live_file = state_dir .. '/live.json'
+-- Where windows on /tmp files were (see reopen_lost_temp_files).
+local temp_views_file = state_dir .. '/temp-views.json'
 local SESSION_OPTIONS = 'buffers,curdir,folds,help,tabpages,winsize'
 local SAVE_EVERY_MS = 5000
 
@@ -228,6 +230,18 @@ end
 local restored = false
 local dirty = false
 
+--- The view (cursor, scroll) of the first window on each /tmp file, by file name.
+local function save_temp_views()
+  local views = {}
+  for _, win in ipairs(api.nvim_list_wins()) do
+    local name = api.nvim_buf_get_name(api.nvim_win_get_buf(win))
+    if vim.startswith(name, '/tmp/') and not views[name] then
+      views[name] = api.nvim_win_call(win, vim.fn.winsaveview)
+    end
+  end
+  vim.fn.writefile({ vim.json.encode(views) }, temp_views_file)
+end
+
 --- Save session, ShaDa and unsaved buffers. `force` saves even if nothing seems changed.
 function M.save(force)
   if not restored or (not dirty and not force) then
@@ -249,6 +263,7 @@ function M.save(force)
     vim.notify('Vim Online: could not save session: ' .. tostring(err), vim.log.levels.WARN)
   end
   pcall(stash_unsaved)
+  pcall(save_temp_views)
 end
 
 local function mark_dirty()
@@ -403,8 +418,44 @@ api.nvim_create_autocmd('BufFilePost', {
 ---------------------------------------------------------------------------------------------
 -- Restore
 
+--- The tutorial a lost temp file was a copy of: :Tutor opens a copy named
+--- tempname() .. '.vim-01-beginner.tutor'.
+local function tutor_name(path)
+  return path:match('/%d+%.([^/]+)%.tutor$')
+end
+
+--- Files under /tmp don't survive a reload (only ~ is saved), so the session brings their windows
+--- back as empty buffers. Reopen tutorials where the user left off; drop the rest, which leaves the
+--- startup buffer empty when nothing else was open, so the start screen shows.
+local function reopen_lost_temp_files()
+  -- The session can't keep their cursor: it lands on an empty buffer and is clamped to line 1.
+  local views = read_json(temp_views_file) or {}
+  for _, buf in ipairs(api.nvim_list_bufs()) do
+    local name = api.nvim_buf_get_name(buf)
+    if vim.startswith(name, '/tmp/') and vim.fn.filereadable(name) == 0 and not vim.bo[buf].modified then
+      local tutor = tutor_name(name)
+      local wins = vim.fn.win_findbuf(buf)
+      if tutor and #wins > 0 then
+        local view = views[name] or api.nvim_win_call(wins[1], vim.fn.winsaveview)
+        local reopened = pcall(api.nvim_win_call, wins[1], function()
+          vim.cmd('silent Tutor ' .. vim.fn.fnameescape(tutor))
+        end)
+        local new = api.nvim_win_get_buf(wins[1])
+        if reopened and new ~= buf then
+          for _, win in ipairs(wins) do
+            api.nvim_win_set_buf(win, new)
+            api.nvim_win_call(win, function() vim.fn.winrestview(view) end)
+          end
+        end
+      end
+      if api.nvim_buf_is_valid(buf) then pcall(vim.cmd, 'silent bwipeout ' .. buf) end
+    end
+  end
+end
+
 function M.forget()
   vim.fn.delete(session_file)
+  vim.fn.delete(temp_views_file)
   vim.fn.delete(unsaved_dir, 'rf')
   stashed_ticks = {}
   api.nvim_echo({ { 'Vim Online: saved session forgotten. The next save starts a new one.' } }, true, {})
@@ -430,6 +481,11 @@ local function restore()
   local ok, err = pcall(restore_unsaved)
   if not ok then
     api.nvim_echo({ { 'Vim Online: could not restore unsaved changes: ' .. tostring(err), 'WarningMsg' } }, true, {})
+  end
+  -- After restore_unsaved: a /tmp file with restored unsaved changes is modified, and kept.
+  ok, err = pcall(reopen_lost_temp_files)
+  if not ok then
+    api.nvim_echo({ { 'Vim Online: could not reopen temporary files: ' .. tostring(err), 'WarningMsg' } }, true, {})
   end
   vim.fn.delete(live_file)
   restored = true

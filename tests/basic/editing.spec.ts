@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  bufferLines, collectPageErrors, errorMessages, ex, idleNormal, keys, lua, openEditor, screenContains, tryLua,
+  bufferLines, collectPageErrors, errorMessages, ex, idleNormal, keys, lua, openEditor, screenContains, screenText, tryLua,
   waitForNeovim,
 } from '../helpers';
 
@@ -10,10 +10,57 @@ test('starts and shows the start screen without errors', async ({ page }) => {
   const pageErrors = collectPageErrors(page);
   await openEditor(page);
   await screenContains(page, 'Neovim in your browser');
+  await screenContains(page, 'New to vim? Click here for the tutorial');
   await idleNormal(page);
   expect(await lua<string>(page, 'return vim.v.errmsg')).toBe('');
   expect(await errorMessages(page)).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('the start screen\'s "Click here" opens the tutor', async ({ page }) => {
+  await openEditor(page);
+  await screenContains(page, 'Click here');
+  await idleNormal(page);
+  const rows = await screenText(page);
+  const row = rows.findIndex((r) => r.includes('Click here'));
+  const col = rows[row].indexOf('Click here') + 2;
+  // Cell size from the grid Neovim draws into the canvas.
+  const [columns, lines] = await lua<[number, number]>(page, 'return { vim.o.columns, vim.o.lines }');
+  const box = (await page.locator('canvas').first().boundingBox())!;
+  await page.mouse.click(box.x + (col + 0.5) * (box.width / columns), box.y + (row + 0.5) * (box.height / lines));
+  await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
+});
+
+// :Tutor edits a copy in /tmp, which isn't saved: the session would bring back an empty window.
+test('the tutorial comes back where it was left after a reload', async ({ page }) => {
+  await openEditor(page);
+  await ex(page, 'Tutor');
+  await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
+  await keys(page, '4', '0', 'G');
+  await idleNormal(page);
+  // The session is saved through the page (fs-sync → IndexedDB): give it a moment.
+  await lua(page, 'VimOnline.session.save(true)');
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
+  expect(await lua<number>(page, 'return vim.fn.line(".")')).toBe(40);
+  expect(await lua<number>(page, 'return vim.fn.line("$")')).toBeGreaterThan(100);
+  // The dead copy is gone, not left as an empty buffer.
+  expect(await lua<number>(page, 'return #vim.fn.getbufinfo({ buflisted = 1 })')).toBe(1);
+});
+
+test('a lost /tmp file is dropped after a reload, and the start screen shows', async ({ page }) => {
+  await openEditor(page);
+  await lua(page, "vim.fn.writefile({ 'scratch' }, '/tmp/scratch.txt')");
+  await ex(page, 'e /tmp/scratch.txt');
+  await idleNormal(page);
+  await lua(page, 'VimOnline.session.save(true)');
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await waitForNeovim(page);
+  await screenContains(page, 'Neovim in your browser');
+  expect(await lua<string>(page, 'return vim.api.nvim_buf_get_name(0)')).toBe('');
 });
 
 test('basic editing through the keyboard', async ({ page }) => {

@@ -38,6 +38,13 @@ local function content()
   center('Vim Online', 'Title')
   center('Neovim in your browser', 'Comment')
   blank()
+  rows[#rows + 1] = {
+    center = true,
+    { 'New to vim? ', 'Normal' },
+    { 'Click here', 'Underlined', cmd = 'Tutor' },
+    { ' for the tutorial', 'Normal' },
+  }
+  blank()
   heading('Getting started')
   note('Drop files or folders here to open them.')
   note('Drop your init.lua or .vimrc to use your config.')
@@ -81,7 +88,7 @@ local function wrap(text, width)
 end
 
 --- Lay the content out for a window `width` x `height`: a list of virt_lines, and where the links
---- are ({ row, first, last, url }: the virt_line, and its first and last screen columns, 0-based).
+--- are ({ row, first, last, url or cmd }: the virt_line, and its first and last screen columns, 0-based).
 local function layout(width, height)
   local rows = content()
   -- The key column: as wide as the widest key.
@@ -141,7 +148,9 @@ local function layout(width, height)
     for _, c in ipairs(r) do
       line[#line + 1] = { c[1], c[2] }
       local w = vim.fn.strdisplaywidth(c[1])
-      if c.url then links[#links + 1] = { row = #lines + 1, first = col, last = col + w - 1, url = c.url } end
+      if c.url or c.cmd then
+        links[#links + 1] = { row = #lines + 1, first = col, last = col + w - 1, url = c.url, cmd = c.cmd }
+      end
       col = col + w
     end
     lines[#lines + 1] = line
@@ -175,7 +184,8 @@ local function draw()
   api.nvim_buf_set_extmark(shown.buf, ns, 0, 0, { virt_lines = lines })
 end
 
---- The link under the mouse, if the last click was on one.
+--- The link under the mouse, if the last click was on one: { url } opens a web page, { cmd } runs
+--- an Ex command.
 local function clicked_link()
   local pos = vim.fn.getmousepos()
   if not shown or pos.winid ~= shown.win or vim.fn.line('w0', shown.win) ~= 1 then return end
@@ -184,17 +194,18 @@ local function clicked_link()
   local info = vim.fn.getwininfo(shown.win)[1]
   local row, col = pos.winrow - 1, pos.wincol - 1 - (info and info.textoff or 0)
   for _, l in ipairs(shown.links or {}) do
-    if l.row == row and col >= l.first and col <= l.last then return l.url end
+    if l.row == row and col >= l.first and col <= l.last then return l end
   end
 end
 
 local function on_click()
-  local url = clicked_link()
-  if not url then
+  local link = clicked_link()
+  if not link then
     -- Not on a link: an ordinary click.
     return api.nvim_feedkeys(vim.keycode('<LeftMouse>'), 'ni', false)
   end
-  local _, err = vim.ui.open(url)
+  if link.cmd then return vim.cmd(link.cmd) end
+  local _, err = vim.ui.open(link.url)
   if err then vim.notify(err, vim.log.levels.ERROR) end
 end
 
