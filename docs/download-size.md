@@ -66,8 +66,12 @@ So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
 - **Loading bar:** the worker fetches all startup files in parallel (`nvim.js` and `fflate.js` as blob
   URLs so they're downloaded once, the wasm with `compileStreaming` so it compiles while it downloads)
   and counts bytes as they arrive, before decompression, against the sizes in `startup.json` (not
-  Content-Length, which is the compressed size when the host compresses). The page shows a bar only if
-  the download is still going after 300 ms, so a cached start doesn't flash one.
+  Content-Length, which is the compressed size when the host compresses). Hosts that send our `.gz`
+  files with `Content-Encoding: gzip` (`vite preview` does) have the browser unpack them first, so the
+  worker would see 7.6 MB of wasm against a 3.4 MB total and the bar would be full at a third of the
+  download: when a `.gz` file arrives without gzip's magic bytes it counts as the share of its unpacked
+  size (also in `startup.json`) received. The page shows a bar only if the download is still going
+  after 300 ms, so a cached start doesn't flash one.
 
 ## Not done
 

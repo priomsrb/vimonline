@@ -207,35 +207,54 @@ function watchFs() {
 /** @param {Uint8Array} b */
 const isGzip = (b) => b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
 
-// Startup download progress, for the page's loading bar. Bytes are counted as they arrive, before
-// decompression, against the file sizes setup-nvim.mjs wrote to startup.json (Content-Length can't
-// be used: it's the compressed size when the host compresses).
-const download = { loaded: 0, total: 0, lastPost: 0 };
+// Startup download progress, for the page's loading bar, against the file sizes setup-nvim.mjs wrote
+// to startup.json (Content-Length can't be used: it's the compressed size when the host compresses).
+// Bytes are counted as they arrive. A host that sends our .gz files with Content-Encoding: gzip has the
+// browser unpack them first (vite preview does), so the worker sees more bytes than go over the
+// network: those files count as the share of their unpacked size received, or the bar would be full
+// while nvim.wasm is still a third downloaded.
+/** @type {{ total: number, lastPost: number, sizes: Record<string, number>, unpacked: Record<string, number>, files: Record<string, { bytes: number, unpacked: boolean }>, complete: boolean }} */
+const download = { total: 0, lastPost: 0, sizes: {}, unpacked: {}, files: {}, complete: false };
+
+function downloaded() {
+  if (download.complete) return download.total;
+  let loaded = 0;
+  for (const [name, f] of Object.entries(download.files)) {
+    const size = download.sizes[name] ?? 0;
+    const full = f.unpacked ? download.unpacked[name] : size;
+    loaded += full ? Math.min(size, Math.round((f.bytes / full) * size)) : 0;
+  }
+  return Math.min(loaded, download.total);
+}
 
 /** @param {boolean} [force] */
 function postDownload(force) {
   const now = Date.now();
   if (!force && now - download.lastPost < 100) return;
   download.lastPost = now;
-  post({ type: 'download', loaded: Math.min(download.loaded, download.total), total: download.total });
+  post({ type: 'download', loaded: downloaded(), total: download.total });
 }
 
-/** Fetch a file, counting its bytes as downloaded. @param {string} url */
-async function fetchCounted(url) {
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`${res.status} fetching ${url}`);
+/** Fetch one of the startup files, counting its bytes as downloaded. @param {string} name */
+async function fetchCounted(name) {
+  const res = await fetch(NVIM_BASE + name);
+  if (!res.ok || !res.body) throw new Error(`${res.status} fetching ${NVIM_BASE + name}`);
+  const file = { bytes: 0, unpacked: false };
+  download.files[name] = file;
   return res.body.pipeThrough(new TransformStream({
     transform(chunk, ctrl) {
-      download.loaded += chunk.length;
+      // Our .gz files start with gzip's magic bytes, unless the browser has already unpacked them.
+      if (file.bytes === 0 && name.endsWith('.gz') && !isGzip(chunk)) file.unpacked = true;
+      file.bytes += chunk.length;
       if (download.total) postDownload();
       ctrl.enqueue(chunk);
     },
   }));
 }
 
-/** Fetch a gzipped file as a decompressed stream. @param {string} url */
-async function fetchGunzipped(url) {
-  const [peek, body] = (await fetchCounted(url)).tee();
+/** Fetch a gzipped startup file as a decompressed stream. */
+async function fetchGunzipped(/** @type {string} */ name) {
+  const [peek, body] = (await fetchCounted(name)).tee();
   const reader = peek.getReader();
   const { value } = await reader.read();
   reader.cancel().catch(() => {});
@@ -243,14 +262,14 @@ async function fetchGunzipped(url) {
 }
 
 /** A script as a blob: URL, so it's downloaded once, with progress, and run with importScripts. */
-async function fetchScript(/** @type {string} */ url) {
-  const blob = await new Response(await fetchCounted(url)).blob();
+async function fetchScript(/** @type {string} */ name) {
+  const blob = await new Response(await fetchCounted(name)).blob();
   return URL.createObjectURL(new Blob([blob], { type: 'text/javascript' }));
 }
 
 /** Compiles while it downloads; imports aren't needed until instantiateWasm. */
 async function compileWasm() {
-  const body = await fetchGunzipped(NVIM_BASE + 'nvim.wasm.gz');
+  const body = await fetchGunzipped('nvim.wasm.gz');
   return WebAssembly.compileStreaming(new Response(body, { headers: { 'Content-Type': 'application/wasm' } }));
 }
 
@@ -267,7 +286,7 @@ function instantiateWasm(imports, done) {
 
 /** @returns {Promise<{ files: [string, number, number][], blob: Uint8Array }>} */
 async function fetchRuntime() {
-  const buf = new Uint8Array(await new Response(await fetchGunzipped(NVIM_BASE + 'runtime.gz')).arrayBuffer());
+  const buf = new Uint8Array(await new Response(await fetchGunzipped('runtime.gz')).arrayBuffer());
   const len = new DataView(buf.buffer).getUint32(0, true);
   const { files } = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len)));
   return { files, blob: buf.subarray(4 + len) };
@@ -457,15 +476,18 @@ async function start(msg) {
   // public/nvim/) there's no total, so no progress is reported.
   const sizes = fetch(NVIM_BASE + 'startup.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
     if (!j?.files) return;
+    download.sizes = j.files;
+    download.unpacked = j.unpacked ?? {};
     download.total = Object.values(j.files).reduce((a, b) => a + b, 0);
     postDownload(true);
   }).catch(() => {});
   wasmModule = compileWasm();
   const runtime = fetchRuntime();
-  const scripts = Promise.all([fetchScript(NVIM_BASE + 'nvim.js'), fetchScript(NVIM_BASE + 'fflate.js')]);
+  const scripts = Promise.all([fetchScript('nvim.js'), fetchScript('fflate.js')]);
   for (const p of [wasmModule, runtime, scripts]) p.catch(() => {}); // awaited below
   Promise.all([sizes, wasmModule, runtime, scripts]).then(() => {
-    if (download.total) { download.loaded = download.total; postDownload(true); }
+    download.complete = true;
+    if (download.total) postDownload(true);
   }, () => {});
   importScripts(...(await scripts));
 
