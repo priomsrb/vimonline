@@ -4,6 +4,8 @@ export interface DialogButton<T> {
   label: string;
   value: T;
   primary?: boolean;
+  /** Runs inside the click itself, before the dialog closes: for what needs a user gesture (file pickers). */
+  action?: () => void;
 }
 
 export interface DialogOptions<T> {
@@ -47,7 +49,7 @@ export function showDialog<T>(opts: DialogOptions<T>): Promise<T> {
       btn.type = 'button';
       btn.textContent = b.label;
       if (b.primary) { btn.classList.add('primary'); primary = btn; }
-      btn.addEventListener('click', () => close(b.value));
+      btn.addEventListener('click', () => { b.action?.(); close(b.value); });
       bar.append(btn);
     }
     box.append(bar);

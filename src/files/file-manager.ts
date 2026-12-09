@@ -11,6 +11,7 @@ import type { PreloadEntry } from '../nvim/shared';
 import { DiskLinks, diskAccessSupported, type DiskLink } from '../storage/disk-links';
 import { writeIntoNvim } from './inject';
 import { readEntryTree, readHandleTree } from './read-tree';
+import { showDialog } from '../ui/dialog';
 import { configKindOfFile, configKindOfFolder, type ConfigCandidate } from '../config/config';
 
 export const BROWSER_FILES_DIR = '/home/user/files';
@@ -376,6 +377,17 @@ export async function preloadDiskLinks(links: DiskLinks): Promise<{ entries: Pre
   return { entries, pending };
 }
 
+/**
+ * WebKit (Safari, and every browser on iOS) opens a file input only from inside a click or
+ * keypress handler. Firefox and Chromium also accept a recent keypress (transient activation).
+ */
+const needsClickForPicker = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+
+/**
+ * The <input type=file> picker, for browsers without the File System Access API. The command
+ * reaches the page over RPC, outside the keypress that ran it: Safari silently ignores the
+ * input's click() then, so there a button click opens it.
+ */
 function pickWithInput(opts: { multiple?: boolean; directory?: boolean }): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -384,7 +396,20 @@ function pickWithInput(opts: { multiple?: boolean; directory?: boolean }): Promi
     if (opts.directory) input.webkitdirectory = true;
     input.addEventListener('change', () => resolve([...(input.files ?? [])]));
     input.addEventListener('cancel', () => resolve([]));
-    input.click();
+    if (!needsClickForPicker) {
+      input.click();
+      return;
+    }
+    const what = opts.directory ? 'a folder' : opts.multiple ? 'files' : 'a file';
+    void showDialog({
+      title: opts.directory ? 'Open a folder' : 'Open files',
+      body: [`Choose ${what} from your computer. They are copied into the browser's storage (under ~/files).`],
+      buttons: [
+        { label: 'Cancel', value: false },
+        { label: opts.directory ? 'Choose folder…' : 'Choose files…', value: true, primary: true, action: () => input.click() },
+      ],
+      cancelValue: false,
+    }).then((chose) => { if (!chose) resolve([]); });
   });
 }
 

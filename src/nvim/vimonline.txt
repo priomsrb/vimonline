@@ -50,7 +50,9 @@ Quick start:
 Files ~
 							*:VimOnlineOpen*
 :VimOnlineOpen		Open files from your computer. In Chrome and Edge they
-			stay linked to disk (see |vimonline-disk|).
+			stay linked to disk (see |vimonline-disk|). Safari first
+			shows a "Choose files…" button: it only opens the file
+			picker from a click.
 
 							*:VimOnlineOpenFolder*
 :VimOnlineOpenFolder	Open a folder from your computer.

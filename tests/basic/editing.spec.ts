@@ -289,3 +289,25 @@ test('after :q, "Close" is offered only where the page can close the tab, and cl
   await popup.keyboard.press('Enter').catch(() => {});
   await closed;
 });
+
+test.describe(':VimOnlineOpen without the File System Access API', () => {
+  const SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+  for (const safari of [false, true]) {
+    test(safari ? 'Safari: opens the picker from a button' : 'Firefox: opens the picker right away', async ({ page }) => {
+      // The command reaches the page over RPC, outside the keypress: Safari only opens a file
+      // input from a click, so there the page asks for one first.
+      await page.addInitScript((ua) => {
+        delete (window as any).showOpenFilePicker;
+        if (ua) Object.defineProperty(navigator, 'userAgent', { get: () => ua });
+      }, safari ? SAFARI_UA : '');
+      await openEditor(page);
+      const chooser = page.waitForEvent('filechooser');
+      await ex(page, 'VimOnlineOpen');
+      if (safari) await page.getByRole('button', { name: 'Choose files…' }).click();
+      else await expect(page.getByRole('dialog')).toHaveCount(0);
+      await (await chooser).setFiles({ name: 'picked.txt', mimeType: 'text/plain', buffer: Buffer.from('from disk\n') });
+      await expect.poll(() => tryLua(page, "return vim.fn.expand('%:t')")).toBe('picked.txt');
+      expect(await bufferLines(page)).toEqual(['from disk']);
+    });
+  }
+});
