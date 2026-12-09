@@ -36,7 +36,8 @@ Results: [docs/spikes.md](docs/spikes.md)
   - [x] Cold-load cost: was ~31 MB (`nvim.data` 23 MB), now ~3.4 MB to start (docs/download-size.md):
         everything gzipped and unpacked in the worker (host-independent); only the runtime files needed at
         startup are in `runtime.gz`, the other ~2000 load on first read (sync XHR) and the service worker
-        fetches them in the background for offline use
+        fetches them in the background for offline use, as one download (`lazy.pack`, 1 request instead
+        of ~2,017)
   - [x] Loading bar: "Downloading Neovim… 1.2 of 3.4 MB" in the status box if the startup download takes
         over 300 ms (the worker counts bytes against `startup.json`); the background offline download
         shows a percentage in the corner indicator. A runtime file fetched on first read that takes over

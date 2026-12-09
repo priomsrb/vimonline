@@ -24,6 +24,7 @@ What's in `nvim.data`: `syntax/` 7.8 MB, `doc/` 5.9 MB, `lua/vim` 3.3 MB, `autol
 | `fflate.js` | 33 KB | startup |
 | `startup.json` | sizes of the startup files, for the loading bar | startup |
 | `lazy/runtime/**.gz` | 2,017 files, 5.9 MB in all | on first read, then in the background |
+| `lazy.pack` | the same 2,017 files in one, 6.0 MB | in the background (production only) |
 
 So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
 
@@ -50,9 +51,18 @@ So a first visit needs ~3.4 MB before Neovim runs, whatever the host compresses.
   startup has none (a restored session loads its buffers' files), opening a buffer loads its `ftplugin/`, `indent/`, `syntax/` and treesitter
   `queries/` files (10–40 ms each in dev). A file that should be core just costs a small extra fetch.
 - **Offline** (production only): the service worker caches the startup files on install, caches each
-  lazy file as it's fetched, and 5 s after startup the page posts `warm`, which fetches the remaining
-  lazy files 6 at a time (`event.waitUntil`, resumes on the next load if cut off). It posts
-  `warm-progress` back, shown as a percentage in the corner indicator.
+  lazy file as it's fetched, and 5 s after startup the page posts `warm`. If any lazy file isn't cached
+  yet, the service worker downloads `lazy.pack` (every lazy `.gz` back to back, after a JSON index) and
+  puts each file it lacks in the cache under its own URL, as if fetched on its own (`event.waitUntil`;
+  if cut off, it starts over on the next load). The pack is checked against the sha256 `vite-sw.mjs`
+  builds into `sw.js`, so a pack from a newer deploy is never cached under the old version. It posts
+  `warm-progress` (bytes of the pack) back, shown as a percentage in the corner indicator.
+
+  Before the pack, warming was ~2,017 separate requests (6 at a time). Measured against `vite preview`
+  on the nightly of 2026-12-02: 2,017 requests, 5.93 MB of bodies + 0.74 MB of response headers (plus
+  ~2,017 request headers) became 1 request, 6.02 MB (the index is 88 KB) + 347 B of headers. A first
+  visit is now ~35 requests in all instead of ~2,050. Over HTTP/2 the header savings are smaller
+  (HPACK), but per-request work on the CDN and in the browser is gone.
 - **Loading bar:** the worker fetches all startup files in parallel (`nvim.js` and `fflate.js` as blob
   URLs so they're downloaded once, the wasm with `compileStreaming` so it compiles while it downloads)
   and counts bytes as they arrive, before decompression, against the sizes in `startup.json` (not

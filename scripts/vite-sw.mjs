@@ -2,6 +2,8 @@
 // Neovim's files (nvim/*) and the rest of the app are versioned separately by content hash, so an
 // app update doesn't make every user download Neovim again. Neovim's lazily loaded runtime files
 // (nvim/lazy/*) are listed separately: they're cached on use and in the background, not on install.
+// The background download is one file, nvim/lazy.pack (all of them together, see setup-nvim.mjs),
+// named here with its hash so the service worker can tell it's from the same deploy.
 import { createHash } from 'node:crypto';
 import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -41,6 +43,10 @@ export function serviceWorker({ source }) {
         .sort();
       const nvim = files.filter((f) => f.startsWith('nvim/'));
       const lazy = nvim.filter((f) => f.startsWith('nvim/lazy/'));
+      const pack = 'nvim/lazy.pack';
+      if (!nvim.includes(pack)) throw new Error(`vite-sw: ${pack} is missing (run npm run setup)`);
+      const packBytes = readFileSync(join(outDir, pack));
+      const packHash = createHash('sha256').update(packBytes).digest('hex');
       const app = files.filter((f) => !f.startsWith('nvim/'));
       // The Nerd Font symbols font (src/ui/symbols-font.ts), cached for offline use.
       const fontUrl = readFileSync('src/ui/symbols-font.ts', 'utf8').match(/^export const SYMBOLS_FONT_URL =\s*'([^']+)'/m)?.[1];
@@ -49,8 +55,11 @@ export function serviceWorker({ source }) {
         .replace('__SYMBOLS_FONT_URL__', JSON.stringify(fontUrl))
         .replace('// @ts-nocheck\n', '')
         .replace('__APP_FILES__', JSON.stringify(app))
-        .replace('__NVIM_FILES__', JSON.stringify(nvim.filter((f) => !f.startsWith('nvim/lazy/'))))
+        .replace('__NVIM_FILES__', JSON.stringify(nvim.filter((f) => !f.startsWith('nvim/lazy/') && f !== pack)))
         .replace('__NVIM_LAZY_FILES__', JSON.stringify(lazy))
+        .replace('__NVIM_LAZY_PACK__', JSON.stringify(pack))
+        .replace('__NVIM_LAZY_PACK_SHA256__', JSON.stringify(packHash))
+        .replace('__NVIM_LAZY_PACK_SIZE__', String(packBytes.length))
         .replace('__APP_VERSION__', hashOf(outDir, app))
         .replace('__NVIM_VERSION__', hashOf(outDir, nvim));
       writeFileSync(join(outDir, 'sw.js'), sw);

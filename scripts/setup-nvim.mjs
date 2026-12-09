@@ -15,6 +15,9 @@
 //                   (the ones Neovim reads at startup)
 //   lazy/<path>.gz  every other runtime file, gzipped on its own. The worker fetches one the first
 //                   time Neovim reads it (synchronously: Neovim blocks the worker)
+//   lazy.pack       every lazy/<path>.gz in one file, for the service worker to cache them all for
+//                   offline use in one download: a u32 (little-endian) header length, a JSON header
+//                   { files: [[path under nvim/, length], ...] }, then the files' bytes in that order
 //   fflate.js       the gunzip the worker uses for lazy files (a sync read can't use DecompressionStream)
 //   startup.json    sizes of the files above that Neovim needs to start, for the loading bar
 //
@@ -32,7 +35,7 @@ const RELEASE_API = 'https://api.github.com/repos/neovim/neovim/releases/tags/ni
 const ASSET = 'nvim-wasm-emscripten.zip';
 const WANTED = ['nvim.js', 'nvim.wasm', 'nvim.data'];
 /** Bump when the files in public/nvim/ change shape, so every checkout remakes them. */
-const LAYOUT = 4;
+const LAYOUT = 5;
 
 /**
  * Runtime files that go in runtime.gz rather than being fetched lazily: what Neovim reads while
@@ -169,6 +172,9 @@ function build() {
   const manifest = [];
   const core = [];
   let coreBytes = 0;
+  /** @type {[string, number][]} lazy.pack's index: path under nvim/, length */
+  const packIndex = [];
+  const packed = [];
   let lazyBytes = 0;
   let lazyCount = 0;
   for (const f of files) {
@@ -179,11 +185,14 @@ function build() {
       coreBytes += bytes.length;
     } else {
       manifest.push([f.filename, bytes.length, -1]);
-      const out = join(outDir, 'lazy', f.filename.slice(1) + '.gz');
+      const path = 'lazy' + f.filename + '.gz';
+      const out = join(outDir, path);
       mkdirSync(dirname(out), { recursive: true });
-      const packed = gz(bytes);
-      writeFileSync(out, packed);
-      lazyBytes += packed.length;
+      const file = gz(bytes);
+      writeFileSync(out, file);
+      packIndex.push([path, file.length]);
+      packed.push(file);
+      lazyBytes += file.length;
       lazyCount++;
     }
   }
@@ -192,6 +201,10 @@ function build() {
   length.writeUInt32LE(header.length);
   const runtime = gz(Buffer.concat([length, header, ...core]));
   writeFileSync(join(outDir, 'runtime.gz'), runtime);
+  const packHeader = Buffer.from(JSON.stringify({ files: packIndex }));
+  const packLength = Buffer.alloc(4);
+  packLength.writeUInt32LE(packHeader.length);
+  writeFileSync(join(outDir, 'lazy.pack'), Buffer.concat([packLength, packHeader, ...packed]));
 
   // The files the worker downloads before Neovim starts, for its progress bar.
   const startup = Object.fromEntries(['nvim.js', 'nvim.wasm.gz', 'runtime.gz', 'fflate.js']
