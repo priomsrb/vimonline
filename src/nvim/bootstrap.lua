@@ -393,6 +393,16 @@ vim.api.nvim_create_autocmd('BufWritePost', {
           'WarningMsg',
         } }, true, {})
       end)
+    elseif vim.startswith(path, vim.fn.expand('~/files/')) and not vim.b[args.buf].vimonline_copy_noted then
+      -- A file opened in Firefox/Safari is a copy (no File System Access API): say so on its
+      -- first save, since :w doesn't change the original on the computer.
+      vim.b[args.buf].vimonline_copy_noted = true
+      vim.schedule(function()
+        vim.api.nvim_echo({ {
+          "Saved the browser's copy, not the original: :VimOnlineDownload saves it to your computer.",
+          'WarningMsg',
+        } }, true, {})
+      end)
     end
   end,
 })

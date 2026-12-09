@@ -304,6 +304,12 @@ export class FileManager {
   private async open(paths: string[]): Promise<void> {
     if (!paths.length) return;
     await this.nvim.lua(OPEN_LUA, [paths]);
+    // Copies (Firefox, Safari: no File System Access API) can't be saved back to the original.
+    const copies = paths.filter((p) => p.startsWith(`${BROWSER_FILES_DIR}/`));
+    if (copies.length) {
+      const what = copies.length === 1 ? `${copies[0].split('/').pop()} is a copy` : `${copies.length} items are copies`;
+      this.message(`${what} in the browser: :w won't change the original. :VimOnlineDownload saves it to your computer.`);
+    }
   }
 }
 

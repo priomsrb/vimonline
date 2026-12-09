@@ -308,6 +308,11 @@ test.describe(':VimOnlineOpen without the File System Access API', () => {
       await (await chooser).setFiles({ name: 'picked.txt', mimeType: 'text/plain', buffer: Buffer.from('from disk\n') });
       await expect.poll(() => tryLua(page, "return vim.fn.expand('%:t')")).toBe('picked.txt');
       expect(await bufferLines(page)).toEqual(['from disk']);
+      // It's a copy: say so on opening, and again on the first :w.
+      await screenContains(page, "picked.txt is a copy in the browser: :w won't change the original");
+      await keys(page, 'A', ' edited', 'Escape');
+      await ex(page, 'w');
+      await screenContains(page, "Saved the browser's copy, not the original");
     });
   }
 });

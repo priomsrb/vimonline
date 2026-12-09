@@ -199,7 +199,8 @@ Files from your computer: drop files or folders onto the editor, or use
   |:w| saves back to the original. After a reload the browser may ask for
   permission again: click Reconnect or run |:VimOnlineReconnect|.
 - Firefox and Safari: files are copied into browser storage (~/files/) and
-  |:w| saves there. |:VimOnlineDownload| saves a copy to your computer.
+  |:w| saves there (a message says so). |:VimOnlineDownload| saves a copy to
+  your computer.
 
 |:VimOnlineSaveAs| saves the current buffer to a new file on your computer.
 In the installed app you can also open files from your file manager ("Open
