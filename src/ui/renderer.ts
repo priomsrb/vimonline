@@ -20,6 +20,8 @@ export interface HlAttr {
   underdotted?: boolean;
   underdashed?: boolean;
   blend?: number;
+  /** A link (OSC 8 or an extmark's `url`, e.g. markdown links). */
+  url?: string;
 }
 
 export interface ModeInfo {
@@ -54,6 +56,18 @@ export interface ScreenSnapshot {
   cursor: [row: number, col: number];
   modeInfo: ModeInfo[];
   modeIdx: number;
+}
+
+/** Web addresses in text; trimLink drops what likely ends the sentence instead. */
+const LINK = /\b(?:https?:\/\/|mailto:)[^\s<>"'`│]+/g;
+function trimLink(s: string): string {
+  for (;;) {
+    const last = s[s.length - 1];
+    if (/[.,;:!?*]/.test(last)) s = s.slice(0, -1);
+    else if (last === ')' && s.split('(').length < s.split(')').length) s = s.slice(0, -1);
+    else if ((last === ']' && !s.includes('[')) || (last === '}' && !s.includes('{'))) s = s.slice(0, -1);
+    else return s;
+  }
 }
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -301,6 +315,37 @@ export class GridRenderer {
     if (cp < IMAGE_BASE || cp > IMAGE_LAST) return null;
     const off = cp - IMAGE_BASE;
     return { hl, row: off >> 8, col: off & 0xff };
+  }
+
+  /** Is cell (row, col) a piece of a picture? */
+  isImageAt(row: number, col: number): boolean {
+    return row < this.rows && col < this.cols && !!this.imageCell(row * this.cols + col);
+  }
+
+  /**
+   * The link at cell (row, col): a highlight's `url`, or a web address written out in the row's text
+   * between columns `left` and `right` (exclusive; the window's text area).
+   */
+  linkAt(row: number, col: number, left: number, right: number): string | null {
+    if (row >= this.rows || col >= this.cols) return null;
+    const base = row * this.cols;
+    const url = this.attrs.get(this.hls[base + col])?.url;
+    if (url) return url;
+    // The row's text, and which column each character starts in (wide characters take two cells).
+    let text = '';
+    const colOf: number[] = [];
+    for (let c = Math.max(0, left); c < Math.min(right, this.cols); c++) {
+      const ch = this.chars[base + c];
+      for (let i = 0; i < ch.length; i++) colOf.push(c);
+      text += ch;
+    }
+    for (const m of text.matchAll(LINK)) {
+      const href = trimLink(m[0]);
+      const start = colOf[m.index];
+      const end = colOf[m.index + href.length - 1];
+      if (col >= start && col <= end) return href;
+    }
+    return null;
   }
 
   /** The current screen, small enough for localStorage (cells in runs, only the highlights used). */

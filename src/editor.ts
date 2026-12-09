@@ -17,6 +17,7 @@ import { GridRenderer } from './ui/renderer';
 import { loadSymbolsFont } from './ui/symbols-font';
 import { PaddingFrame } from './ui/padding-frame';
 import { Scrollbars, type WinScroll } from './ui/scrollbars';
+import { hitTest, type Hit, type MouseLayout } from './ui/mouse-cursor';
 import { FontZoom, fontSettings, parseGuifont } from './ui/font';
 import { escapeInput, translateKey } from './ui/keys';
 import { Shortcuts, keyboardLockSupported } from './browser/shortcuts';
@@ -36,6 +37,8 @@ interface Padding {
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 /** macOS zooms with Cmd, everything else with Ctrl. */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/** Cmd (macOS) or Ctrl (elsewhere) held: links under the mouse are clickable. */
+const isLinkKey = (e: MouseEvent | KeyboardEvent) => (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey;
 /**
  * Show Neovim's screen at the latest this long after the UI attached, even if VimEnter hasn't come
  * (a config waiting at a prompt, or downloading plugins).
@@ -119,6 +122,14 @@ export class Editor {
   private lastCopied: { lines: string[]; regtype: string } = { lines: [''], regtype: 'v' };
   /** Ctrl/Cmd+C/X/V copy, cut and paste (g:vimonline_clipboard_shortcuts = 0 leaves them to Neovim). */
   private clipboardShortcuts = true;
+  /** Mouse cursor per cell and Cmd/Ctrl+click on links (g:vimonline_mouse_cursors = 0 turns them off). */
+  private mouseCursors = true;
+  private mouseLayout: MouseLayout | null = null;
+  /** Where the mouse is over the grid (CSS px from the canvas's corner), and whether the key that
+   *  makes links clickable is held. */
+  private hover: { x: number; y: number } | null = null;
+  private linkKey = false;
+  private dragging = false;
   /** Set while a copy shortcut waits for Neovim's text: hands it to the clipboard write already started. */
   private pendingCopy: ((text: string) => void) | null = null;
   /** Extra keys row on touch devices (g:vimonline_mobile_keys). */
@@ -136,7 +147,10 @@ export class Editor {
     canvas.className = 'editor-canvas';
     root.append(this.frame.canvas, canvas);
     this.renderer = new GridRenderer(canvas);
-    this.renderer.onPainted = () => this.updateFrame();
+    this.renderer.onPainted = () => {
+      this.updateFrame();
+      this.updateMouseCursor();
+    };
     this.scrollbars = new Scrollbars({
       scrollTo: (win, top) => this.scrollbarCall('scroll_to', win, top),
       page: (win, dir) => this.scrollbarCall('page', win, dir),
@@ -202,6 +216,14 @@ export class Editor {
     };
     this.nvim.on('vimonline_zoom_keys', ([on]) => (this.zoomKeys = on !== 0 && on !== false));
     this.nvim.on('vimonline_mobile_keys', ([value]) => this.mobileKeys.setSetting(value));
+    this.nvim.on('vimonline_mouse_cursors', ([on]) => {
+      this.mouseCursors = on !== 0 && on !== false;
+      this.updateMouseCursor();
+    });
+    this.nvim.on('vimonline_mouse_layout', ([layout]) => {
+      this.mouseLayout = layout as MouseLayout;
+      this.updateMouseCursor();
+    });
     this.nvim.on('vimonline_clipboard_shortcuts', ([on]) => (this.clipboardShortcuts = on !== 0 && on !== false));
 
     this.nvim.on('vimonline_modified', ([n, unrecoverable]) =>
@@ -706,7 +728,15 @@ export class Editor {
       this.focus();
       const b = buttons[e.button];
       if (!b) return;
+      // Cmd+click (Ctrl+click elsewhere) on a link opens it instead of reaching Neovim.
+      const link = b === 'left' && isLinkKey(e) ? this.linkAt(cell(e)) : null;
+      if (link) {
+        const w = window.open(link, '_blank');
+        if (w) w.opener = null;
+        return;
+      }
       dragButton = b;
+      this.dragging = true;
       lastCell = JSON.stringify(cell(e));
       mouse(b, 'press', e);
     });
@@ -721,6 +751,27 @@ export class Editor {
       if (!dragButton) return;
       mouse(dragButton, 'release', e);
       dragButton = null;
+      this.dragging = false;
+      this.updateMouseCursor();
+    });
+    // The cursor follows the cell under the mouse (kept while dragging, e.g. a separator).
+    canvas.addEventListener('mousemove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      this.hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+      this.linkKey = isLinkKey(e);
+      this.updateMouseCursor();
+    });
+    canvas.addEventListener('mouseleave', () => (this.hover = null));
+    const linkKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Meta' && e.key !== 'Control') return;
+      this.linkKey = isLinkKey(e);
+      this.updateMouseCursor();
+    };
+    window.addEventListener('keydown', linkKey, true);
+    window.addEventListener('keyup', linkKey, true);
+    window.addEventListener('blur', () => {
+      this.linkKey = false;
+      this.updateMouseCursor();
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -791,6 +842,31 @@ export class Editor {
       for (let i = 0; i < Math.min(Math.abs(lines), 10); i++) mouse('wheel', lines > 0 ? 'down' : 'up', e);
     };
     canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+  }
+
+  /** What the cell under the mouse is, or null when cursors are off (the text cursor everywhere). */
+  private hitAt({ row, col }: Cell): Hit | null {
+    if (!this.mouseCursors || !this.live || !this.mouseLayout) return null;
+    return hitTest(this.mouseLayout, row, col);
+  }
+
+  /** The link at a cell, if it's in a window's text. */
+  private linkAt(cell: Cell): string | null {
+    const hit = this.hitAt(cell);
+    if (hit?.kind !== 'text') return null;
+    const url = this.renderer.linkAt(cell.row, cell.col, hit.left, hit.right);
+    return url && /^(https?:\/\/|mailto:)/i.test(url) ? url : null;
+  }
+
+  private updateMouseCursor(): void {
+    if (this.dragging || !this.hover) return;
+    const cell = this.renderer.cellAt(this.hover.x, this.hover.y);
+    const hit = this.hitAt(cell);
+    let cursor = '';
+    if (hit && hit.kind !== 'text') cursor = hit.kind;
+    else if (hit && this.renderer.isImageAt(cell.row, cell.col)) cursor = 'default';
+    else if (hit && this.linkKey && this.linkAt(cell)) cursor = 'pointer';
+    if (this.renderer.canvas.style.cursor !== cursor) this.renderer.canvas.style.cursor = cursor;
   }
 
   private bindClipboard(): void {

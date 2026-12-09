@@ -113,6 +113,13 @@ when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, 
 Each window gets a thin scrollbar on its right edge that shows while it scrolls or when you point at it.
 Drag it to scroll, or click above or below it to page up or down. `let g:vimonline_scrollbar = 0` hides them.
 
+## Mouse
+
+The pointer shows what's under it: resize arrows over window separators and statuslines (drag to resize),
+an arrow over the tabline, number/sign columns, float borders, pictures and the command line. Hold **Cmd**
+(**Ctrl** elsewhere) over a web link to get a hand, and click to open it in a new tab.
+`let g:vimonline_mouse_cursors = 0` turns both off.
+
 ## Padding
 
 There's a 6px margin left and right of the text (none above or below). It takes the background colour of

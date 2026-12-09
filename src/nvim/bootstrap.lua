@@ -270,9 +270,95 @@ local function report_scrollbars()
     notify('scrollbars', bars)
   end
 end
-vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimonline_scrollbar'), {
-  on_end = function() report_scrollbars() end,
+-- Mouse cursors (the page picks one per cell: resize arrows on separators, an arrow over the tabline,
+-- statuslines, columns before the text and the command line). After every redraw, send where the
+-- windows are, when that changed. Rows/cols are 0-based screen cells.
+local last_layout
+local function border_sides(border)
+  if border == nil or border == '' or border == 'none' then return 0, 0, 0, 0 end
+  if type(border) == 'string' then return 1, 1, 1, 1 end -- 'single', 'rounded', …
+  local n = #border
+  if n == 0 then return 0, 0, 0, 0 end
+  local function side(i) -- 1-based position in the 8-item list: top-left, top, top-right, right, …
+    local e = border[((i - 1) % n) + 1]
+    if type(e) == 'table' then e = e[1] end
+    return (e and e ~= '') and 1 or 0
+  end
+  return side(2), side(4), side(6), side(8)
+end
+local function report_mouse_layout()
+  local wins, floats, key = {}, {}, {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local cfg = vim.api.nvim_win_get_config(win)
+    local info = vim.fn.getwininfo(win)[1]
+    if cfg.relative == '' then
+      -- winrow/wincol are 1-based and include the winbar; height doesn't.
+      local w = {
+        row = info.winrow - 1,
+        col = info.wincol - 1,
+        height = info.height + (info.winbar or 0),
+        width = info.width,
+        winbar = info.winbar or 0,
+        textoff = info.textoff,
+      }
+      wins[#wins + 1] = w
+      key[#key + 1] = table.concat({ w.row, w.col, w.height, w.width, w.winbar, w.textoff }, ',')
+    elseif cfg.focusable ~= false and not cfg.hide then
+      -- A float's position is its outer box, border included.
+      local pos = vim.api.nvim_win_get_position(win)
+      local top, right, bottom, left = border_sides(cfg.border)
+      local f = {
+        row = pos[1],
+        col = pos[2],
+        height = info.height + top + bottom,
+        width = info.width + left + right,
+        top = top,
+        left = left,
+        bottom = bottom,
+        right = right,
+        textoff = info.textoff,
+        zindex = cfg.zindex or 50,
+      }
+      floats[#floats + 1] = f
+      key[#key + 1] = table.concat({ 'f', f.row, f.col, f.height, f.width, top, left, bottom, right, f.textoff, f.zindex }, ',')
+    end
+  end
+  local stal = vim.o.showtabline
+  local layout = {
+    mouse = vim.o.mouse ~= '',
+    tabline = (stal == 2 or (stal == 1 and #vim.api.nvim_list_tabpages() > 1)) and 1 or 0,
+    cmdrow = vim.o.lines - vim.o.cmdheight,
+    wins = wins,
+    floats = floats,
+  }
+  local k = table.concat(key, ';') .. '|' .. tostring(layout.mouse) .. layout.tabline .. ',' .. layout.cmdrow
+  if k ~= last_layout then
+    last_layout = k
+    notify('mouse_layout', layout)
+  end
+end
+vim.api.nvim_create_autocmd('OptionSet', {
+  group = group,
+  pattern = 'mouse',
+  callback = function() vim.schedule(report_mouse_layout) end,
 })
+
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimonline_scrollbar'), {
+  on_end = function()
+    report_scrollbars()
+    report_mouse_layout()
+  end,
+})
+
+-- let g:vimonline_mouse_cursors = 0 keeps the text cursor everywhere and leaves Cmd/Ctrl+click on
+-- links to Neovim.
+vim.cmd([[
+  function! VimOnlineMouseCursorsChanged(dict, key, change) abort
+    call rpcnotify(g:vimonline_channel, 'vimonline_mouse_cursors', get(g:, 'vimonline_mouse_cursors', 1))
+  endfunction
+  call dictwatcheradd(g:, 'vimonline_mouse_cursors', 'VimOnlineMouseCursorsChanged')
+]])
+notify('mouse_cursors', vim.g.vimonline_mouse_cursors == nil and 1 or vim.g.vimonline_mouse_cursors)
 -- The window at screen cell (row, col) (0-based); floats on top win.
 local function window_at(row, col)
   local target, z = nil, -1

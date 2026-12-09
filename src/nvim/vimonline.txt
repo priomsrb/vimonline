@@ -159,6 +159,11 @@ g:vimonline_smooth_scroll		(default 200)
 g:vimonline_scrollbar			(default 1)
 	0 hides the scrollbars.
 
+						*g:vimonline_mouse_cursors*
+g:vimonline_mouse_cursors		(default 1)
+	0 keeps the text cursor everywhere and leaves Cmd+click (Ctrl+click
+	on other systems) on links to Neovim (|vimonline-mouse|).
+
 						*g:vimonline_padding*
 g:vimonline_padding			(default 6px left and right, 0 above and below)
 	Space in px between the window edge and the text. A number sets every
@@ -318,6 +323,17 @@ or when you point at it. Drag it, or click above or below it to page up or
 down. See |g:vimonline_scrollbar|.
 
 For the margin around the text see |g:vimonline_padding|.
+
+							*vimonline-mouse*
+The mouse pointer shows what's under it: resize arrows over the lines between
+windows and over statuslines (drag them to resize, when 'mouse' is set), an
+arrow over the tabline, winbars, number and sign columns, float borders,
+pictures and the command line, and a text cursor over text. Holding Cmd
+(Ctrl on other systems) over a web link turns it into a hand; click to open
+the link in a new tab. Links are addresses written out in the text (http,
+https, mailto) and links that plugins or Markdown highlighting attach to
+text. An address wrapped onto the next screen line is only found up to the
+end of the first. See |g:vimonline_mouse_cursors|.
 
 ==============================================================================
 9. Phones and tablets					*vimonline-mobile*

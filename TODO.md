@@ -90,6 +90,13 @@ Results: [docs/spikes.md](docs/spikes.md)
   CTRL-E/CTRL-Y) or click the track (page). `g:vimonline_scrollbar = 0` hides them (live)
   - [ ] Position counts buffer lines, so long wrapped lines and closed folds make the thumb approximate
   - [ ] Floating windows get none
+- [x] Mouse cursor per cell (`src/ui/mouse-cursor.ts`): bootstrap.lua sends the window layout after a
+  redraw that changed it (`vimonline_mouse_layout`), the page picks col/row-resize on separators and
+  statuslines (only with 'mouse' set), an arrow over tabline/winbar/textoff columns/float borders/images/
+  cmdline, I-beam on text. Cmd (macOS) / Ctrl+click opens links (text URLs or a highlight's `url`)
+  without reaching Neovim; pointer while the key is held. `g:vimonline_mouse_cursors = 0` turns it off
+  - [ ] URLs wrapped onto the next screen line are only matched on the first row
+  - [ ] The popup menu (drawn in the grid) gets the text cursor; it could get a pointer
 - [x] Padding around the grid: `g:vimonline_padding` (px; number or
   `{top,right,bottom,left}` dict; default left/right 6, top/bottom 0; live). Padding and leftover pixels
   take the edge cells' background (`src/ui/padding-frame.ts`); `g:vimonline_padding_follow_cells = 0` → Normal's
