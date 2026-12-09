@@ -12,41 +12,112 @@ export class ExtHandle {
   }
 }
 
-class Incomplete extends Error {}
-
 export class Decoder {
+  /** Bytes [pos, len) are received but not decoded yet; the rest of buf is spare room. */
   private buf = new Uint8Array(0);
   private view = new DataView(this.buf.buffer);
+  private len = 0;
   private pos = 0;
   private readonly text = new TextDecoder();
+  /**
+   * Where the next value ends is found first, without decoding, and incrementally: a big message
+   * arrives in many small stdout chunks (4 KiB), and decoding it from the start after each one was
+   * quadratic (seconds for a 100 000-line paste). Values still to skip, and where to resume.
+   */
+  private scanLeft = 0;
+  private scanPos = 0;
 
   feed(chunk: Uint8Array): void {
-    const rest = this.buf.subarray(this.pos);
-    const merged = new Uint8Array(rest.length + chunk.length);
-    merged.set(rest, 0);
-    merged.set(chunk, rest.length);
-    this.buf = merged;
-    this.view = new DataView(merged.buffer);
-    this.pos = 0;
+    if (this.len + chunk.length > this.buf.length) {
+      const rest = this.len - this.pos;
+      const need = rest + chunk.length;
+      if (need <= this.buf.length / 2) {
+        // Plenty of room once the decoded bytes are dropped.
+        this.buf.copyWithin(0, this.pos, this.len);
+      } else {
+        const grown = new Uint8Array(Math.max(need * 2, 4096));
+        grown.set(this.buf.subarray(this.pos, this.len));
+        this.buf = grown;
+        this.view = new DataView(grown.buffer);
+      }
+      this.scanPos -= this.pos;
+      this.len = rest;
+      this.pos = 0;
+    }
+    this.buf.set(chunk, this.len);
+    this.len += chunk.length;
   }
 
   /** Next complete value, or undefined if more bytes are needed. */
   next(): unknown | undefined {
-    if (this.pos >= this.buf.length) return undefined;
-    const start = this.pos;
-    try {
-      return this.read();
-    } catch (e) {
-      if (e instanceof Incomplete) {
-        this.pos = start;
-        return undefined;
-      }
-      throw e;
+    if (this.pos >= this.len) return undefined;
+    if (this.scanLeft === 0) {
+      this.scanLeft = 1;
+      this.scanPos = this.pos;
     }
+    if (!this.scan()) return undefined;
+    // Complete: decoding can't run out of bytes now.
+    const end = this.scanPos;
+    const value = this.read();
+    this.pos = end;
+    return value;
+  }
+
+  /** Skip over complete values from scanPos; true once the value that started at pos is whole. */
+  private scan(): boolean {
+    const b = this.buf;
+    const end = this.len;
+    let p = this.scanPos;
+    let left = this.scanLeft;
+    const size = (k: number): number => {
+      if (p + 1 + k > end) return -1;
+      if (k === 1) return b[p + 1];
+      if (k === 2) return (b[p + 1] << 8) | b[p + 2];
+      return ((b[p + 1] << 24) | (b[p + 2] << 16) | (b[p + 3] << 8) | b[p + 4]) >>> 0;
+    };
+    while (left > 0 && p < end) {
+      const t = b[p];
+      let head = 1, skip = 0, kids = 0, n = 0;
+      if (t <= 0x7f || t >= 0xe0 || t === 0xc0 || t === 0xc2 || t === 0xc3) { /* one byte */ }
+      else if ((t & 0xf0) === 0x80) kids = (t & 0x0f) * 2;
+      else if ((t & 0xf0) === 0x90) kids = t & 0x0f;
+      else if ((t & 0xe0) === 0xa0) skip = t & 0x1f;
+      else {
+        switch (t) {
+          case 0xc4: case 0xd9: head = 2; skip = n = size(1); break;
+          case 0xc5: case 0xda: head = 3; skip = n = size(2); break;
+          case 0xc6: case 0xdb: head = 5; skip = n = size(4); break;
+          case 0xc7: head = 2; n = size(1); skip = n + 1; break;
+          case 0xc8: head = 3; n = size(2); skip = n + 1; break;
+          case 0xc9: head = 5; n = size(4); skip = n + 1; break;
+          case 0xca: case 0xce: case 0xd2: skip = 4; break;
+          case 0xcb: case 0xcf: case 0xd3: skip = 8; break;
+          case 0xcc: case 0xd0: skip = 1; break;
+          case 0xcd: case 0xd1: skip = 2; break;
+          case 0xd4: skip = 2; break;
+          case 0xd5: skip = 3; break;
+          case 0xd6: skip = 5; break;
+          case 0xd7: skip = 9; break;
+          case 0xd8: skip = 17; break;
+          case 0xdc: head = 3; kids = n = size(2); break;
+          case 0xdd: head = 5; kids = n = size(4); break;
+          case 0xde: head = 3; n = size(2); kids = n * 2; break;
+          case 0xdf: head = 5; n = size(4); kids = n * 2; break;
+          default: throw new Error(`msgpack: unknown type byte 0x${t.toString(16)}`);
+        }
+        if (n < 0) break; // length not here yet
+      }
+      if (p + head + skip > end) break;
+      p += head + skip;
+      left += kids - 1;
+    }
+    this.scanPos = p;
+    this.scanLeft = left;
+    return left === 0;
   }
 
   private need(n: number): void {
-    if (this.pos + n > this.buf.length) throw new Incomplete();
+    if (this.pos + n > this.len) throw new Error('msgpack: truncated value');
   }
 
   private bytes(n: number): Uint8Array {
