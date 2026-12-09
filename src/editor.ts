@@ -102,6 +102,12 @@ export class Editor {
    * too long). Until then the last session's screen may be showing, and input waits in `queued`.
    */
   private live = false;
+  private markRunning!: () => void;
+  /**
+   * Resolves once Neovim answers its first request: downloaded, compiled and running. Anything that
+   * times Neovim's own startup (config, plugins) should count from here, not from page load.
+   */
+  readonly running = new Promise<void>((resolve) => { this.markRunning = resolve; });
   private readonly queued: (() => void)[] = [];
   private vimEntered = false;
   private liveTimer = 0;
@@ -354,6 +360,7 @@ export class Editor {
     if (!this.showingSnapshot) this.status('Starting Neovim…');
     const { cols, rows } = this.fit();
     const [channel] = await this.nvim.request<[number, unknown]>('nvim_get_api_info');
+    this.markRunning();
     const info = await this.nvim.request<{ default?: unknown }>('nvim_get_option_info2', ['guifont', {}]).catch(() => null);
     this.nvimDefaultGuifont = info?.default ?? null;
     await this.nvim.lua(BOOTSTRAP_LUA, [channel, HELP_TXT]);

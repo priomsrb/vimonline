@@ -228,8 +228,8 @@ Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch
 - [x] `?bare` (dev only): stock Neovim as downloaded, blank FS, none of our Lua or page features, for
   comparing regressions and performance (`src/bare.ts`)
 - [x] Safe mode `?safe` (`-u NORC`: no user config, but plugins, files and session load). Offered when:
-  the config reports errors at startup (`v:errmsg` at VimEnter), Neovim hasn't reached VimEnter after 15 s
-  and doesn't answer (a "Press ENTER" prompt doesn't count as stuck), or Neovim exits while starting
+  the config reports errors at startup (`v:errmsg` at VimEnter), Neovim hasn't reached VimEnter 15 s after it
+  started running (downloading Neovim doesn't count) and doesn't answer (a "Press ENTER" prompt doesn't count as stuck), or Neovim exits while starting
 - [x] `:VimOnlineConfig` opens the config Neovim actually loads (the `.vimrc` behind the shim);
   `:VimOnlineConfigRemove` moves it to backups and restarts
 - [x] Try a config from GitHub by URL: `<host>/<owner>/<repo>` (also `/tree/<ref>/<folder>` and

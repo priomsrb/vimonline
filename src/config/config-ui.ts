@@ -7,7 +7,10 @@ import {
   KIND_LABEL, applyConfig, detectPluginManagers, existingConfig, removeConfig, type ConfigCandidate,
 } from './config';
 
-/** How long Neovim may take to finish loading the config before we suspect it's stuck. */
+/**
+ * How long Neovim may take to finish loading the config before we suspect it's stuck, counted from
+ * when Neovim is running: downloading Neovim itself (slow on a first visit) doesn't count.
+ */
 const STARTUP_TIMEOUT_MS = 15_000;
 
 export async function askToApplyConfig(
@@ -89,7 +92,7 @@ export interface StartupWatchOptions {
 
 /**
  * Watch for a config that errors or hangs during startup. Neovim loads the config after the UI
- * attaches and announces VimEnter via 'vimonline_ready'.
+ * attaches and announces VimEnter via 'vimonline_ready'. The clock starts once Neovim is running.
  */
 export function watchStartup(editor: Editor, opts: StartupWatchOptions): void {
   if (opts.safeMode) return;
@@ -120,7 +123,7 @@ export function watchStartup(editor: Editor, opts: StartupWatchOptions): void {
         'that can\'t run in the browser).',
     );
   };
-  setTimeout(check, STARTUP_TIMEOUT_MS);
+  void editor.running.then(() => setTimeout(check, STARTUP_TIMEOUT_MS));
 }
 
 function tidy(path: string): string {
