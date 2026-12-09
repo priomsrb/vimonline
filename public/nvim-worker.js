@@ -357,6 +357,28 @@ function connectStdio() {
     if (Atomics.load(ringState, RING_CLOSED) === 1) return null; // EOF
     return undefined; // EAGAIN
   };
+  // Emscripten's TTY read calls get_char once per byte, and each byte cost a ccall (syncReadable):
+  // ~7 MB/s, so dropping a folder of photos took seconds. Copy whole runs from the ring instead.
+  // stdin shares its tty (and these stream_ops) with stdout, which never reads.
+  stdin.stream_ops.read = (
+    /** @type {any} */ _s, /** @type {Int8Array} */ buf, /** @type {number} */ off, /** @type {number} */ len,
+  ) => {
+    const head = Atomics.load(ringState, RING_HEAD);
+    let tail = Atomics.load(ringState, RING_TAIL);
+    const n = Math.min(len, (head - tail + ringData.length) % ringData.length);
+    if (n === 0) {
+      if (Atomics.load(ringState, RING_CLOSED) === 1) return 0; // EOF
+      throw new mod.FS.ErrnoError(6); // EAGAIN
+    }
+    const dst = new Uint8Array(buf.buffer, buf.byteOffset + off, n);
+    const first = Math.min(n, ringData.length - tail);
+    dst.set(ringData.subarray(tail, tail + first));
+    if (first < n) dst.set(ringData.subarray(0, n - first), first);
+    tail = (tail + n) % ringData.length;
+    Atomics.store(ringState, RING_TAIL, tail);
+    syncReadable();
+    return n;
+  };
 
   const stdout = mod.FS.streams[1];
   stdout.stream_ops.write = (
