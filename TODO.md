@@ -156,6 +156,16 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] `:VimOnlineClearAll` deletes everything saved in this browser after a confirmation: every
   profile's IndexedDB database and the app's localStorage/sessionStorage keys (not disk files, not the
   offline cache), then reloads. Other tabs close their database when it's deleted and stop saving
+- [x] Images open as a picture (`src/nvim/image.lua`): the buffer holds a placeholder character per cell
+  (U+100000 + row·256 + col) highlighted `VimOnlineImage_<id>_<cols>_<rows>`; the renderer reads the group
+  from `hl_attr_define` (`ext_hlstate`) and draws that cell's piece. Floats, splits and scrolling need nothing
+  special. Fitted to the current window showing it, never enlarged; first frame of animations
+  - [ ] Images from URLs (`:e https://…/x.png` shows bytes: fetch-url.ts returns text)
+  - [ ] SVG: opens as text (people edit it); a command to view it as a picture
+  - [ ] Animated GIF/WebP (`ImageDecoder`, repaint only the image's cells per frame)
+  - [ ] Inline images (markdown, image.nvim/snacks.image): same placeholders in extmarks/virtual lines
+  - [ ] Zoom/pan (fit vs 1:1) and centring in the window
+  - [ ] `'ambiwidth'=double` makes the placeholders two cells wide (`setcellwidths()` would clobber the user's)
 - [ ] Forget old disk links (they accumulate; add `:VimOnlineForget` or prune unused ones)
 - [x] Storage quota (`src/storage/quota.ts`): `navigator.storage.persist()` from the second visit on (Firefox
   asks the user, so not on a first look); a hint when usage passes 90% of the quota (checked at startup and every

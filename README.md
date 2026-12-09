@@ -20,6 +20,7 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
   `:VimOnlineDownload` to save a copy to your computer.
 - Everything under `~` (your config, plugins, files saved in the browser) is kept between visits.
 - `:VimOnlineSaveAs` saves the current buffer to a new file on your computer.
+- Image files (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open as a picture, fitted to the window.
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
 - From your second visit on, Vim Online asks the browser to keep its storage when the disk runs low
   (Firefox asks you first), and tells you if browser storage gets nearly full.

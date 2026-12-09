@@ -9,6 +9,7 @@ import PLUGINS_LUA from './nvim/plugins.lua?raw';
 import SEARCH_LUA from './nvim/search.lua?raw';
 import GOTO_LUA from './nvim/goto.lua?raw';
 import NET_LUA from './nvim/net.lua?raw';
+import IMAGE_LUA from './nvim/image.lua?raw';
 import INTRO_LUA from './nvim/intro.lua?raw';
 import { serveFetch } from './files/fetch-url';
 import PLUG_VIM from './nvim/plug.vim?raw';
@@ -237,6 +238,8 @@ export class Editor {
       this.renderer.scrollHint({ top, left, bot: top + (height as number), right: left + (width as number) });
     });
     this.nvim.on('vimonline_scrollbars', ([wins]) => this.scrollbars.update(wins as WinScroll[]));
+    this.nvim.on('vimonline_image', ([id, data, type]) => void this.showImage(id as number, data as string, type as string));
+    this.nvim.on('vimonline_image_drop', ([id]) => this.renderer.setImage(id as number, null));
     this.nvim.on('vimonline_command', ([name]) => {
       if (name === 'fullscreen') this.toggleFullscreen();
       else this.opts.onCommand?.(name as string);
@@ -336,6 +339,8 @@ export class Editor {
     await this.nvim.lua(PLUGINS_LUA, [channel, PLUG_VIM, SEARCH_LUA, GOTO_LUA]);
     // URLs (:e https://…, vim.net.request), downloaded by the page.
     await this.nvim.lua(NET_LUA, [channel]);
+    // Image files shown as pictures; before the session restores, which may open some.
+    await this.nvim.lua(IMAGE_LUA, [channel]);
     // Before attaching: Neovim loads the user's config and plugins once a UI attaches, and the
     // session is restored on VimEnter after that.
     if (this.opts.session !== false) {
@@ -351,7 +356,8 @@ export class Editor {
       keyboard_lock: keyboardLockSupported,
       site: new URL(import.meta.env.BASE_URL, location.href).href.replace(/^https?:\/\//, ''),
     }]);
-    await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true }]);
+    // ext_hlstate: highlight group names, which say which cells are images (renderer.ts).
+    await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true, ext_hlstate: true }]);
     this.requested = { cols, rows };
     this.attached = true;
     this.liveTimer = window.setTimeout(() => this.goLive(), SNAPSHOT_MAX_MS);
@@ -424,8 +430,41 @@ export class Editor {
     });
   }
 
+  /** Decode an image file for image.lua (base64 from Neovim) and tell it the picture's size. */
+  private async showImage(id: number, base64: string, type: string): Promise<void> {
+    try {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      // Through an <img>, which every browser decodes every format it knows with; the first frame of
+      // an animation.
+      const url = URL.createObjectURL(new Blob([bytes], type ? { type } : {}));
+      let bitmap: ImageBitmap;
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        bitmap = await createImageBitmap(img);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      this.renderer.setImage(id, bitmap);
+      const r = this.renderer;
+      await this.nvim.lua('VimOnline.image.loaded(...)', [id, bitmap.width, bitmap.height, r.cellWidth, r.cellHeight]);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.nvim.lua('VimOnline.image.failed(...)', [id, msg || 'not an image this browser can decode'])
+        .catch((err) => console.warn('image', err));
+    }
+  }
+
   private applyFont(): void {
     this.renderer.setFont(fontSettings(parseGuifont(this.guifont), this.linespace));
+    if (this.attached) {
+      const r = this.renderer;
+      this.nvim.lua('if VimOnline and VimOnline.image then VimOnline.image.cell_size(...) end', [r.cellWidth, r.cellHeight])
+        .catch((e) => console.warn('image', e));
+    }
     this.placeInput();
     this.resize();
   }

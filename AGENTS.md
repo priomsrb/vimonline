@@ -43,6 +43,10 @@ tick items off as they land, and add new items you discover.
 - **Leaving the page:** nothing asynchronous finishes during unload, and anything that goes through
   Neovim is asynchronous. Data that must survive a reload has to already be on the page and be
   written synchronously in `pagehide`/`visibilitychange` (see `src/storage/live-unsaved.ts`).
+- **Images:** `src/nvim/image.lua` (after net.lua) opens image files as one placeholder character per cell
+  (U+100000 + row·256 + col) with highlight `VimOnlineImage_<id>_<cols>_<rows>`; the page decodes the file
+  (sent as base64) and the renderer draws each placeholder cell's piece of the picture, recognising the group
+  through `ext_hlstate`. Keep `ext_hlstate` on in `nvim_ui_attach`.
 - **Startup screen:** the screen is saved the same way (`src/storage/last-screen.ts`) and painted on the
   next load before Neovim is up. The renderer holds its paints until the first flush after VimEnter, and
   `Editor` queues input until then (`whenLive`): input sent earlier would reach Neovim before the

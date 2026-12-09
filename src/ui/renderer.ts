@@ -58,6 +58,17 @@ export interface ScreenSnapshot {
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
+/**
+ * Image cells (src/nvim/image.lua): the character is U+100000 + row * 256 + col (which piece of the
+ * picture), the highlight's group VimOnlineImage_<id>_<cols>_<rows> (which picture, and the box of
+ * cells it fits in). Reading the group needs ext_hlstate.
+ */
+const IMAGE_BASE = 0x100000;
+const IMAGE_LAST = IMAGE_BASE + 0xfefe;
+const IMAGE_GROUP = /^VimOnlineImage_(\d+)_(\d+)_(\d+)$/;
+interface ImageHl { id: number; cols: number; rows: number }
+type ImageSource = CanvasImageSource & { width: number; height: number };
+
 export class GridRenderer {
   readonly canvas: HTMLCanvasElement;
   /** Back buffer: always holds Neovim's current screen. */
@@ -83,6 +94,11 @@ export class GridRenderer {
   private defaultBg = 0x14161b;
   private defaultSp = 0xff0000;
   private readonly attrs = new Map<number, HlAttr>();
+  /** Highlights that mark image cells, by attr id. */
+  private readonly imageHls = new Map<number, ImageHl>();
+  /** Decoded images by id, and each one scaled to the size it's drawn at. */
+  private readonly images = new Map<number, ImageSource>();
+  private readonly scaled = new Map<number, { key: string; canvas: HTMLCanvasElement }>();
 
   private cursorRow = 0;
   private cursorCol = 0;
@@ -224,7 +240,7 @@ export class GridRenderer {
         this.markAllDirty();
         break;
       }
-      case 'hl_attr_define': this.attrs.set(a[0] as number, a[1] as HlAttr); break;
+      case 'hl_attr_define': this.defineHl(a[0] as number, a[1] as HlAttr, a[3]); break;
       case 'grid_line': this.line(a[1] as number, a[2] as number, a[3] as unknown[][]); break;
       case 'grid_clear':
         this.chars.fill(' ');
@@ -253,6 +269,40 @@ export class GridRenderer {
     }
   }
 
+  private defineHl(id: number, attr: HlAttr, info: unknown): void {
+    this.attrs.set(id, attr);
+    this.imageHls.delete(id);
+    if (!Array.isArray(info)) return;
+    for (const item of info as { hi_name?: string }[]) {
+      const m = item?.hi_name && IMAGE_GROUP.exec(item.hi_name);
+      if (m) {
+        this.imageHls.set(id, { id: +m[1], cols: +m[2], rows: +m[3] });
+        return;
+      }
+    }
+  }
+
+  /** Show image `id` in its cells (null: forget it). */
+  setImage(id: number, source: ImageSource | null): void {
+    const old = this.images.get(id);
+    if (old && 'close' in old && typeof old.close === 'function') old.close();
+    this.scaled.delete(id);
+    if (source) this.images.set(id, source);
+    else this.images.delete(id);
+    this.markAllDirty();
+    this.paint();
+  }
+
+  /** The image piece at cell index i, if it is one. */
+  private imageCell(i: number): { hl: ImageHl; row: number; col: number } | null {
+    const hl = this.imageHls.get(this.hls[i]);
+    if (!hl) return null;
+    const cp = this.chars[i].codePointAt(0) ?? 0;
+    if (cp < IMAGE_BASE || cp > IMAGE_LAST) return null;
+    const off = cp - IMAGE_BASE;
+    return { hl, row: off >> 8, col: off & 0xff };
+  }
+
   /** The current screen, small enough for localStorage (cells in runs, only the highlights used). */
   snapshot(): ScreenSnapshot {
     const used = new Set<number>();
@@ -261,9 +311,11 @@ export class GridRenderer {
       const cells: [string, number, number][] = [];
       for (let c = 0; c < this.cols; c++) {
         const i = r * this.cols + c;
+        // Image cells: the next load has no images until Neovim sends them again.
+        const ch = this.imageCell(i) ? ' ' : this.chars[i];
         const last = cells[cells.length - 1];
-        if (last && last[0] === this.chars[i] && last[1] === this.hls[i]) last[2]++;
-        else cells.push([this.chars[i], this.hls[i], 1]);
+        if (last && last[0] === ch && last[1] === this.hls[i]) last[2]++;
+        else cells.push([ch, this.hls[i], 1]);
         used.add(this.hls[i]);
       }
       lines.push(cells);
@@ -463,10 +515,64 @@ export class GridRenderer {
       const hl = this.hls[base + c];
       let end = c + 1;
       while (end < this.cols && this.hls[base + end] === hl) end++;
-      this.paintRun(row, c, end, hl);
+      if (this.imageHls.has(hl)) this.paintImageRun(row, c, end);
+      else this.paintRun(row, c, end, hl);
       c = end;
     }
     ctx.restore();
+  }
+
+  /** Image cells [start, end) of a row: each piece of its picture (nothing until it's decoded). */
+  private paintImageRun(row: number, start: number, end: number): void {
+    const ctx = this.ctx;
+    const y = row * this.cellHeight;
+    for (let c = start; c < end;) {
+      const cell = this.imageCell(row * this.cols + c);
+      if (!cell) { c++; continue; }
+      // Cells that continue the same picture's row are drawn together.
+      let stop = c + 1;
+      while (stop < end) {
+        const next = this.imageCell(row * this.cols + stop);
+        if (!next || next.hl.id !== cell.hl.id || next.row !== cell.row || next.col !== cell.col + (stop - c)) break;
+        stop++;
+      }
+      const scaled = this.scaledImage(cell.hl);
+      if (scaled) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(c * this.cellWidth, y, (stop - c) * this.cellWidth, this.cellHeight);
+        ctx.clip();
+        const x0 = (c - cell.col) * this.cellWidth;
+        const y0 = y - cell.row * this.cellHeight;
+        ctx.drawImage(scaled.canvas, x0, y0, scaled.width, scaled.height);
+        ctx.restore();
+      }
+      c = stop;
+    }
+  }
+
+  /** Image `hl.id` fitted into its box of cells (never enlarged), scaled once per size. */
+  private scaledImage(hl: ImageHl): { canvas: HTMLCanvasElement; width: number; height: number } | null {
+    const img = this.images.get(hl.id);
+    if (!img || !img.width || !img.height) return null;
+    const scale = Math.min(1, (hl.cols * this.cellWidth) / img.width, (hl.rows * this.cellHeight) / img.height);
+    const width = img.width * scale;
+    const height = img.height * scale;
+    const pw = Math.max(1, Math.round(width * this.dpr));
+    const ph = Math.max(1, Math.round(height * this.dpr));
+    const key = `${pw}x${ph}`;
+    let entry = this.scaled.get(hl.id);
+    if (entry?.key !== key) {
+      const canvas = document.createElement('canvas');
+      canvas.width = pw;
+      canvas.height = ph;
+      const c = canvas.getContext('2d')!;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(img, 0, 0, pw, ph);
+      entry = { key, canvas };
+      this.scaled.set(hl.id, entry);
+    }
+    return { canvas: entry.canvas, width: pw / this.dpr, height: ph / this.dpr };
   }
 
   private paintRun(row: number, start: number, end: number, hl: number): void {
@@ -597,6 +703,7 @@ export class GridRenderer {
     const ctx = this.ctx;
     const info = this.modeInfo[this.modeIdx] ?? {};
     const idx = this.cursorRow * this.cols + this.cursorCol;
+    if (this.imageCell(idx)) return; // it would hide a piece of the picture
     const cellHl = this.hls[idx];
     const cell = this.colors(cellHl);
     const cursorAttr = info.attr_id ? this.attrs.get(info.attr_id) : undefined;
