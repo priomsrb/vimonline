@@ -52,10 +52,30 @@ test('image files open as a picture, fitted to the window and covered by floats'
   await expect.poll(() => pixelAt(page, 0, 1)).not.toEqual([255, 0, 0]);
   await expect.poll(() => pixelAt(page, 0, 5)).toEqual([255, 0, 0]);
 
-  // A narrower window fits it again.
+  // Narrower windows fit it again, to the narrowest.
   await lua(page, 'for _, w in ipairs(vim.api.nvim_list_wins()) do if vim.api.nvim_win_get_config(w).relative ~= "" then vim.api.nvim_win_close(w, true) end end');
   await ex(page, 'vsplit');
-  await expect.poll(() => lua<number>(page, 'return vim.fn.strchars(vim.fn.getline(1))')).toBe(await lua<number>(page, 'return vim.fn.winwidth(0)'));
+  const narrowest = 'return math.min(unpack(vim.tbl_map(vim.fn.winwidth, vim.api.nvim_tabpage_list_wins(0))))';
+  await expect.poll(() => lua<number>(page, 'return vim.fn.strchars(vim.fn.getline(1))')).toBe(await lua<number>(page, narrowest));
+
+  // Taller than a split's halves: fits the smaller one, and both show it whole from the top.
+  await lua(page, 'vim.cmd.only()');
+  await writePng(page, '~/tall.png', 100, 4000, '#0000ff');
+  await ex(page, 'edit ~/tall.png');
+  await expect.poll(() => lua<number>(page, 'return vim.api.nvim_buf_line_count(0)')).toBe(await lua<number>(page, 'return vim.fn.winheight(0)'));
+  // With the cursor on the last line, the split's windows used to stay scrolled to it once the
+  // picture shrank, showing only its bottom.
+  await lua(page, 'vim.cmd("normal! G$")');
+  await ex(page, 'split');
+  const VIEWS = `local t = {}
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      t[#t + 1] = { vim.fn.winheight(w), vim.api.nvim_win_call(w, vim.fn.winsaveview).topline }
+    end
+    return { vim.api.nvim_buf_line_count(0), t }`;
+  await expect.poll(async () => {
+    const [count, views] = await lua<[number, [number, number][]]>(page, VIEWS);
+    return views.every(([height, top]) => top === 1 && count <= height) && count === Math.min(...views.map((v) => v[0]));
+  }).toBe(true);
 
   // A file that isn't an image says so; image buffers aren't written.
   await lua(page, "local f = io.open(vim.fn.expand('~/bad.png'), 'wb') f:write('nope') f:close()");

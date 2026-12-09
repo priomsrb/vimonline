@@ -213,7 +213,7 @@ browser's site data for Vim Online deletes everything under ~.
 Image files (.png, .jpg, .jpeg, .gif, .webp, .bmp, .ico, .avif) open as a
 picture instead of their bytes, shrunk to fit the window (never enlarged) and
 fitted again when the window is resized. A picture shown in several windows
-fits the current one. Animations show their first frame. The buffer is read-
+fits the smallest of them. Animations show their first frame. The buffer is read-
 only and can't be written. SVG files open as text, and so do images opened
 from a URL.
 

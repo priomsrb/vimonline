@@ -159,7 +159,7 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] Images open as a picture (`src/nvim/image.lua`): the buffer holds a placeholder character per cell
   (U+100000 + row·256 + col) highlighted `VimOnlineImage_<id>_<cols>_<rows>`; the renderer reads the group
   from `hl_attr_define` (`ext_hlstate`) and draws that cell's piece. Floats, splits and scrolling need nothing
-  special. Fitted to the current window showing it, never enlarged; first frame of animations
+  special. Fitted to the smallest window of the tab showing it (they share the lines), never enlarged; first frame of animations
   - [ ] Images from URLs (`:e https://…/x.png` shows bytes: fetch-url.ts returns text)
   - [ ] SVG: opens as text (people edit it); a command to view it as a picture
   - [ ] Animated GIF/WebP (`ImageDecoder`, repaint only the image's cells per frame)

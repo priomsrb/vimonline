@@ -9,7 +9,8 @@
 --     fits in, so a cell needs nothing else to be drawn.
 -- So floats, the command line, scrolling and splits cover and move the picture like any text. The page
 -- decodes the file (sent here as base64) and calls VimOnline.image.loaded with its size; the picture
--- is fitted to the window it's shown in (never enlarged) and fitted again when that window resizes.
+-- is fitted to the smallest window of the tab page that shows it (never enlarged), and again whenever
+-- those windows change size.
 local chan = ...
 local api = vim.api
 
@@ -51,13 +52,13 @@ local function set_lines(buf, lines)
   bo.readonly = true
 end
 
--- The window the picture is fitted to: the current one if it shows the buffer, else the first that does.
-local function target_win(buf)
-  local cur = api.nvim_get_current_win()
-  if api.nvim_win_get_buf(cur) == buf then return cur end
+-- The windows of this tab page that show the buffer.
+local function windows(buf)
+  local wins = {}
   for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-    if api.nvim_win_get_buf(win) == buf then return win end
+    if api.nvim_win_get_buf(win) == buf then wins[#wins + 1] = win end
   end
+  return wins
 end
 
 local function define_hl(img)
@@ -68,11 +69,16 @@ end
 local function layout(buf)
   local img = images[buf]
   if not img or img.status ~= 'ready' or not api.nvim_buf_is_loaded(buf) then return end
-  local win = target_win(buf)
-  if not win then return end
-  local info = vim.fn.getwininfo(win)[1]
-  local avail_w = math.max(1, info.width - info.textoff) * cell.w
-  local avail_h = math.max(1, info.height) * cell.h
+  -- Every window shows the same lines, so they fit the smallest: a larger one would make the
+  -- others scroll and cut the picture off.
+  local wins = windows(buf)
+  if #wins == 0 then return end
+  local avail_w, avail_h = math.huge, math.huge
+  for _, win in ipairs(wins) do
+    local info = vim.fn.getwininfo(win)[1]
+    avail_w = math.min(avail_w, math.max(1, info.width - info.textoff) * cell.w)
+    avail_h = math.min(avail_h, math.max(1, info.height) * cell.h)
+  end
   local scale = math.min(1, avail_w / img.width, avail_h / img.height,
     MAX_CELLS * cell.w / img.width, MAX_CELLS * cell.h / img.height)
   local cols = math.max(1, math.ceil(img.width * scale / cell.w - 0.01))
@@ -92,6 +98,10 @@ local function layout(buf)
   api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for r = 0, rows - 1 do
     api.nvim_buf_set_extmark(buf, ns, r, 0, { end_row = r, end_col = #lines[r + 1], hl_group = img.hl })
+  end
+  -- A window scrolled while the picture was taller than it shows it from the top again.
+  for _, win in ipairs(wins) do
+    api.nvim_win_call(win, function() vim.fn.winrestview({ topline = 1, lnum = 1, col = 0, leftcol = 0 }) end)
   end
 end
 
@@ -191,10 +201,20 @@ api.nvim_create_autocmd('BufWinEnter', {
   end,
 })
 
-api.nvim_create_autocmd({ 'WinEnter', 'BufEnter' }, {
+-- Another tab page, or a window that stops showing the picture, may leave more room for it.
+api.nvim_create_autocmd('TabEnter', {
+  group = group,
+  callback = function()
+    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+      local buf = api.nvim_win_get_buf(win)
+      if images[buf] then layout(buf) end
+    end
+  end,
+})
+api.nvim_create_autocmd('BufWinLeave', {
   group = group,
   callback = function(ev)
-    if images[ev.buf] then layout(ev.buf) end
+    if images[ev.buf] then vim.schedule(function() layout(ev.buf) end) end
   end,
 })
 
