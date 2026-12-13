@@ -195,7 +195,10 @@ async function respond(req, url) {
     // (onAppUpdated in pwa.ts).
     // Every page is the app: /<owner>/<repo> tries a config from GitHub (src/storage/profile.ts).
     // Real files (the manifest, icons) opened directly still come as themselves.
-    const page = !APP_FILES.includes(path) || path === 'index.html' ? await cached('index.html') : undefined;
+    // Other pages (about.html at /about) come from the cache too, under their own name.
+    const html = path.replace(/\/$/, '') + '.html';
+    const own = path && APP_FILES.includes(html) ? html : undefined;
+    const page = own ? await cached(own) : !APP_FILES.includes(path) || path === 'index.html' ? await cached('index.html') : undefined;
     if (page) return isolate(page);
     try {
       return isolate(await fetch(req));

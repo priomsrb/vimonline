@@ -40,7 +40,8 @@ export default defineConfig(({ mode }) => {
       ? { headers: crossOriginIsolation, port: 5174, strictPort: true, host: true }
       : { headers: crossOriginIsolation, port: 5173, strictPort: true },
     preview: { headers: crossOriginIsolation, port: 4173, strictPort: true },
-    build: { target: 'es2022' },
+    // about.html is served at /about (Vite, Cloudflare and GitHub Pages all map /about to about.html).
+    build: { target: 'es2022', rollupOptions: { input: { main: 'index.html', about: 'about.html' } } },
     plugins: [isolationOn304, serviceWorker({ source: 'src/pwa/sw.js' }), localRefsWorker(), stockNvim(), ...(lan ? [basicSsl()] : [])],
   };
 });

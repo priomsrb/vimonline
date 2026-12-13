@@ -465,6 +465,9 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - [ ] Test on the real host: done in Chromium (service worker, `/<owner>/<repo>`, headers); still to check: install
   as an app, offline, the Reload hint after a second deploy, Firefox and Safari
 - [ ] Safari: at least load and edit
+- [x] About page at `/about` (`about.html`, a second Vite page; the service worker serves it from the cache under
+  its own name instead of the app)
+  - [ ] Link to it from the app (start screen, `:help vimonline`) and the README
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
   under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
   calls; `npm run test:lazyvim` for LazyVim/starter (install, restart, pickers, explorer, flash, blink.cmp,
