@@ -16,7 +16,12 @@
 //     through unchanged: one download instead of one per file. A commit never changes, so it's
 //     cached for good, at the edge and in the browser.
 //
-// Errors: { "error": "…" } with 400, 404, 405, 502.
+// Errors: { "error": "…" } with 400, 403, 404, 405, 429, 502.
+//
+// Vim Online serves it from the site's own Worker at /api/refs (site.ts, wrangler.toml at the root), for
+// pages on the same origin only. Deployed on its own (worker/wrangler.toml, for a copy of the site on a
+// static host), it answers the origins in ALLOWED_ORIGINS. Either way each IP address is rate-limited
+// (LIMITER), so it isn't a free GitHub download proxy for anyone.
 
 export interface Refs {
   /** The default branch, if HEAD points at one. */
@@ -85,7 +90,7 @@ const CORS = {
   'Cross-Origin-Resource-Policy': 'cross-origin',
 };
 
-function json(status: number, data: unknown, maxAge = 0): Response {
+export function json(status: number, data: unknown, maxAge = 0): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -158,6 +163,51 @@ export async function archive(owner: string, repo: string, sha: string, fetchImp
   });
 }
 
+/** The Worker's environment (wrangler.toml). */
+export interface Env {
+  /**
+   * Origins allowed to call it, separated by spaces or commas; `*` stands for part of a host name or a
+   * port (`https://*-vimonline.example.workers.dev`, `http://localhost:*`). Unset: any origin.
+   */
+  ALLOWED_ORIGINS?: string;
+  /** Cloudflare's rate limiting binding, one key per IP address. Unset: no limit. */
+  LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+}
+
+/** Turn ALLOWED_ORIGINS into patterns. */
+export function originPatterns(list: string): RegExp[] {
+  return list.split(/[\s,]+/).filter(Boolean).map((o) => new RegExp(
+    '^' + o.replace(/\/+$/, '').split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('[A-Za-z0-9-]+') + '$',
+  ));
+}
+
+/**
+ * Refuse callers the deployment doesn't serve: pages on other origins (and anything sending no Origin,
+ * which every cross-origin fetch from a browser does), and IP addresses over the limit. The Origin
+ * header keeps other sites' pages out; scripts can fake it, so the limit is what bounds them.
+ * Returns the response to send instead, or null to go on.
+ */
+export async function guard(request: Request, env: Env): Promise<Response | null> {
+  if (env.ALLOWED_ORIGINS) {
+    const origin = request.headers.get('Origin');
+    if (!origin || !originPatterns(env.ALLOWED_ORIGINS).some((re) => re.test(origin))) {
+      return json(403, { error: 'this refs Worker only answers Vim Online (see worker/README.md to run your own)' });
+    }
+  }
+  return rateLimit(request, env.LIMITER);
+}
+
+/** A 429 once this IP address is over the limit (preflights don't count); null to go on. */
+export async function rateLimit(request: Request, limiter: Env['LIMITER']): Promise<Response | null> {
+  if (!limiter || request.method === 'OPTIONS') return null;
+  const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  if ((await limiter.limit({ key })).success) return null;
+  return new Response(JSON.stringify({ error: 'too many requests, try again in a minute' }), {
+    status: 429,
+    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60' },
+  });
+}
+
 /** Keeps work going after the response is sent (the Worker's ctx.waitUntil). */
 export type WaitUntil = (work: Promise<unknown>) => void;
 
@@ -202,8 +252,3 @@ export async function handle(
   return res;
 }
 
-export default {
-  async fetch(request: Request, _env: unknown, ctx: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
-    return handle(request, (caches as unknown as { default: Cache }).default, fetch, (work) => ctx.waitUntil(work));
-  },
-};

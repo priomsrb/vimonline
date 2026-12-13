@@ -326,7 +326,9 @@ export class GitHub {
 
   private async fetchRefs(r: RepoId): Promise<Refs> {
     const res = await fetch(`${REFS_URL}/v1/github/${r.owner}/${r.repo}`);
-    if (res.status === 404) throw new NotFound(`repository '${r.owner}/${r.repo}' not found on GitHub (or it's private)`);
+    // Only the refs Worker's own 404 (JSON) means "no such repository": a host that doesn't serve it at all
+    // answers 404 too, and that's a Worker that can't be reached.
+    if (res.status === 404 && (res.headers.get('content-type') ?? '').includes('application/json')) throw new NotFound(`repository '${r.owner}/${r.repo}' not found on GitHub (or it's private)`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as Refs;
   }

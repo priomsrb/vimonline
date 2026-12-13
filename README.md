@@ -181,9 +181,11 @@ Cross-Origin-Embedder-Policy: require-corp
 one), the service worker adds them: the first visit reloads once by itself. The service worker only
 runs in production builds, not in `npm run dev`.
 
-The first `npm run dev`/`build` downloads Neovim's latest nightly wasm build (about 8 MB) into
-`.nvim/` and keeps it, and repackages it into `public/nvim/` for a smaller download
-([docs/download-size.md](docs/download-size.md)). `npm run nvim:update` replaces it with the newest nightly.
+The first `npm run dev`/`build` downloads the Neovim nightly wasm build that `nvim.lock.json` pins (about
+8 MB) into `.nvim/`, and repackages it into `public/nvim/` for a smaller download
+([docs/download-size.md](docs/download-size.md)). `npm run nvim:update` pins the newest nightly.
+
+Deploying (Cloudflare, by hand: `npm run deploy`) is described in [docs/deploy.md](docs/deploy.md).
 
 `node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
 

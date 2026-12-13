@@ -1,5 +1,19 @@
-# Vim Online's git refs lookup (see src/index.ts). Deploy with: npx wrangler deploy
+# The refs lookup as a Worker of its own (src/index.ts), for a copy of the site on a static host that can't
+# run one (GitHub Pages…): build that site with VITE_GIT_REFS_URL=<this Worker's URL>. Vim Online itself
+# serves it at /api/refs from the site's Worker (wrangler.toml at the root), so this isn't deployed for it.
+# Deploy with: npx wrangler deploy
 name = "vimonline-refs"
-main = "src/index.ts"
+main = "src/standalone.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
+
+# Who may call it (see guard() in src/index.ts): put your site's origin here. Unset, anyone can, which
+# makes it a GitHub download proxy for anyone.
+[vars]
+ALLOWED_ORIGINS = "https://your-site.example http://localhost:* http://127.0.0.1:*"
+
+# Requests per IP address per minute, cache hits included. LazyVim/starter's first install is ~115.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 500, period = 60 }

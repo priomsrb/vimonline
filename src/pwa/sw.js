@@ -33,11 +33,11 @@ const BASE = new URL('./', self.location.href).href;
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const app = await caches.open(APP_CACHE);
-    await app.addAll(APP_FILES.map((f) => BASE + f));
+    await Promise.all(APP_FILES.map((f) => store(app, BASE + f)));
     // Neovim's files are big: only fetch what this cache doesn't have yet.
     const nvim = await caches.open(NVIM_CACHE);
     for (const f of NVIM_FILES) {
-      if (!(await nvim.match(BASE + f))) await nvim.add(BASE + f);
+      if (!(await nvim.match(BASE + f))) await store(nvim, BASE + f);
     }
     // The icon font comes from another site: if it can't be reached now, the app still installs,
     // and the font is kept the first time the page loads it (cachedFont).
@@ -45,6 +45,20 @@ self.addEventListener('install', (event) => {
     await self.skipWaiting();
   })());
 });
+
+/**
+ * cache.add(), except that a redirected response is kept as a plain one. Hosts that tidy URLs redirect
+ * /index.html to / (Cloudflare does), and a browser refuses a redirected response for a page load, so
+ * serving that cached index.html would fail every reload.
+ */
+async function store(cache, url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  const plain = res.redirected
+    ? new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers })
+    : res;
+  await cache.put(url, plain);
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -146,6 +160,8 @@ self.addEventListener('fetch', (event) => {
   }
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // The refs lookup (worker/src/site.ts) goes straight to the network: never cached here, and archives stream.
+  if (url.href.startsWith(BASE + 'api/')) return;
   event.respondWith(respond(req, url));
 });
 

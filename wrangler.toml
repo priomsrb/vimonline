@@ -1,0 +1,25 @@
+# The site (Workers static assets: dist/ from `npm run build`) and its refs lookup at /api/refs
+# (worker/src/site.ts). Deploy with `npm run deploy` (scripts/deploy.mjs), not `wrangler deploy` directly:
+# it checks, tests and builds first. See docs/deploy.md.
+name = "vimonline"
+main = "worker/src/site.ts"
+compatibility_date = "2026-11-01"
+routes = [{ pattern = "usevim.online", custom_domain = true }]
+# vimonline.<account>.workers.dev, and the preview URLs (<version>-vimonline.<account>.workers.dev).
+# Users should only see usevim.online: each origin has its own saved files.
+workers_dev = true
+preview_urls = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+# /<owner>/<repo> (try a config from GitHub) and any other unknown path get the app, with a 200.
+not_found_handling = "single-page-application"
+# Only these requests run the Worker (and count as Worker requests); everything else is a static file.
+run_worker_first = ["/api/*"]
+
+# /api/refs requests per IP address per minute, cache hits included. LazyVim/starter's first install is ~115.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 500, period = 60 }

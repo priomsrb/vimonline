@@ -11,3 +11,4 @@ public/nvim/
 .nvim/
 test-results/
 playwright-report/
+.wrangler/

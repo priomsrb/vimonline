@@ -12,10 +12,11 @@ tick items off as they land, and add new items you discover.
 
 ## Architecture
 
-- **Neovim wasm** is the official nightly `wasm32-emscripten` build. It isn't committed:
-  `npm run setup` (run automatically by `dev`/`build`) downloads the latest nightly into `.nvim/`
-  (git-ignored) only when there's none, so each checkout keeps its build until `npm run nvim:update`.
-  `.nvim/.nightly.json` records which nightly it is. It then repackages it into `public/nvim/`
+- **Neovim wasm** is the official nightly `wasm32-emscripten` build, pinned by `nvim.lock.json`: a copy of
+  the zip kept as a release of this repo (Neovim replaces its nightly every night), with its checksum and
+  when it was published and retrieved. `npm run setup` (run automatically by `dev`/`build`) installs that
+  build into `.nvim/` (git-ignored); `npm run nvim:update` pins the latest nightly (docs/deploy.md).
+  `.nvim/.nightly.json` records which build is installed. It then repackages it into `public/nvim/`
   (git-ignored): gzipped wasm, a small "core" runtime package, and every other runtime file gzipped on its
   own and loaded the first time Neovim reads it. See [docs/download-size.md](docs/download-size.md).
   `public/licenses/` holds the licences of everything the site serves (Neovim's LICENSE.txt is a copy):
@@ -77,10 +78,11 @@ tick items off as they land, and add new items you discover.
   functions newer Neovim removed, and patches plugin modules that would try what can't work here
   (`patches`: blink.cmp's native matcher, mason's registry, nvim-treesitter's parser builds). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
   files plus a real-looking `.git`) and `github.ts` (GitHub API for commits, jsDelivr/raw for files;
-  no proxy). Once the API limit is used up, the optional refs Worker (`worker/`, `VITE_GIT_REFS_URL`)
+  no proxy). Once the API limit is used up, the optional refs lookup (`worker/`, `VITE_GIT_REFS_URL`)
   says which commit a branch or tag points at, and passes on GitHub's .tar.gz of a commit so a plugin
-  is one download (`src/plugins/tar.ts` unpacks it; any failure falls back to file by file).
-  `npm run dev` serves the Worker itself at `/__refs` (`scripts/vite-refs.ts`). Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
+  is one download (`src/plugins/tar.ts` unpacks it; any failure falls back to file by file). It's served
+  at `/api/refs` on the site's own origin: by the site's Worker in production (`worker/src/site.ts`,
+  same-origin fetches only, rate-limited) and by `npm run dev`/`preview` (`scripts/vite-refs.ts`). Vimscript `system()`/`jobstart()` can't be intercepted, so vim-plug and Vundle
   are replaced by `src/nvim/plug.vim`, which is sourced as `/vimonline/autoload/*.vim` (Vim requires
   `plug#begin` to live in `autoload/plug.vim`).
 - **PWA:** `public/manifest.webmanifest` + `src/pwa/sw.js` (plain JS, not bundled: `scripts/vite-sw.mjs`
@@ -100,10 +102,10 @@ tick items off as they land, and add new items you discover.
 
 ## Constraints
 
-- **Static site.** The app needs no server. The one server piece is the optional refs Worker
-  (`worker/`, a Cloudflare Worker): it only looks up public GitHub refs and passes on their
-  archives, holds no secrets, stores nothing, and the app must keep working without it
-  (`VITE_GIT_REFS_URL` unset in a build).
+- **Static site.** The app needs no server. The one server piece is the optional refs lookup
+  (`worker/`, run by the site's Cloudflare Worker at `/api/refs`, or as a Worker of its own): it only
+  looks up public GitHub refs and passes on their archives, holds no secrets, stores nothing, and the
+  app must keep working without it (`VITE_GIT_REFS_URL` unset in a build, or a host that doesn't serve it).
 - **Cross-origin isolation is required** (SharedArrayBuffer): the dev server must send
   `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
   (production builds also get them from the service worker).
@@ -121,7 +123,7 @@ tick items off as they land, and add new items you discover.
   patches that too). Integers that reach Lua from C are 32-bit (wasm32): anything over 2^31 wraps,
   which broke `vim.uv.hrtime()` and with it `vim.wait()` (plugins.lua rebuilds hrtime).
 - **Privacy:** user files, configs and tokens stay in the browser. Don't send them anywhere
-  except the plugin hosts the user's config names. The refs Worker sees only public repository
+  except the plugin hosts the user's config names. The refs lookup sees only public repository
   names (and the user's IP); never send it files, configs or the GitHub token. The Nerd Font
   symbols font comes from jsDelivr (a fixed, public URL: nothing about the user is sent).
 
@@ -129,6 +131,8 @@ tick items off as they land, and add new items you discover.
 
 - TypeScript, Vite. `npm run dev` (port 5173), `npm run build`, `npm run preview` (port 4173),
   `npm run typecheck`. To move to the latest Neovim nightly, run `npm run nvim:update`.
+- Deploys are by hand to Cloudflare: `npm run deploy` (or `deploy:preview` then `deploy:promote`), see
+  [docs/deploy.md](docs/deploy.md). `public/_headers` sets the production headers.
 - Tests: `npm test` (Playwright, `tests/basic`, offline) after any change to the page or the Lua side;
   `npm run test:lazyvim` (`tests/lazyvim`, downloads LazyVim/starter) and `npm run test:configs` (`tests/configs`:
   kickstart.nvim…) after changes to plugins.lua, search.lua, goto.lua, git or downloads. Tests drive keys through `page.keyboard` and read state over RPC

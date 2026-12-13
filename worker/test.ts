@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handle, LS_REFS_REQUEST, parseLsRefs } from './src/index.ts';
+import { guard, handle, LS_REFS_REQUEST, parseLsRefs } from './src/index.ts';
+import { site } from './src/site.ts';
 
 const pkt = (s: string) => (s.length + 4).toString(16).padStart(4, '0') + s;
 const A = 'a'.repeat(40);
@@ -132,6 +133,64 @@ test('archives: only full commit ids; 404 passes through, other failures are 502
   assert.deepEqual(gh.calls, []);
   assert.equal((await handle(get(`/v1/github/a/b/tar/${A}`), undefined, fakeGitHub(404).impl)).status, 404);
   assert.equal((await handle(get(`/v1/github/a/b/tar/${A}`), undefined, fakeGitHub(500).impl)).status, 502);
+});
+
+test('guard: only allowed origins, wildcards in host names and ports', async () => {
+  const env = { ALLOWED_ORIGINS: 'https://usevim.online, https://*-vimonline.acct.workers.dev http://localhost:*' };
+  const from = (origin?: string) => new Request('https://refs.example/v1/github/a/b', { headers: origin ? { Origin: origin } : {} });
+  assert.equal(await guard(from('https://usevim.online'), env), null);
+  assert.equal(await guard(from('https://1a2b3c-vimonline.acct.workers.dev'), env), null);
+  assert.equal(await guard(from('http://localhost:4173'), env), null);
+  for (const bad of [undefined, 'https://evil.example', 'https://usevim.online.evil.example', 'http://usevim.online',
+    'https://x-vimonline.other.workers.dev', 'https://a.b-vimonline.acct.workers.dev', 'http://localhost:4173.evil.example']) {
+    const res = await guard(from(bad), env);
+    assert.equal(res?.status, 403, String(bad));
+    assert.equal(res?.headers.get('Access-Control-Allow-Origin'), '*');
+  }
+  assert.equal(await guard(from(), {}), null, 'no ALLOWED_ORIGINS: open');
+});
+
+test('guard: the rate limit is per IP address and answers 429', async () => {
+  const keys: string[] = [];
+  const env = { LIMITER: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: keys.length < 2 }; } } };
+  const req = () => new Request('https://refs.example/v1/github/a/b', { headers: { 'CF-Connecting-IP': '203.0.113.7' } });
+  assert.equal(await guard(req(), env), null);
+  const res = await guard(req(), env);
+  assert.equal(res?.status, 429);
+  assert.equal(res?.headers.get('Retry-After'), '60');
+  assert.deepEqual(keys, ['203.0.113.7', '203.0.113.7']);
+  assert.equal(await guard(new Request('https://refs.example/', { method: 'OPTIONS' }), env), null, 'preflights are free');
+});
+
+test('site: /api/refs/* is the refs lookup, for same-origin fetches only, rate-limited', async () => {
+  const assets: string[] = [];
+  let allow = true;
+  const env = {
+    ASSETS: { fetch: async (r: Request) => { assets.push(new URL(r.url).pathname); return new Response('file'); } },
+    LIMITER: { limit: async () => ({ success: allow }) },
+  };
+  const req = (path: string, site_ = 'same-origin') =>
+    new Request(`https://usevim.online${path}`, { headers: site_ ? { 'Sec-Fetch-Site': site_ } : {} });
+  const gh = fakeGitHub(200, SAMPLE);
+
+  const res = await site(req('/api/refs/v1/github/folke/lazy.nvim'), env, undefined, undefined, gh.impl);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).head, 'main');
+  assert.deepEqual(gh.calls, ['https://github.com/folke/lazy.nvim.git/git-upload-pack']);
+
+  for (const from of ['cross-site', 'same-site', 'none', '']) {
+    assert.equal((await site(req('/api/refs/v1/github/a/b', from), env, undefined, undefined, gh.impl)).status, 403, from);
+  }
+  allow = false;
+  assert.equal((await site(req('/api/refs/v1/github/a/b'), env, undefined, undefined, gh.impl)).status, 429);
+  allow = true;
+  const unknown = await site(req('/api/other'), env);
+  assert.equal(unknown.status, 404);
+  assert.match(unknown.headers.get('content-type') ?? '', /json/);
+  assert.equal(gh.calls.length, 1, 'refused requests never reach GitHub');
+
+  assert.equal(await (await site(req('/folke/lazy.nvim', ''), env)).text(), 'file');
+  assert.deepEqual(assets, ['/folke/lazy.nvim']);
 });
 
 test('live: real GitHub', { skip: !process.env.LIVE }, async () => {

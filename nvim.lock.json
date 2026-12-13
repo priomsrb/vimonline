@@ -1,0 +1,11 @@
+{
+  "version": "0.13.0-dev-2236+g5c93b989db",
+  "publishedAt": "2026-12-02T05:22:40Z",
+  "retrievedAt": "2026-12-03T03:45:11Z",
+  "sha256": "71434a51c65b409592dd7a220115cb632111aeb4d646f93e23fff023d3ecef79",
+  "url": "https://github.com/priomsrb/vimonline/releases/download/nvim-0.13.0-dev-2236-g5c93b989db/nvim-wasm-emscripten.zip",
+  "upstream": {
+    "url": "https://github.com/neovim/neovim/releases/download/nightly/nvim-wasm-emscripten.zip",
+    "sha256": "fff4862cf249d522016355ac1fbbde151e505deefd46609b62fa0c1358c1746d"
+  }
+}

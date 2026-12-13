@@ -29,7 +29,7 @@ Results: [docs/spikes.md](docs/spikes.md)
 ## Phase 1 — Core editor in the page
 
 - [x] Project scaffold: static site, Vite + TypeScript, dev/preview servers sending COOP/COEP headers
-- [x] `npm run setup` downloads the latest Neovim wasm nightly into `.nvim/` once (sha256-checked against GitHub's digest) and repackages it into `public/nvim/`; `npm run nvim:update` replaces it
+- [x] `npm run setup` installs the Neovim wasm nightly pinned in `nvim.lock.json` (our copy in a GitHub release, sha256-checked) into `.nvim/` and repackages it into `public/nvim/`; `npm run nvim:update` pins the latest
 - [x] Neovim in a Web Worker (`public/nvim-worker.js`, plain JS so Emscripten's pthread workers can reload it);
   own msgpack codec + RPC client with requests, notifications and Neovim→page requests
 - [x] Startup time: ~0.3 s to ready on a warm cache (was ~8.5 s in the upstream demo, mostly its logging)
@@ -313,10 +313,11 @@ the import dialog in `import-ui.ts` / `import.ts`).
   - [x] Plugins as one archive each: the Worker passes on codeload's .tar.gz of a commit (cached for
         good), the page unpacks it (`DecompressionStream` + `tar.ts`) and falls back to file by file.
         LazyVim/starter: 6,324 requests and >2 min → 113 requests, 32 archives in ~15 s.
-        `npm run dev` serves the Worker at /__refs, so local runs use it by default
-  - [ ] Deploy the refs Worker and set `VITE_GIT_REFS_URL` for production builds
-  - [ ] Before that, limit it: it passes on any public repo's archive (up to 100 MB) with `ACAO: *`, so anyone
-        could use it as a GitHub download proxy. Allow only our origin(s), or a Cloudflare rate-limiting rule
+        `npm run dev` serves the Worker at /api/refs, so local runs use it by default
+  - [x] Serve it from the site's own Worker at `/api/refs` (`worker/src/site.ts`; `npm run deploy` builds with
+        `VITE_GIT_REFS_URL=/api/refs`): same origin, so previews work and no CORS
+  - [x] Limit it: same-origin fetches only (`Sec-Fetch-Site`, 403 otherwise; `ALLOWED_ORIGINS` when deployed on
+        its own) and 500 requests a minute per IP (Cloudflare's rate limiting binding, 429)
   - [ ] `clone -b v2.5` is taken for a tag because it looks like a version (NvChad's v2.5 is a
         branch, so lazy.nvim always offers an update): ask the refs Worker which it is when available
   - [ ] Share branch → commit lookups across profiles (lazy.nvim, telescope… are in most configs), so
@@ -454,8 +455,12 @@ the import dialog in `import-ui.ts` / `import.ts`).
   and the session's reconnect after `:VimOnlineReconnect`
 - [x] Two tabs/windows on one profile: one runs at a time, with "Use it here" (Phase 4)
 - [x] Page title before the app loads still said "VimOnline"
-- [ ] Pin the Neovim build used for production: a fresh checkout downloads whatever nightly is current, and the
-  `nightly` release asset is replaced, so an older one can't be downloaded again. Keep a copy of the tested zip
+- [x] Pin the Neovim build used for production: `nvim.lock.json` + a copy of each zip as a release of this repo
+- [x] Make the repo public (history scanned for secrets, commit emails moved to the GitHub noreply address)
+- [x] Deploy by hand to Cloudflare: `wrangler.toml`, `public/_headers`, `npm run deploy` / `deploy:preview` /
+  `deploy:promote` (docs/deploy.md)
+- [x] Buy usevim.online (Cloudflare Registrar, 2026-12-13); `routes` in wrangler.toml
+- [ ] First deploy
 - [ ] Test on the real host: service worker routing, `/<owner>/<repo>` links, the one-reload COOP/COEP setup
 - [ ] Safari: at least load and edit
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
@@ -470,7 +475,7 @@ the import dialog in `import-ui.ts` / `import.ts`).
 
 ## Phase 8 — Accounts & cloud (final step)
 
-- [ ] Choose backend / hosting (COOP/COEP headers preferred; the service worker covers hosts without them)
+- [ ] Choose a backend (hosting is Cloudflare, docs/deploy.md: Workers + D1/R2 and a login provider fit there)
 - [ ] Login
 - [ ] Per-user settings and config sync
 - [ ] Online file storage (storage layer already abstracted in Phase 3)
@@ -483,6 +488,6 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - **Neovim**, not classic Vim (vim.wasm is stuck on 8.1/2019). Must support both `.vimrc` and `init.lua`.
 - **Chromium first**, but Firefox/Safari must run with reduced features.
 - **Purely static** for now — no backend, no proxy we host. Plugin downloads go directly from the user's browser.
-- **Hosting:** static, at [usevim.online](https://usevim.online) (host to be chosen; the service worker covers
-  hosts that can't send COOP/COEP); optional refs Worker on Cloudflare.
+- **Hosting:** static, at [usevim.online](https://usevim.online) on Cloudflare, deployed by hand (docs/deploy.md; the service worker covers
+  hosts that can't send COOP/COEP); the optional refs lookup runs in the site's Worker at `/api/refs`.
 - **PWA:** installable, opt-in.

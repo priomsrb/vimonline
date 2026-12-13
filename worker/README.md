@@ -24,6 +24,12 @@ GET /v1/github/folke/lazy.nvim/tar/306a055…   (a full commit id)
 - Only github.com, only GET, names checked against GitHub's rules, archives only by full commit id;
   10 s timeout and 4 MB cap for refs, 60 s and 100 MB for archives.
 - Nothing is stored. It sees which public repositories are looked up, and the caller's IP.
+- It isn't a GitHub download proxy for anyone: each IP address gets 500 requests a minute (`LIMITER`,
+  Cloudflare's rate limiting binding), and it only answers its own site. Vim Online serves it from the site's
+  Worker at `/api/refs` (`src/site.ts`, the root `wrangler.toml`), for same-origin fetches only
+  (`Sec-Fetch-Site`); deployed on its own (`wrangler.toml` here), it answers the origins in
+  `ALLOWED_ORIGINS`. A refusal is a 403 or 429; the page then downloads files one by one. Locally
+  (`npm run dev`, `refs:dev`) neither applies.
 
 The page uses it only when built with `VITE_GIT_REFS_URL` (`npm run dev` sets it, see below): refs
 once GitHub's API limit is used up, archives for every plugin install. Any failure falls back to
@@ -36,14 +42,19 @@ plan's 100,000 requests a day fail rather than bill once used up, and the page f
 
 ```sh
 npm run refs:test            # unit tests; LIVE=1 also asks the real GitHub
-npm run dev                  # the app, with this Worker served at /__refs (no edge cache)
+npm run dev                  # the app, with this Worker served at /api/refs (no edge cache)
 npm run refs:dev             # the Worker alone on http://localhost:8787
 ```
 
-`npm run dev` points the app at its own `/__refs` unless `VITE_GIT_REFS_URL` is set (e.g. to a
+`npm run dev` points the app at its own `/api/refs` unless `VITE_GIT_REFS_URL` is set (e.g. to a
 deployed Worker).
 
 ## Deploy
+
+Vim Online's own site deploys it as part of the site (`npm run deploy`, [docs/deploy.md](../docs/deploy.md)).
+
+For a copy of the site on a static host that can't run a Worker, deploy it on its own: put your site's origin
+in `ALLOWED_ORIGINS` (wrangler.toml here), then
 
 ```sh
 cd worker
@@ -51,6 +62,5 @@ npx wrangler login
 npx wrangler deploy          # → https://vimonline-refs.<account>.workers.dev
 ```
 
-Build the app with that URL: `VITE_GIT_REFS_URL=https://vimonline-refs.<account>.workers.dev npm run build`.
-To limit abuse, add a rate limiting rule for the Worker's route in the Cloudflare dashboard; on the
+and build the site with `VITE_GIT_REFS_URL=https://vimonline-refs.<account>.workers.dev npm run build`. On the
 paid plan, also turn on usage notifications (there's no hard spending cap).

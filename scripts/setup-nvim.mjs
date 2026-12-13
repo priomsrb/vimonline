@@ -1,13 +1,23 @@
 // Puts Neovim's official wasm build into public/nvim/ (git-ignored), repackaged for a small download.
 //
-//   node scripts/setup-nvim.mjs           download the latest nightly, but only if there's none yet
-//   node scripts/setup-nvim.mjs --update  replace it with the latest nightly
+//   node scripts/setup-nvim.mjs           install the build nvim.lock.json pins (if it isn't already)
+//   node scripts/setup-nvim.mjs --update  pin the latest nightly: copy it to a release of this repo,
+//                                         rewrite nvim.lock.json and install it. Test, then commit the lock
 //
-// So a checkout keeps the build it first downloaded until it's updated on purpose. The zip is checked
-// against the sha256 GitHub publishes for the release asset.
+// Neovim's `nightly` release asset is replaced every night, so an older build can't be downloaded from
+// Neovim again. --update keeps each one we use as a release of our own repository (tag nvim-<version>,
+// the zip unchanged, with Neovim's licence), which needs `gh` signed in with push access. nvim.lock.json
+// (committed) pins it:
+//
+//   version      Neovim's version string
+//   publishedAt  when Neovim published that nightly
+//   retrievedAt  when we downloaded it from Neovim
+//   sha256       of the zip at url, checked on every download
+//   url          our copy
+//   upstream     { url, sha256 } where it came from, and the sha256 GitHub published for it there
 //
 // The files from the zip are kept as they are in .nvim/ (git-ignored), with .nvim/.nightly.json saying
-// which nightly they are. public/nvim/ is made from them (see docs/download-size.md):
+// which build they are (a copy of the lock). public/nvim/ is made from them (see docs/download-size.md):
 //
 //   nvim.js         as is
 //   nvim.wasm.gz    gzipped: the worker decompresses it, so the host needn't compress anything
@@ -23,10 +33,12 @@
 //                   for the loading bar
 //
 // public/nvim/ is remade whenever .nvim/ changes or LAYOUT does.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, copyFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, copyFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -60,6 +72,7 @@ const rawDir = join(root, '.nvim');
 const outDir = join(root, 'public', 'nvim');
 const rawInfoPath = join(rawDir, '.nightly.json');
 const outInfoPath = join(outDir, '.nightly.json');
+const lockPath = join(root, 'nvim.lock.json');
 const update = process.argv.includes('--update');
 
 const fail = (msg) => { console.error(`setup-nvim: ${msg}`); process.exit(1); };
@@ -108,39 +121,108 @@ async function get(url, what) {
   return res;
 }
 
-async function download() {
-  const current = readJson(rawInfoPath);
-  const release = await (await get(RELEASE_API, 'the nightly release info')).json();
-  const asset = release.assets?.find((a) => a.name === ASSET);
-  if (!asset) fail(`the nightly release has no ${ASSET}`);
-  const info = {
-    version: (release.body || '').match(/NVIM v(\S+)/)?.[1] ?? 'unknown',
-    publishedAt: asset.updated_at,
-    sha256: asset.digest?.replace(/^sha256:/, '') ?? null,
-    url: asset.browser_download_url,
-  };
-  if (current?.sha256 && current.sha256 === info.sha256) {
-    console.log(`setup-nvim: already on the latest nightly, ${describe(current)}`);
-    return;
-  }
-
-  console.log(`setup-nvim: downloading ${describe(info)}, ${mb(asset.size)}`);
-  const zip = Buffer.from(await (await get(info.url, ASSET)).arrayBuffer());
+/** Download a zip, checking it against `sha256` when there is one. */
+async function fetchZip(url, sha256, what) {
+  const zip = Buffer.from(await (await get(url, what)).arrayBuffer());
   const sha = createHash('sha256').update(zip).digest('hex');
-  if (info.sha256 && sha !== info.sha256) {
-    fail(`checksum mismatch for ${ASSET}\n  GitHub says ${info.sha256}\n  got         ${sha}`);
-  }
-  info.sha256 = sha;
+  if (sha256 && sha !== sha256) fail(`checksum mismatch for ${what}\n  expected ${sha256}\n  got      ${sha}`);
+  return { zip, sha };
+}
 
+/** Put the files Neovim needs from the zip into .nvim/, with `info` as .nvim/.nightly.json. */
+function unpack(zip, info) {
   const files = unzipSync(zip, { filter: (f) => WANTED.includes(f.name.split('/').pop()) });
   const missing = WANTED.filter((f) => !Object.keys(files).some((n) => n.split('/').pop() === f));
   if (missing.length) fail(`${ASSET} is missing ${missing.join(', ')}`);
-
   const tmp = freshTmp(rawDir);
   for (const [name, data] of Object.entries(files)) writeFileSync(join(tmp, name.split('/').pop()), data);
   writeFileSync(join(tmp, '.nightly.json'), JSON.stringify(info, null, 2) + '\n');
   swapIn(tmp, rawDir);
-  console.log(`setup-nvim: downloaded ${describe(info)}` + (current ? ` (was ${describe(current)})` : ''));
+}
+
+/** Install the pinned build, unless .nvim/ already has it. */
+async function install() {
+  const lock = readJson(lockPath);
+  if (!lock) fail('there is no nvim.lock.json: run `npm run nvim:update` to pin a Neovim build');
+  const current = readJson(rawInfoPath);
+  if (current?.sha256 === lock.sha256) return;
+  console.log(`setup-nvim: downloading the pinned ${describe(lock)}`);
+  const { zip } = await fetchZip(lock.url, lock.sha256, ASSET);
+  unpack(zip, lock);
+  console.log(`setup-nvim: installed ${describe(lock)}` + (current ? ` (was ${describe(current)})` : ''));
+}
+
+/** owner/name of this repository, from package.json. */
+function thisRepo() {
+  const { repository } = readJson(join(root, 'package.json'));
+  const repo = String(repository?.url ?? repository ?? '').match(/github\.com[/:]([^/]+\/[^/.]+)/)?.[1];
+  if (!repo) fail("couldn't find the GitHub repository in package.json");
+  return repo;
+}
+
+/** Keep a copy of the zip as a release of this repository; returns its download URL. */
+function publish(zip, info) {
+  const repo = thisRepo();
+  const tag = 'nvim-' + info.version.replace(/[^0-9A-Za-z.-]/g, '-');
+  const dir = mkdtempSync(join(tmpdir(), 'vimonline-nvim-'));
+  const zipPath = join(dir, ASSET);
+  const licensePath = join(dir, 'LICENSE.txt');
+  writeFileSync(zipPath, zip);
+  copyFileSync(join(root, 'public', 'licenses', 'neovim.txt'), licensePath);
+  const gh = (args) => execFileSync('gh', [...args, '--repo', repo], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let exists = true;
+  try { gh(['release', 'view', tag]); } catch { exists = false; }
+  try {
+    if (exists) {
+      gh(['release', 'upload', tag, zipPath, licensePath, '--clobber']);
+    } else {
+      const notes = `Neovim's official nightly \`${ASSET}\`, unchanged: ${info.version}, published by Neovim `
+        + `${info.publishedAt}, downloaded ${info.retrievedAt}.\n\nKept here because Neovim replaces its nightly `
+        + 'release every night. Vim Online pins it in `nvim.lock.json`; this is not a Vim Online release.\n\n'
+        + `sha256: \`${info.sha256}\`\nFrom: ${info.upstream.url}\nLicence: LICENSE.txt (Neovim's)`;
+      gh(['release', 'create', tag, zipPath, licensePath, '--title', `Neovim ${info.version} (wasm)`,
+        '--notes', notes, '--prerelease', '--latest=false']);
+    }
+  } catch (e) {
+    fail(`couldn't upload the build to ${repo}'s release ${tag} with gh (signed in with push access?):\n`
+      + String(e.stderr || e.message).trim());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(`setup-nvim: kept a copy as https://github.com/${repo}/releases/tag/${tag}`);
+  return `https://github.com/${repo}/releases/download/${tag}/${ASSET}`;
+}
+
+/** Pin the latest nightly. */
+async function updateLock() {
+  const lock = readJson(lockPath);
+  const release = await (await get(RELEASE_API, 'the nightly release info')).json();
+  const asset = release.assets?.find((a) => a.name === ASSET);
+  if (!asset) fail(`the nightly release has no ${ASSET}`);
+  const digest = asset.digest?.replace(/^sha256:/, '') ?? null;
+  if (lock && digest && lock.upstream?.sha256 === digest) {
+    console.log(`setup-nvim: already pinned to the latest nightly, ${describe(lock)}`);
+    return;
+  }
+  const version = (release.body || '').match(/NVIM v(\S+)/)?.[1];
+  if (!version) fail("couldn't find the version in the nightly release's notes");
+  console.log(`setup-nvim: downloading Neovim ${version} (nightly of ${asset.updated_at.slice(0, 10)}), ${mb(asset.size)}`);
+  const retrievedAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const { zip, sha } = await fetchZip(asset.browser_download_url, digest, ASSET);
+  const info = {
+    version,
+    publishedAt: asset.updated_at,
+    retrievedAt,
+    sha256: sha,
+    url: null,
+    upstream: { url: asset.browser_download_url, sha256: digest ?? sha },
+  };
+  info.url = publish(zip, info);
+  writeFileSync(lockPath, JSON.stringify(info, null, 2) + '\n');
+  unpack(zip, info);
+  console.log(`setup-nvim: pinned ${describe(info)}` + (lock ? ` (was ${describe(lock)})` : '')
+    + '\n  Test it (npm test, npm run test:lazyvim), then commit nvim.lock.json.'
+    + '\n  To go back, restore nvim.lock.json from git and run npm run setup.');
 }
 
 /** The file list Emscripten's file packager put into nvim.js: [{ filename, start, end }]. */
@@ -228,7 +310,8 @@ function build() {
     + `  lazy runtime files: ${lazyCount}, ${mb(lazyBytes)} gzipped`);
 }
 
-if (update || !existsSync(rawInfoPath)) await download();
+if (update) await updateLock();
+await install();
 const raw = readJson(rawInfoPath);
 const out = readJson(outInfoPath);
 if (!out || out.sha256 !== raw.sha256 || out.layout !== LAYOUT || !existsSync(join(outDir, 'runtime.gz'))) build();

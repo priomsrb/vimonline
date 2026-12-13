@@ -13,8 +13,8 @@ npm run dev                       # http://localhost:5173
 npx playwright install chromium   # once, for the tests
 ```
 
-The first `npm run dev`/`build` downloads Neovim's nightly wasm build into `.nvim/`. To move to a newer
-nightly, run `npm run nvim:update`.
+The first `npm run dev`/`build` downloads the Neovim nightly wasm build `nvim.lock.json` pins into `.nvim/`.
+Moving to a newer nightly is in [docs/deploy.md](docs/deploy.md#neovim).
 
 ## Checks
 
@@ -41,7 +41,7 @@ npx playwright show-report test-results/html
 
 You don't need a token to run the tests. The LazyVim suite installs about 30 plugins, which uses up GitHub's
 60 requests an hour without a token. After that the app gets branches, tags and plugin archives from the refs
-Worker, and `npm run dev` serves that Worker itself at `/__refs`. The suite passes either way, as it did with
+Worker, and `npm run dev` serves that Worker itself at `/api/refs`. The suite passes either way, as it did with
 the quota at 0.
 
 A token keeps the tests on GitHub's API (5,000 requests an hour), the path users with a token take. It also
