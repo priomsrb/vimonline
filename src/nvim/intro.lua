@@ -29,11 +29,11 @@ local function content()
   local function item(key, desc, key_hl)
     rows[#rows + 1] = { { '  ' .. key, key_hl or 'Special' }, { '', pad = true }, { desc, 'Normal' } }
   end
-  local function note(text) rows[#rows + 1] = { { '  ' .. text, 'Comment' } } end
-  -- A note ending in a clickable web link.
-  local function link(text, url)
-    rows[#rows + 1] = { link = true, { '  ' .. text .. ' ', 'Comment' }, { url, 'Underlined', url = url } }
+  -- An item whose description is a clickable web link.
+  local function link(key, url)
+    rows[#rows + 1] = { { '  ' .. key, 'Comment' }, { '', pad = true }, { url, 'Underlined', url = url } }
   end
+  local function note(text) rows[#rows + 1] = { { '  ' .. text, 'Comment' } } end
 
   center('Vim Online', 'Title')
   center('Neovim in your browser', 'Comment')
@@ -65,9 +65,10 @@ local function content()
   item(':VimOnlineOpenFolder', 'open a folder from your computer', 'Identifier')
   item(':VimOnlineInstall', 'install as an app: every key works', 'Identifier')
   item(':VimOnline<Tab>', 'all the commands', 'Identifier')
-  item(':help vimonline', 'how Vim Online works', 'Identifier')
   blank()
-  link('Bugs and ideas:', 'https://github.com/priomsrb/vimonline/issues')
+  heading('Help')
+  item(':help vimonline', 'how Vim Online works', 'Identifier')
+  link('Bugs and ideas', 'https://github.com/priomsrb/vimonline/issues')
   return rows
 end
 
@@ -101,29 +102,29 @@ local function layout(width, height)
   for _, r in ipairs(rows) do
     if r[2] and r[2].pad then keys = math.max(keys, vim.fn.strdisplaywidth(r[1][1])) end
   end
+  -- Links don't count: one too wide for its row goes under its key on its own.
   local wide = 0
   for _, r in ipairs(rows) do
-    if r[2] and r[2].pad then wide = math.max(wide, keys + 3 + vim.fn.strdisplaywidth(r[3][1])) end
+    if r[2] and r[2].pad and not r[3].url then wide = math.max(wide, keys + 3 + vim.fn.strdisplaywidth(r[3][1])) end
   end
   -- Too narrow for two columns (a phone): descriptions go under their keys, notes wrap.
   local narrow = wide > width - 2
   local out = {}
   for _, r in ipairs(rows) do
     if r[2] and r[2].pad then
-      if narrow then
+      if r[3].url and (narrow or keys + 3 + vim.fn.strdisplaywidth(r[3][1]) > width - 2) then
+        out[#out + 1] = { r[1] }
+        local shown_url = r[3][1]
+        if vim.fn.strdisplaywidth(shown_url) > width - 6 then shown_url = shown_url:gsub('^https?://', '') end
+        out[#out + 1] = { { '    ', 'Normal' }, { shown_url, r[3][2], url = r[3].url } }
+      elseif narrow then
         out[#out + 1] = { r[1] }
         for _, l in ipairs(wrap(r[3][1], width - 6)) do out[#out + 1] = { { '    ' .. l, 'Comment' } } end
       else
         r[2] = { string.rep(' ', keys - vim.fn.strdisplaywidth(r[1][1]) + 3), 'Normal' }
         out[#out + 1] = r
       end
-    elseif narrow and r.link and width_of(r) > width - 2 then
-      -- The link on its own line.
-      out[#out + 1] = { { '  ' .. vim.trim(r[1][1]), 'Comment' } }
-      local shown_url = r[2][1]
-      if vim.fn.strdisplaywidth(shown_url) > width - 6 then shown_url = shown_url:gsub('^https?://', '') end
-      out[#out + 1] = { link = true, { '    ', 'Normal' }, { shown_url, r[2][2], url = r[2].url } }
-    elseif narrow and r[1] and r[1][2] == 'Comment' and not r.center and not r.link then
+    elseif narrow and r[1] and r[1][2] == 'Comment' and not r.center then
       for i, l in ipairs(wrap(vim.trim(r[1][1]), width - 4)) do
         out[#out + 1] = { { (i == 1 and '  ' or '    ') .. l, 'Comment' } }
       end
