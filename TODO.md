@@ -460,8 +460,10 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - [x] Deploy by hand to Cloudflare: `wrangler.toml`, `public/_headers`, `npm run deploy` / `deploy:preview` /
   `deploy:promote` (docs/deploy.md)
 - [x] Buy usevim.online (Cloudflare Registrar, 2026-12-13); `routes` in wrangler.toml
-- [ ] First deploy
-- [ ] Test on the real host: service worker routing, `/<owner>/<repo>` links, the one-reload COOP/COEP setup
+- [x] First deploy (2026-12-14): usevim.online live; headers on the first response, `/<owner>/<repo>`, service
+  worker reloads, `/api/refs` refs and archives checked in Chromium
+- [ ] Test on the real host: done in Chromium (service worker, `/<owner>/<repo>`, headers); still to check: install
+  as an app, offline, the Reload hint after a second deploy, Firefox and Safari
 - [ ] Safari: at least load and edit
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
   under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
