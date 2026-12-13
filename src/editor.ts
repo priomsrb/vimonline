@@ -26,7 +26,7 @@ import { TouchGestures, type Cell } from './ui/touch';
 import { TouchMenu } from './ui/touch-menu';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 
-/** Default smooth-scroll settle time (ms); g:vimonline_smooth_scroll overrides it. */
+/** Smooth-scroll settle time (ms) for g:vimonline_smooth_scroll = v:true. It's off by default: it lags in some browsers. */
 const SMOOTH_SCROLL_MS = 200;
 interface Padding {
   top: number;
@@ -241,20 +241,13 @@ export class Editor {
       this.onCtrlWKept();
     });
     this.nvim.on('vimonline_key_aliases', ([table]) => this.shortcuts.setAliases(table));
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    let smoothSetting: unknown = null;
-    const applySmooth = () => {
-      const s = smoothSetting;
-      const ms = typeof s === 'number' ? s : s === false ? 0 : reducedMotion?.matches ? 0 : SMOOTH_SCROLL_MS;
+    const applySmooth = (s: unknown) => {
+      const ms = typeof s === 'number' ? s : s === true ? SMOOTH_SCROLL_MS : 0;
       this.renderer.setSmoothScroll(ms);
       this.scrollbars.setTransition(ms);
     };
-    reducedMotion?.addEventListener?.('change', applySmooth);
-    applySmooth();
-    this.nvim.on('vimonline_smooth_scroll', ([value]) => {
-      smoothSetting = value;
-      applySmooth();
-    });
+    applySmooth(null);
+    this.nvim.on('vimonline_smooth_scroll', ([value]) => applySmooth(value));
     this.setPadding(PADDING);
     this.nvim.on('vimonline_padding', ([value]) => this.setPadding(parsePadding(value)));
     this.nvim.on('vimonline_padding_follow_cells', ([on]) => {

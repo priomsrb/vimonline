@@ -106,10 +106,10 @@ The `+` and `*` registers always use the system clipboard, so `"+y` and `"+p` wo
 
 ## Smooth scrolling
 
-Scrolling (`Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`, `j`/`k` at the edge, the mouse wheel) glides instead
-of jumping. Only the picture moves; Neovim itself scrolls instantly. `let g:vimonline_smooth_scroll = 0`
-turns it off, any other number sets how long a scroll takes in ms (default 200). It's off by default
-when your system asks for reduced motion. Jumps longer than a screen (`Ctrl-F`, `G`, searches) don't animate.
+Smooth scrolling is off by default, because it lags in some browsers. `let g:vimonline_smooth_scroll = 200`
+(or `v:true`) turns it on: scrolling (`Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`, `j`/`k` at the edge, the mouse
+wheel) then glides instead of jumping, taking that many ms. Only the picture moves; Neovim itself scrolls
+instantly. Jumps longer than a screen (`Ctrl-F`, `G`, searches) don't animate.
 
 ## Scrollbars
 

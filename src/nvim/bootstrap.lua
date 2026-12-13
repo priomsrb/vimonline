@@ -133,8 +133,8 @@ vim.cmd([[
 ]])
 notify('key_aliases', vim.g.vimonline_key_aliases)
 
--- Smooth scrolling (done by the page). g:vimonline_smooth_scroll is the settle time in ms;
--- 0 or v:false turns it off; unset means the page's default (off under prefers-reduced-motion).
+-- Smooth scrolling (done by the page). Off unless g:vimonline_smooth_scroll is set: v:true for the
+-- page's default settle time, or a number of ms (0 or v:false is off).
 vim.cmd([[
   function! VimOnlineSmoothScrollChanged(dict, key, change) abort
     call rpcnotify(g:vimonline_channel, 'vimonline_smooth_scroll', get(g:, 'vimonline_smooth_scroll', v:null))
@@ -191,7 +191,7 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimonline_sc
     local prev = toplines[win]
     toplines[win] = toprow
     local setting = vim.g.vimonline_smooth_scroll
-    if prev and prev ~= toprow and setting ~= 0 and setting ~= false then
+    if prev and prev ~= toprow and (setting == true or (type(setting) == 'number' and setting > 0)) then
       local pos = vim.api.nvim_win_get_position(win)
       notify('scrolled', pos[1], pos[2], vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win))
     end

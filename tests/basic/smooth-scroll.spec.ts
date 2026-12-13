@@ -30,10 +30,10 @@ for (const mode of ['layer', 'canvas'] as const) test(`smooth scrolling (${mode}
   await openEditor(page);
   await page.evaluate((mode) => {
     const r = (window as unknown as { editor: { renderer: Renderer } }).editor.renderer;
-    r.setSmoothScroll(400);
     r.smooth.mode = mode;
   }, mode);
   await lua(page, `
+    vim.g.vimonline_smooth_scroll = 400
     vim.cmd('enew')
     local l = {}
     for i = 1, 300 do l[i] = 'left ' .. i end
@@ -77,4 +77,25 @@ for (const mode of ['layer', 'canvas'] as const) test(`smooth scrolling (${mode}
   const tops = await lua<number[]>(page, `return { vim.fn.line('w0', vim.fn.win_getid(1)), vim.fn.line('w0', vim.fn.win_getid(2)) }`);
   expect(Math.min(...tops)).toBeGreaterThan(1);
   expect(errors).toEqual([]);
+});
+
+test('smooth scrolling is off by default', async ({ page }) => {
+  await openEditor(page);
+  await lua(page, `
+    local l = {}
+    for i = 1, 300 do l[i] = 'line ' .. i end
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, l)
+    vim.cmd('redraw')
+  `);
+  expect(await page.evaluate(() =>
+    (window as unknown as { editor: { renderer: { smooth: { duration: number } } } }).editor.renderer.smooth.duration)).toBe(0);
+  let sawSlide = false;
+  for (let i = 0; i < 4; i++) {
+    await wheel(page, 0.5, 1);
+    await page.waitForTimeout(30);
+    sawSlide ||= await page.evaluate(() =>
+      (window as unknown as { editor: { renderer: Renderer } }).editor.renderer.smooth.anims.size > 0);
+  }
+  expect(sawSlide).toBe(false);
+  expect(await lua<number>(page, `return vim.fn.line('w0')`)).toBeGreaterThan(1);
 });

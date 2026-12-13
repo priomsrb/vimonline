@@ -127,9 +127,9 @@ Saved state ~
 3. Settings						*vimonline-settings*
 
 Set these in your config like any global variable, e.g. >vim
-	let g:vimonline_smooth_scroll = 0
+	let g:vimonline_smooth_scroll = 200
 <	or >lua
-	vim.g.vimonline_smooth_scroll = 0
+	vim.g.vimonline_smooth_scroll = 200
 <
 They take effect as soon as they are assigned, so you can also try them with
 |:let| while editing.
@@ -157,9 +157,10 @@ g:vimonline_confirm_close		(default 'auto')
 	Neovim gets <C-w>: the next key finishes the window command.
 
 						*g:vimonline_smooth_scroll*
-g:vimonline_smooth_scroll		(default 200)
-	How long a scroll takes to glide, in ms. 0 turns smooth scrolling
-	off. Off by default when your system asks for reduced motion.
+g:vimonline_smooth_scroll		(default 0)
+	How long a scroll takes to glide, in ms; v:true means 200. 0 or
+	v:false turns smooth scrolling off. Off by default, because it lags
+	in some browsers.
 
 						*g:vimonline_scrollbar*
 g:vimonline_scrollbar			(default 1)
@@ -320,8 +321,8 @@ them, they come from "Symbols Nerd Font Mono", downloaded once from jsDelivr
 (1.3 MB) and kept for offline use. Powerline separators are drawn to fill the
 whole cell, whatever the font.
 
-Scrolling (CTRL-D, CTRL-U, CTRL-E, CTRL-Y, the mouse wheel) glides instead of
-jumping. Only the picture moves; Neovim itself scrolls instantly. Jumps longer
+With |g:vimonline_smooth_scroll| set, scrolling (CTRL-D, CTRL-U, CTRL-E,
+CTRL-Y, the mouse wheel) glides instead of jumping. Only the picture moves; Neovim itself scrolls instantly. Jumps longer
 than a screen don't animate. See |g:vimonline_smooth_scroll|.
 
 Each window has a thin scrollbar on its right edge that shows while it scrolls

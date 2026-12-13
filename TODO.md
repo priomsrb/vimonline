@@ -82,7 +82,7 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [ ] Safari check
 - [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose
   top line changed (hint from a decoration provider in bootstrap.lua), so `dd`/`o` don't animate.
-  `g:vimonline_smooth_scroll` (ms, 0 = off, live); off under prefers-reduced-motion
+  `g:vimonline_smooth_scroll` (ms or v:true, live); off by default since it lags in some browsers
   - [x] Slide on compositor layers (CSS transform) instead of redrawing the canvas every frame: it
         stuttered in a maximized window. Firefox draws the slide into the canvas instead (faster there),
         and the easing ends exactly on the line (docs/spikes.md)
