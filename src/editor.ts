@@ -376,7 +376,7 @@ export class Editor {
       auto: this.opts.intro ?? false,
       mac: IS_MAC,
       keyboard_lock: keyboardLockSupported,
-      site: new URL(import.meta.env.BASE_URL, location.href).href.replace(/^https?:\/\//, ''),
+      site: new URL(import.meta.env.BASE_URL, location.href).href,
     }]);
     // ext_hlstate: highlight group names, which say which cells are images (renderer.ts).
     await this.nvim.request('nvim_ui_attach', [cols, rows, { rgb: true, ext_linegrid: true, ext_hlstate: true }]);

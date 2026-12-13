@@ -100,11 +100,11 @@ test('pasted text of a single file, typed as Vim script', async ({ page }) => {
 
 test('the start screen\'s Import link opens the dialog', async ({ page }) => {
   await openEditor(page);
-  await screenContains(page, 'Import your existing config.');
+  await screenContains(page, 'You can import your existing config.');
   await idleNormal(page);
   const rows = await screenText(page);
-  const row = rows.findIndex((r) => r.includes('Import your existing config'));
-  const col = rows[row].indexOf('Import') + 2;
+  const row = rows.findIndex((r) => r.includes('You can import your existing config'));
+  const col = rows[row].indexOf('import') + 2;
   const [columns, lines] = await lua<[number, number]>(page, 'return { vim.o.columns, vim.o.lines }');
   const box = (await page.locator('canvas').first().boundingBox())!;
   await page.mouse.click(box.x + (col + 0.5) * (box.width / columns), box.y + (row + 0.5) * (box.height / lines));

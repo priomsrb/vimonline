@@ -31,6 +31,23 @@ test('the start screen\'s "Click here" opens the tutor', async ({ page }) => {
   await expect.poll(() => tryLua<string>(page, 'return vim.bo.filetype')).toBe('tutor');
 });
 
+for (const width of [1280, 400]) {
+  test(`the start screen's example config link opens in a new tab (${width}px wide)`, async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openEditor(page);
+    await screenContains(page, 'nvim-lua/kickstart.nvim');
+    await idleNormal(page);
+    const rows = await screenText(page);
+    const row = rows.findIndex((r) => r.includes('nvim-lua/kickstart.nvim'));
+    const col = rows[row].indexOf('nvim-lua/kickstart.nvim') + 2;
+    const [columns, lines] = await lua<[number, number]>(page, 'return { vim.o.columns, vim.o.lines }');
+    const box = (await page.locator('canvas').first().boundingBox())!;
+    const opened = context.waitForEvent('page');
+    await page.mouse.click(box.x + (col + 0.5) * (box.width / columns), box.y + (row + 0.5) * (box.height / lines));
+    expect((await opened).url()).toBe(new URL('nvim-lua/kickstart.nvim', baseURL).href);
+  });
+}
+
 /** Line, column (0-based) and top line of the current window. */
 const CURSOR = 'local v = vim.fn.winsaveview() return { v.lnum, v.col, v.topline }';
 

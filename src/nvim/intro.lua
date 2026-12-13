@@ -6,7 +6,7 @@
 -- config's dashboard or setup wins), when nothing was opened or restored. :VimOnlineIntro shows it
 -- again anywhere.
 --
--- opts (from the page): auto (show at startup), mac, keyboard_lock, site (host + base path).
+-- opts (from the page): auto (show at startup), mac, keyboard_lock, site (the site's URL, with base path).
 
 local opts = ... or {}
 local api = vim.api
@@ -46,14 +46,22 @@ local function content()
   }
   blank()
   heading('Getting started')
-  note('Drop files or folders here to open them.')
+  note('Drop files or folders here to edit them.')
   -- Starts with a 'Normal' chunk so a narrow screen doesn't rewrap it as a note (losing the link).
   rows[#rows + 1] = {
     { '  ', 'Normal' },
-    { 'Import', 'Underlined', cmd = 'VimOnlineConfigImport' },
+    { 'You can ', 'Comment' },
+    { 'import', 'Underlined', cmd = 'VimOnlineConfigImport' },
     { ' your existing config.', 'Comment' },
   }
-  if opts.site then note('Try someone\'s config from GitHub: ' .. opts.site .. '<owner>/<repo>') end
+  if opts.site then
+    -- A note ending in a link: on a screen too narrow for it, the link goes on a line of its own.
+    local example = opts.site .. 'nvim-lua/kickstart.nvim'
+    rows[#rows + 1] = {
+      { '  Or, try someone\'s config from GitHub, e.g. ', 'Comment' },
+      { example, 'Underlined', url = example },
+    }
+  end
   note('Files in ~ are saved in this browser; files opened from disk are written back.')
   blank()
   heading('Keys')
@@ -124,6 +132,13 @@ local function layout(width, height)
         r[2] = { string.rep(' ', keys - vim.fn.strdisplaywidth(r[1][1]) + 3), 'Normal' }
         out[#out + 1] = r
       end
+    elseif r[2] and r[2].url and not r.center and (narrow or width_of(r) > width - 2) then
+      for i, l in ipairs(wrap(vim.trim(r[1][1]), width - 4)) do
+        out[#out + 1] = { { (i == 1 and '  ' or '    ') .. l, 'Comment' } }
+      end
+      local shown_url = r[2][1]
+      if vim.fn.strdisplaywidth(shown_url) > width - 6 then shown_url = shown_url:gsub('^https?://', '') end
+      out[#out + 1] = { { '    ', 'Normal' }, { shown_url, r[2][2], url = r[2].url } }
     elseif narrow and r[1] and r[1][2] == 'Comment' and not r.center then
       for i, l in ipairs(wrap(vim.trim(r[1][1]), width - 4)) do
         out[#out + 1] = { { (i == 1 and '  ' or '    ') .. l, 'Comment' } }
