@@ -467,7 +467,13 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - [ ] Safari: at least load and edit
 - [x] About page at `/about` (`about.html`, a second Vite page; the service worker serves it from the cache under
   its own name instead of the app)
-  - [ ] Link to it from the app (start screen, `:help vimonline`) and the README
+- [x] `/` shows the about page (`src/about/`; index.html's inline script decides before the first paint): the
+  editor starts directly for `/<owner>/<repo>`, `?fresh`/`?safe`/`?bare`, the installed app, its own history
+  entry (reload, Back/Forward), or "Always start the editor" (checkbox, `g:vimonline_start_page`). Linked from
+  the README, `:help g:vimonline_start_page` and the screen after `:q`
+  - [ ] A link to it on the start screen (intro.lua)
+  - [ ] Once the launch traffic has passed: turn `PREPARE_OFFLINE` on in `src/about/about.ts`, so the about page
+        installs the service worker (and with it the editor, ~3.5 MB) and the editor starts faster the first time
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
   under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
   calls; `npm run test:lazyvim` for LazyVim/starter (install, restart, pickers, explorer, flash, blink.cmp,

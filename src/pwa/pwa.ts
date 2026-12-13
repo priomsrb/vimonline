@@ -14,6 +14,14 @@ function register(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
 }
 
+/**
+ * For the about page: the service worker caches the site (the about page and the editor) so both open
+ * offline later, the about page included for someone who never opened the editor.
+ */
+export function registerForOffline(): void {
+  if (swEnabled) register().catch((e) => console.warn('service worker registration failed', e));
+}
+
 let appUpdated = false;
 const updateListeners = new Set<() => void>();
 

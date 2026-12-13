@@ -24,6 +24,7 @@ import {
   updateRepoConfig, type RepoConfigMarker,
 } from './config/repo-config';
 import { mainProfileUrl, profileId, profileRepo, repoLabel } from './storage/profile';
+import { rootUrl, setStartPage } from './about/start-page';
 import { install, isolateWithServiceWorker, onAppUpdated, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
 
 const root = document.getElementById('editor')!;
@@ -485,6 +486,13 @@ async function boot(): Promise<void> {
 
   editor.nvim.onDownload = showDownload;
   editor.nvim.onLazyFetch = showLazyFetch;
+  // g:vimonline_start_page in the user's config: what / shows next time, like the about page's checkbox.
+  // Only the user's own profile: a config tried from GitHub doesn't get to change their start page.
+  editor.nvim.on('vimonline_start_page', ([page]) => {
+    if (profileId || savingStopped) return;
+    if (page === 'about' || page === 'editor') setStartPage(page);
+    else editor.message(`g:vimonline_start_page: expected 'about' or 'editor', not ${JSON.stringify(page)}`, true);
+  });
   hint = new Hint(document.body);
   // Even if the keys hint was dismissed before: this is the moment it's about. Never over another hint.
   editor.onCtrlWKept = () => { if (!hint.visible) showKeysHint(editor, hint, true); };
@@ -590,6 +598,7 @@ async function boot(): Promise<void> {
       },
     };
     const safeMode = { label: 'Start in safe mode', small: true, run: relaunch(() => { location.href = safeModeUrl(); }) };
+    const about = { label: 'About Vim Online', small: true, run: relaunch(() => { location.href = new URL('about', rootUrl()).href; }) };
     const title = code === 0 ? 'Neovim has exited' : `Neovim exited with code ${code}`;
     if (fresh) {
       // Nothing was saved, so there's no session to resume: a reload starts fresh again.
@@ -597,7 +606,7 @@ async function boot(): Promise<void> {
         title,
         lines: ['This was a fresh start, so nothing was saved.'],
         primary: { label: 'Start again', run: () => location.reload() },
-        others: canClose ? [close] : [],
+        others: [...(canClose ? [close] : []), about],
       });
       return;
     }
@@ -605,7 +614,7 @@ async function boot(): Promise<void> {
       title,
       lines: ['Your files and session are saved.'],
       primary: { label: 'Resume session', run: relaunch(() => location.reload()) },
-      others: [startAgain, ...(canClose ? [close] : []), ...(safe ? [] : [safeMode])],
+      others: [startAgain, ...(canClose ? [close] : []), ...(safe ? [] : [safeMode]), about],
     });
   };
   watchStartup(editor, {

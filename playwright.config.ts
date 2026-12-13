@@ -19,6 +19,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     viewport: { width: 1280, height: 800 },
+    // / opens the editor, not the about page (src/about/start-page.ts): as if "Always start the editor" were
+    // ticked. tests/basic/about.spec.ts starts without it.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: 'http://localhost:5173', localStorage: [{ name: 'vimonline.startPage', value: 'editor' }] }],
+    },
   },
   projects: [
     {

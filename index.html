@@ -9,6 +9,39 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <style>
+      /* The about page (src/about/) until its own styles load: no editor, no "Loading…". */
+      html[data-page='about'] { background: #14161b; }
+      html[data-page='about'] :is(#editor, #status, #drop) { display: none; }
+    </style>
+    <script>
+      // The about page or the editor at /: decided here, before anything is drawn, so the editor's last screen
+      // never flashes up first. Keep in step with src/about/start-page.ts (which explains the rules).
+      (function () {
+        var page = 'editor';
+        try {
+          var repo = location.pathname.replace(/^\/+|\/+$/g, '').split('/').length >= 2; // /<owner>/<repo>
+          var special = /[?&](fresh|safe|bare)\b/.test(location.search);
+          var app = matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
+          var asked = sessionStorage.getItem('vimonline.openEditor') === '1';
+          if (asked) {
+            sessionStorage.removeItem('vimonline.openEditor');
+            history.replaceState({ vimonline: 'editor' }, '');
+          }
+          var entry = asked || (history.state != null && history.state.vimonline === 'editor');
+          var always = localStorage.getItem('vimonline.startPage') === 'editor';
+          if (!repo && !special && !app && !entry && !always) page = 'about';
+        } catch (e) {}
+        document.documentElement.dataset.page = page;
+        if (page === 'about') {
+          // The about page is dark already: Dark Reader and the browser leave its colours alone.
+          var lock = document.createElement('meta');
+          lock.name = 'darkreader-lock';
+          document.head.append(lock);
+          document.querySelector('meta[name=color-scheme]').content = 'dark';
+        }
+      })();
+    </script>
   </head>
   <body>
     <main id="editor"></main>
@@ -17,7 +50,7 @@
       // Runs before the first paint, long before the app: with a screen saved from the last visit
       // (src/storage/last-screen.ts, same key), use its background and don't say "Loading…", so the
       // page looks like the editor from the first frame.
-      try {
+      if (document.documentElement.dataset.page !== 'about') try {
         // Per profile (src/storage/profile.ts, profileIdOf): /<owner>/<repo> tries a config from GitHub.
         let profile = location.pathname;
         try { profile = decodeURIComponent(profile); } catch {}
@@ -33,6 +66,6 @@
       } catch {}
     </script>
     <div id="drop" hidden><div>Drop files or folders to edit them</div></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/start.ts"></script>
   </body>
 </html>

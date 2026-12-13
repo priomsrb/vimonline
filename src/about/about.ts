@@ -1,0 +1,92 @@
+// The about page: at /about, and at / unless the editor starts directly (start-page.ts, index.html).
+import './about.css';
+import content from './content.html?raw';
+import { registerForOffline } from '../pwa/pwa';
+import { EDITOR_STATE, alwaysEditor, editorOpenedBefore, openEditor, setStartPage } from './start-page';
+
+document.title = 'Vim Online: real Neovim in your browser';
+document.documentElement.dataset.page = 'about';
+// index.html's editor elements (#editor, #status, #drop) go: this page is all there is.
+document.body.innerHTML = content;
+
+/**
+ * Set the service worker up from this page too, so it opens offline even for someone who never opened the
+ * editor. Off for the launch: installing it also downloads the editor (~3.5 MB) for every visitor who only
+ * reads this page. Without it, opening the editor installs the service worker, which caches this page too.
+ */
+const PREPARE_OFFLINE = false;
+if (PREPARE_OFFLINE) registerForOffline();
+
+// "Always start the editor", once the editor has been used in this browser.
+const always = document.querySelector<HTMLLabelElement>('.always')!;
+const box = document.getElementById('always') as HTMLInputElement;
+if (editorOpenedBefore() || alwaysEditor()) {
+  always.hidden = false;
+  box.checked = alwaysEditor();
+  box.addEventListener('change', () => setStartPage(box.checked ? 'editor' : 'about'));
+}
+
+// "Open the editor" links: a new history entry at /, so Back comes back here. Clicks that open a new tab
+// or window (modifier keys, middle button) go as plain links.
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest('a[data-editor]');
+  if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  openEditor();
+});
+
+// Forward to the editor's entry can stay in this document (see start.ts): load the page again for it.
+addEventListener('popstate', () => { if (history.state?.vimonline === EDITOR_STATE.vimonline) location.reload(); });
+
+// Line numbers for the gutter, and a statusline that follows the scroll.
+const gutter = document.querySelector<HTMLElement>('.gutter')!;
+const buffer = document.querySelector<HTMLElement>('.buffer')!;
+const lh = parseFloat(getComputedStyle(document.documentElement).lineHeight);
+function numbers(): void {
+  const n = Math.ceil(buffer.scrollHeight / lh);
+  gutter.innerHTML = Array.from({ length: n }, (_, i) => `<span>${i + 1}</span>`).join('');
+}
+numbers();
+addEventListener('resize', numbers);
+const pos = document.getElementById('pos')!;
+addEventListener('scroll', () => {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  const y = scrollY;
+  pos.textContent = y < 4 ? 'Top' : y >= max - 4 ? 'Bot' : Math.round((y / max) * 100) + '%';
+}, { passive: true });
+
+// A few Vim keys, for fun.
+const cmd = document.getElementById('cmd')!;
+const input = cmd.querySelector('input')!;
+const mode = document.getElementById('mode')!;
+let g = false;
+function closeCmd(): void {
+  cmd.classList.remove('open');
+  mode.textContent = 'NORMAL';
+  mode.classList.remove('cmd');
+  input.value = '';
+}
+addEventListener('keydown', (e) => {
+  if (e.target === input) {
+    if (e.key === 'Escape') closeCmd();
+    if (e.key === 'Enter') {
+      const v = input.value.trim();
+      if (/^(q|q!|wq|x|e|edit)$/.test(v)) openEditor();
+      else if (/^\d+$/.test(v)) scrollTo(0, (+v - 1) * lh);
+      else if (/^h(elp)?\b/.test(v)) location.href = 'https://github.com/priomsrb/vimonline#readme';
+      closeCmd();
+    }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target === box) return;
+  const k = e.key;
+  if (k === 'j') scrollBy(0, lh * 2);
+  else if (k === 'k') scrollBy(0, -lh * 2);
+  else if (k === 'd') scrollBy(0, innerHeight / 2);
+  else if (k === 'u') scrollBy(0, -innerHeight / 2);
+  else if (k === 'G') scrollTo(0, document.documentElement.scrollHeight);
+  else if (k === 'g') { if (g) scrollTo(0, 0); g = !g; return; }
+  else if (k === ':') { e.preventDefault(); cmd.classList.add('open'); mode.textContent = 'COMMAND'; mode.classList.add('cmd'); input.focus(); }
+  else if (k === 'i') openEditor();
+  g = false;
+});

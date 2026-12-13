@@ -156,6 +156,16 @@ g:vimonline_confirm_close		(default 'auto')
 	When the question came from Ctrl+W and you stay on the page,
 	Neovim gets <C-w>: the next key finishes the window command.
 
+						*g:vimonline_start_page*
+g:vimonline_start_page			(default unset)
+	What the site's address (/) opens next time:
+	  'about'   the about page, with a button to open the editor
+	  'editor'  the editor, straight away
+	The about page's "Always start the editor" checkbox sets the same
+	thing; unset leaves that choice alone. A config from GitHub
+	(|vimonline-github-config|), the installed app and ?fresh or ?safe
+	always open the editor. The about page itself is always at /about.
+
 						*g:vimonline_smooth_scroll*
 g:vimonline_smooth_scroll		(default 0)
 	How long a scroll takes to glide, in ms; v:true means 200. 0 or
@@ -436,7 +446,8 @@ possible; `:w ~/name` keeps a copy.
 Install Vim Online as an app (Chrome and Edge) with |:VimOnlineInstall|,
 the Install app button in the keys hint, or the browser's own install icon.
 It's never required. The app window gets every key, and you can open text
-files with it from your file manager.
+files with it from your file manager. It opens the editor directly, never
+the about page (|g:vimonline_start_page|).
 
 The first visit downloads about 3.5 MB. The rest of Neovim's runtime (syntax
 files, help, ...) is fetched as it's used and in the background, then

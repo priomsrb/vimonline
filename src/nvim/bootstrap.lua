@@ -119,6 +119,18 @@ vim.cmd([[
 ]])
 notify('confirm_close', vim.g.vimonline_confirm_close == nil and 'auto' or vim.g.vimonline_confirm_close)
 
+-- What / shows next time: 'about' (the about page) or 'editor' (straight to the editor), like the about
+-- page's "Always start the editor". The page remembers it; unset leaves the checkbox's choice alone.
+vim.cmd([[
+  function! VimOnlineStartPageChanged(dict, key, change) abort
+    if has_key(a:change, 'new')
+      call rpcnotify(g:vimonline_channel, 'vimonline_start_page', a:change.new)
+    endif
+  endfunction
+  call dictwatcheradd(g:, 'vimonline_start_page', 'VimOnlineStartPageChanged')
+]])
+if vim.g.vimonline_start_page ~= nil then notify('start_page', vim.g.vimonline_start_page) end
+
 -- Key aliases for keys the browser reserves (Ctrl+W/T/N in a normal tab).
 -- Users can override in their config: let g:vimonline_key_aliases = {'<A-w>': '<C-w>'}
 -- or set it to {} to turn aliases off.

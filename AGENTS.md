@@ -52,6 +52,10 @@ tick items off as they land, and add new items you discover.
   next load before Neovim is up. The renderer holds its paints until the first flush after VimEnter, and
   `Editor` queues input until then (`whenLive`): input sent earlier would reach Neovim before the
   config and session are loaded.
+- **About page at `/`:** `index.html`'s inline head script picks the about page (`src/about/`) or the editor
+  before the first paint, and `src/start.ts` loads only that one's code. Rules and keys are in
+  `src/about/start-page.ts`: keep the inline copy in step. The editor's entry at `/` is marked in
+  `history.state`, so reloads stay in the editor and Back returns to the about page; don't replace that state.
 - **Start screen:** `src/nvim/intro.lua` runs after session.lua (so its VimEnter sees the restored session)
   and draws virtual lines in the empty startup buffer. Only automatic in the user's own profile without a
   config (`intro` editor option); its keys and commands list must follow changes to them.
