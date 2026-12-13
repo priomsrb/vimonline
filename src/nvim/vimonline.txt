@@ -1,4 +1,5 @@
 *vimonline.txt*	Neovim in your browser
+								 *vimonline*
 
 				VIM ONLINE
 			     https://usevim.online
