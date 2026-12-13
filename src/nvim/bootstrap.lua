@@ -545,13 +545,13 @@ vim.api.nvim_create_user_command('VimOnlineConfig', function()
     end
   end
   vim.api.nvim_echo({ {
-    'No config yet. Drop your .vimrc, init.vim, init.lua or nvim/ folder onto the editor, '
-      .. 'or create ~/.config/nvim/init.lua.',
+    'No config yet. :VimOnlineConfigImport imports the one you have, or create ~/.config/nvim/init.lua.',
   } }, true, {})
 end, { desc = 'Edit your Neovim/Vim config' })
 
 -- Commands that act on the browser.
 local commands = {
+  ConfigImport = 'Import your Neovim or Vim config from your computer (paste or drop it)',
   ConfigRemove = 'Remove your config (a backup is kept) and restart',
   ConfigUpdate = 'Download the config from GitHub again if it changed (on a /<owner>/<repo> page)',
   ConfigKeep = 'Make the config from GitHub your own (on a /<owner>/<repo> page)',

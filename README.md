@@ -29,9 +29,12 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
 
 ## Your config
 
-Drop your `.vimrc`, `init.vim`, `init.lua` or your whole `nvim/` (or `.vim/`) folder onto the editor
-and choose **Apply and restart**. Your previous config is kept as a `*.backup-<date>` copy.
-Windows configs work too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
+Click **Import** on the start screen (or run `:VimOnlineConfigImport`). The dialog gives you a
+terminal command for macOS, Windows or Linux that copies your config (the whole `~/.config/nvim`, or
+`~/.vimrc` and `~/.vim`) so you can paste it in, without hunting for hidden folders in a file picker.
+You can also drop your `init.lua`, `.vimrc` or config folder onto the dialog. Choose
+**Apply and restart**; your previous config is kept as a `*.backup-<date>` copy. Windows configs work
+too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
 
 - `:VimOnlineConfig` edits it; `:VimOnlineConfigRemove` removes it (with a backup).
 - If your config breaks startup, Vim Online offers **safe mode** (`?safe`): it starts without your
@@ -45,7 +48,7 @@ Plugins are downloaded from GitHub straight from your browser, with no git and n
 - **vim-plug and Vundle** are built in: `Plug`/`Plugin` lines, `:PlugInstall`, `:PlugUpdate`,
   `:PluginInstall` and the rest work as before. When you apply a config, its plugins are installed
   right away.
-- **Pathogen and `pack/`** plugins load from the `.vim` folder you drop in.
+- **Pathogen and `pack/`** plugins load from the `.vim` folder you import.
 - **Rate limit:** without a token, GitHub allows about 30 new plugins an hour. Set a token with
   `:VimOnlineGitHubToken` (it needs no permissions); it stays in your browser. Without one, plugins
   pinned in `lazy-lock.json` still install once the limit is used up; others may have to wait.

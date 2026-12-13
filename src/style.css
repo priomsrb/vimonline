@@ -593,6 +593,165 @@ body {
   border-radius: 4px;
 }
 
+/* The import dialog (src/config/import-ui.ts). */
+.import h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.import-drop {
+  padding: 16px;
+  border: 1.5px dashed #555;
+  border-radius: 8px;
+  text-align: center;
+  color: #bbb;
+}
+
+.import-drop.over {
+  border-color: #3b82f6;
+  background: rgb(37 99 235 / 12%);
+}
+
+.dialog .import-drop button {
+  margin-left: 2px;
+}
+
+.import-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.import-segmented {
+  display: inline-flex;
+}
+
+.dialog .import-segmented button {
+  padding: 3px 10px;
+  border-radius: 0;
+  font-size: 13px;
+}
+
+.dialog .import-segmented button + button {
+  border-left: none;
+}
+
+.dialog .import-segmented button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.dialog .import-segmented button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+.dialog .import-segmented button[aria-pressed="true"] {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.import-cmd-label {
+  margin: 6px 0 3px;
+  color: #bbb;
+  font-size: 13px;
+}
+
+.import-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.import-cmd code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: #1a1a1a;
+  color: #cfcfcf;
+  font: 12.5px/1.45 "Cascadia Mono", Consolas, Menlo, monospace;
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.dialog .import-copy {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.import-note {
+  margin: 4px 0 0;
+  color: #999;
+  font-size: 12.5px;
+}
+
+.import-paste {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 12px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #1a1a1a;
+  color: #ddd;
+  font: 12.5px/1.45 "Cascadia Mono", Consolas, Menlo, monospace;
+  resize: vertical;
+  white-space: pre;
+}
+
+.import-paste:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: -1px;
+}
+
+.import-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgb(34 197 94 / 12%);
+  border: 1px solid rgb(34 197 94 / 40%);
+}
+
+.import-kind-row {
+  display: block;
+  margin: 0 0 6px;
+  color: #bbb;
+  font-size: 13px;
+}
+
+.import-kind {
+  margin-left: 4px;
+  padding: 2px 4px;
+  font: inherit;
+  color: #eee;
+  background: #3a3a3a;
+  border: 1px solid #555;
+  border-radius: 4px;
+}
+
+.import-error {
+  min-height: 0;
+  color: #f28b82;
+}
+
+.import-error:empty,
+.import [hidden] {
+  display: none !important;
+}
+
+.dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .dialog a {
   color: #8ab4f8;
 }

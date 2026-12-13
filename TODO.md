@@ -214,12 +214,18 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimonline/` (so 
 
 ## Phase 5 — Config (`.vimrc` / `init.lua`)
 
-Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch in `config-ui.ts`).
+Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch in `config-ui.ts`,
+the import dialog in `import-ui.ts` / `import.ts`).
 
-- [x] Detect a single dropped `.vimrc`/`_vimrc`/`vimrc`, `init.vim`, `init.lua`, or a config folder
-  (top-level `init.lua`/`init.vim` → Neovim folder; top-level `vimrc` → `.vim` folder). Folders are only
-  read in full if their top level looks like a config, so dropping a project stays fast
-- [x] Dialog with preview, detected plugin manager(s), what gets backed up: Apply and restart / Just open / Cancel
+- [x] Import dialog (`:VimOnlineConfigImport`, "Import" on the start screen): terminal commands per OS
+  (macOS/Windows/Linux, detected) and editor (Neovim/Vim) copy either the whole config folder as a
+  base64 `.tar.gz` (shown as a summary) or just `init.lua`/`.vimrc` as text (shown, Lua/Vim script
+  guessed); paste anywhere in the dialog. Dropping or choosing a file, folder or `.tar.gz` works too.
+  Folders and archives go through `chooseConfig` (same shapes as GitHub repos)
+  - [ ] Try the Windows (PowerShell) commands on a real Windows machine
+  - [ ] Maybe a WSL tab (Neovim inside WSL: Linux paths, `clip.exe` for the clipboard)
+- [x] Config files dropped onto the editor open as ordinary files (no more apply dialog there)
+- [x] Dialog with preview, detected plugin manager(s), what gets backed up: Apply and restart / Cancel
 - [x] Install: Neovim configs → `~/.config/nvim/`; Vim configs → `~/.vimrc` or `~/.vim/` plus a generated
   `init.vim` shim (`:h nvim-from-vim`: runtimepath/packpath + `source`). Whatever is replaced is moved
   to `*.backup-<date>` first. Restart = save session, flush storage, reload (session comes back)

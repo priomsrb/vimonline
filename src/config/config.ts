@@ -1,4 +1,4 @@
-// Recognising a dropped Vim/Neovim config and installing it as the user's config.
+// Recognising a Vim/Neovim config and installing it as the user's config.
 //
 // Neovim reads ~/.config/nvim/init.lua or init.vim. A Vim config (.vimrc, or a .vim folder) is
 // installed where Vim keeps it and loaded through a small init.vim, as `:h nvim-from-vim` suggests.
@@ -14,14 +14,14 @@ import { writeIntoNvim } from '../files/inject';
 export type ConfigKind = 'vimrc' | 'init.vim' | 'init.lua' | 'nvim-folder' | 'vim-folder' | 'vim-home';
 
 export interface ConfigFile {
-  /** Path relative to the dropped folder (or just the file name). */
+  /** Path relative to the config folder (or just the file name). */
   rel: string;
   data: Uint8Array;
 }
 
 export interface ConfigCandidate {
   kind: ConfigKind;
-  /** What was dropped, e.g. ".vimrc" or "nvim/". */
+  /** Where it came from, e.g. ".vimrc", "nvim/" or "github.com/<owner>/<repo>". */
   name: string;
   files: ConfigFile[];
   /** The file Neovim (or the shim) loads first. */
@@ -39,21 +39,9 @@ const FILE_KINDS: [RegExp, ConfigKind][] = [
   [/^init\.lua$/i, 'init.lua'],
 ];
 
-/** Is a dropped file a config? */
+/** Is a file a config, by its name? */
 export function configKindOfFile(name: string): ConfigKind | null {
   return FILE_KINDS.find(([re]) => re.test(name))?.[1] ?? null;
-}
-
-/** Is a dropped folder a config folder? `rels` are its file paths relative to the folder. */
-export function configKindOfFolder(name: string, rels: string[]): { kind: ConfigKind; main: string } | null {
-  const top = new Map(rels.filter((r) => !r.includes('/')).map((r) => [r.toLowerCase(), r]));
-  const nvimMain = top.get('init.lua') ?? top.get('init.vim');
-  if (nvimMain) return { kind: 'nvim-folder', main: nvimMain };
-  const vimMain = top.get('vimrc') ?? top.get('.vimrc') ?? top.get('_vimrc');
-  if (vimMain || /^(\.vim|vimfiles)$/i.test(name)) {
-    return vimMain ? { kind: 'vim-folder', main: vimMain } : null;
-  }
-  return null;
 }
 
 export const KIND_LABEL: Record<ConfigKind, string> = {
@@ -160,7 +148,9 @@ export function configEntries(c: ConfigCandidate): PreloadEntry[] {
 export async function existingConfig(nvim: NvimClient, c: ConfigCandidate): Promise<string[]> {
   const { replaces } = layout(c);
   return nvim.lua<string[]>(
-    "return vim.tbl_filter(function(p) return vim.uv.fs_stat(p) ~= nil end, ...)",
+    // An empty folder isn't a config (a new profile has an empty ~/.config/nvim).
+    "return vim.tbl_filter(function(p) local s = vim.uv.fs_stat(p) " +
+      "return s ~= nil and (s.type ~= 'directory' or #vim.fn.readdir(p) > 0) end, ...)",
     [replaces],
   );
 }

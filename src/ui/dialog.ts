@@ -6,6 +6,8 @@ export interface DialogButton<T> {
   primary?: boolean;
   /** Runs inside the click itself, before the dialog closes: for what needs a user gesture (file pickers). */
   action?: () => void;
+  /** Gets the button once it exists (to enable or disable it). */
+  ref?: (button: HTMLButtonElement) => void;
 }
 
 export interface DialogOptions<T> {
@@ -50,6 +52,7 @@ export function showDialog<T>(opts: DialogOptions<T>): Promise<T> {
       btn.textContent = b.label;
       if (b.primary) { btn.classList.add('primary'); primary = btn; }
       btn.addEventListener('click', () => { b.action?.(); close(b.value); });
+      b.ref?.(btn);
       bar.append(btn);
     }
     box.append(bar);
@@ -61,7 +64,8 @@ export function showDialog<T>(opts: DialogOptions<T>): Promise<T> {
       if (e.key === 'Enter' && e.target instanceof HTMLInputElement && primary) { e.preventDefault(); primary.click(); }
       // Keep Tab inside the dialog.
       if (e.key === 'Tab') {
-        const items = [...box.querySelectorAll<HTMLElement>('input, button')];
+        const items = [...box.querySelectorAll<HTMLElement>('input, textarea, select, button, a[href]')]
+          .filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null);
         const i = items.indexOf(document.activeElement as HTMLElement);
         const next = items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length];
         e.preventDefault();

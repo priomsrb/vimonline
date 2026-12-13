@@ -47,7 +47,12 @@ local function content()
   blank()
   heading('Getting started')
   note('Drop files or folders here to open them.')
-  note('Drop your init.lua or .vimrc to use your config.')
+  -- Starts with a 'Normal' chunk so a narrow screen doesn't rewrap it as a note (losing the link).
+  rows[#rows + 1] = {
+    { '  ', 'Normal' },
+    { 'Import', 'Underlined', cmd = 'VimOnlineConfigImport' },
+    { ' your existing config.', 'Comment' },
+  }
   if opts.site then note('Try someone\'s config from GitHub: ' .. opts.site .. '<owner>/<repo>') end
   note('Files in ~ are saved in this browser; files opened from disk are written back.')
   blank()

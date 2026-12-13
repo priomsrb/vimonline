@@ -12,7 +12,7 @@ import { formatBytes, isQuotaError, keepStorage, storageNearlyFull } from './sto
 import { loadLastScreen } from './storage/last-screen';
 import { clearAllStorage } from './storage/clear-all';
 import { showDialog } from './ui/dialog';
-import { askToApplyConfig, confirmRemoveConfig, watchStartup } from './config/config-ui';
+import { askToApplyConfig, confirmRemoveConfig, importConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
 import { Progress, type ProgressTask } from './ui/progress';
@@ -398,6 +398,7 @@ async function boot(): Promise<void> {
         case 'saveas': run(files.saveAs()); break;
         case 'download': run(files.download()); break;
         case 'reconnect': run(files.reconnect()); break;
+        case 'configimport': run(importOwnConfig()); break;
         case 'configremove': run(confirmRemoveConfig(editor, () => restart())); break;
         case 'configupdate': run(updateConfigFromGitHub()); break;
         case 'configkeep': run(keepConfigFromGitHub()); break;
@@ -407,6 +408,19 @@ async function boot(): Promise<void> {
       }
     },
   });
+  const importOwnConfig = async () => {
+    if (profileRepo) {
+      editor.message(
+        'This page runs a config from GitHub. To import your own, open ' +
+          `${location.origin}${import.meta.env.BASE_URL}.`,
+      );
+      return;
+    }
+    await importConfig(editor, () => {
+      installPluginsAfterRestart();
+      return restart();
+    });
+  };
   const notTrying = () => editor.message(
     'This page runs your own config. To try one from GitHub, open ' +
       `${location.origin}${import.meta.env.BASE_URL}<owner>/<repo>.`,
@@ -476,10 +490,6 @@ async function boot(): Promise<void> {
   editor.onCtrlWKept = () => { if (!hint.visible) showKeysHint(editor, hint, true); };
   files = new FileManager(editor.nvim, links, (text, error) => editor.message(text, error));
   files.setPending(pendingLinks);
-  files.onConfigCandidate = (c) => askToApplyConfig(editor, c, () => {
-    installPluginsAfterRestart();
-    return restart();
-  });
   plugins = new PluginService(editor.nvim, progress,(text, error) => editor.message(text, error));
   const missingPlugins = watchMissingPlugins(editor, plugins, hint, () => restart());
 
@@ -677,7 +687,7 @@ async function boot(): Promise<void> {
       void askToApplyConfig(editor, c, () => {
         installPluginsAfterRestart();
         return restart();
-      }, { openButton: false });
+      });
     } else {
       editor.message(`Couldn't find the config from ${keepFrom} any more.`, true);
     }

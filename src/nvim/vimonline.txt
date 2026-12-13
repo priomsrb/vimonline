@@ -36,7 +36,7 @@ linked to it (Chrome and Edge), so |:w| writes them back.
 Quick start:
 - Drop files or folders onto the editor to open them, or use
   |:VimOnlineOpen| and |:VimOnlineOpenFolder|.
-- Drop your init.lua, .vimrc or nvim/ folder to use your config
+- |:VimOnlineConfigImport| brings over the config you already have
   (|vimonline-config|).
 - Press <F11> for fullscreen, where every key reaches Neovim
   (|vimonline-keys|).
@@ -73,6 +73,11 @@ Config ~
 							*:VimOnlineConfig*
 :VimOnlineConfig	Edit the config Neovim loads (init.lua, init.vim, or
 			the .vimrc an init.vim made by Vim Online sources).
+
+							*:VimOnlineConfigImport*
+:VimOnlineConfigImport
+			Import your Neovim or Vim config from your computer:
+			paste it or drop it (|vimonline-config|).
 
 							*:VimOnlineConfigRemove*
 :VimOnlineConfigRemove
@@ -353,11 +358,20 @@ symbols phone keyboards hide. Tap Ctrl and the next key gets Ctrl (Ctrl, w is
 ==============================================================================
 10. Your config						*vimonline-config*
 
-Drop your .vimrc, init.vim, init.lua or your whole nvim/ (or .vim/) folder onto
-the editor and choose "Apply and restart". Your previous config is kept as a
-*.backup-<date> copy. Windows configs work too (_vimrc, vimfiles/); their CRLF
-line endings are converted to LF. When you apply a config, its plugins are
-installed right away.
+|:VimOnlineConfigImport| (or "Import" on the start screen) opens a dialog for
+bringing over the config you have:
+- Copy it from a terminal: the dialog shows a command for macOS, Windows or
+  Linux, for Neovim (~/.config/nvim) or Vim (~/.vimrc and ~/.vim). One copies
+  your whole config folder (as a .tar.gz, base64-encoded), the other just
+  init.lua or .vimrc as text. Paste it into the dialog.
+- Or drop your init.lua, .vimrc, config folder or a .tar.gz of it onto the
+  dialog, or choose the file.
+Then choose "Apply and restart". Your previous config is kept as a
+*.backup-<date> copy. Windows configs work too (_vimrc, vimfiles/); their
+CRLF line endings are converted to LF. When you apply a config, its plugins
+are installed right away.
+
+Dropping a config file onto the editor itself just opens it, like any file.
 
 A Vim config (.vimrc, .vim/) is loaded through an init.vim that sources it,
 with ~/.vim added to 'runtimepath'. |:VimOnlineConfig| opens the file you
@@ -389,7 +403,7 @@ no server in between.
   stands in for git.
 - vim-plug and Vundle are built in: Plug and Plugin lines, :PlugInstall,
   :PlugUpdate, :PluginInstall and the rest work as before.
-- Pathogen and |packages| (pack/) load from the .vim folder you drop in.
+- Pathogen and |packages| (pack/) load from the .vim folder you import.
 - fd and rg are built in (in Lua), so file and text pickers (snacks.nvim,
   telescope) and grug-far's search and replace work.
 

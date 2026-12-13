@@ -1,8 +1,9 @@
-// User-facing flows around the config: confirming a dropped config, removing it, and noticing
+// User-facing flows around the config: importing and confirming a config, removing it, and noticing
 // a config that breaks startup (so the user can get back in with safe mode).
 
 import type { Editor } from '../editor';
 import { preview, showDialog } from '../ui/dialog';
+import { askForConfig } from './import-ui';
 import {
   KIND_LABEL, applyConfig, detectPluginManagers, existingConfig, removeConfig, type ConfigCandidate,
 } from './config';
@@ -17,8 +18,7 @@ export async function askToApplyConfig(
   editor: Editor,
   c: ConfigCandidate,
   restart: () => Promise<void>,
-  opts: { openButton?: boolean } = {},
-): Promise<'apply' | 'open' | 'cancel'> {
+): Promise<'apply' | 'cancel'> {
   const existing = await existingConfig(editor.nvim, c).catch(() => []);
   const managers = detectPluginManagers(c);
   const body: (string | Node)[] = [
@@ -37,12 +37,11 @@ export async function askToApplyConfig(
       '. Your open files and unsaved changes come back.',
   );
 
-  const choice = await showDialog<'apply' | 'open' | 'cancel'>({
+  const choice = await showDialog<'apply' | 'cancel'>({
     title: 'Use this as your Neovim config?',
     body,
     buttons: [
       { label: 'Cancel', value: 'cancel' },
-      ...(opts.openButton === false ? [] : [{ label: 'Just open the file', value: 'open' as const }]),
       { label: 'Apply and restart', value: 'apply', primary: true },
     ],
     cancelValue: 'cancel',
@@ -55,6 +54,13 @@ export async function askToApplyConfig(
     editor.focus();
   }
   return choice;
+}
+
+/** The import dialog, then the usual confirmation. */
+export async function importConfig(editor: Editor, restart: () => Promise<void>): Promise<void> {
+  const c = await askForConfig();
+  if (!c) { editor.focus(); return; }
+  await askToApplyConfig(editor, c, restart);
 }
 
 export async function confirmRemoveConfig(editor: Editor, restart: () => Promise<void>): Promise<void> {

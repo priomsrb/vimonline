@@ -10,9 +10,7 @@ import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
 import { DiskLinks, diskAccessSupported, type DiskLink } from '../storage/disk-links';
 import { writeIntoNvim } from './inject';
-import { readEntryTree, readHandleTree } from './read-tree';
 import { showDialog } from '../ui/dialog';
-import { configKindOfFile, configKindOfFolder, type ConfigCandidate } from '../config/config';
 
 export const BROWSER_FILES_DIR = '/home/user/files';
 
@@ -75,8 +73,6 @@ export class FileManager {
   /** Disk links whose permission must be re-granted after a reload. */
   private pending: DiskLink[] = [];
   onPendingChange: (count: number) => void = () => {};
-  /** A config was dropped: apply it (and restart), open it as a normal file, or do nothing. */
-  onConfigCandidate?: (c: ConfigCandidate) => Promise<'apply' | 'open' | 'cancel'>;
 
   constructor(
     private readonly nvim: NvimClient,
@@ -126,20 +122,6 @@ export class FileManager {
     const entries = items.map((i) => i.webkitGetAsEntry?.() ?? null);
     const files = items.map((i) => i.getAsFile());
     void (async () => {
-      // A single dropped .vimrc / init.lua / config folder: offer to use it as the config.
-      if (items.length === 1 && this.onConfigCandidate) {
-        try {
-          const handle = (await handles[0]) as DroppedHandle | null;
-          const candidate = await configCandidate(handle, entries[0], files[0]);
-          if (candidate) {
-            const choice = await this.onConfigCandidate(candidate);
-            if (choice !== 'open') return; // applied (the page reloads) or cancelled
-          }
-        } catch (e) {
-          this.message(`Could not read the dropped config: ${errorText(e)}`, true);
-          return;
-        }
-      }
       const opened: string[] = [];
       for (let i = 0; i < items.length; i++) {
         try {
@@ -310,55 +292,6 @@ export class FileManager {
       const what = copies.length === 1 ? `${copies[0].split('/').pop()} is a copy` : `${copies.length} items are copies`;
       this.message(`${what} in the browser: :w won't change the original. :VimOnlineDownload saves it to your computer.`);
     }
-  }
-}
-
-/** If a dropped item is a Vim/Neovim config (file or folder), read it. */
-async function configCandidate(
-  handle: DroppedHandle | null,
-  entry: FileSystemEntry | null,
-  file: File | null,
-): Promise<ConfigCandidate | null> {
-  const name = handle?.name ?? entry?.name ?? file?.name ?? '';
-  const isDir = handle ? handle.kind === 'directory' : !!entry?.isDirectory;
-  if (!isDir) {
-    const kind = configKindOfFile(name);
-    if (!kind) return null;
-    const data = handle
-      ? new Uint8Array(await (await (handle as FileSystemFileHandle).getFile()).arrayBuffer())
-      : new Uint8Array(await file!.arrayBuffer());
-    const main = { rel: name, data };
-    return { kind, name, files: [main], main };
-  }
-  // Only read the folder if its top level looks like a config, so dropping a project stays fast.
-  const top = handle
-    ? await topLevelNames(handle as FileSystemDirectoryHandle)
-    : await topLevelEntryNames(entry as FileSystemDirectoryEntry);
-  if (!configKindOfFolder(name, top)) return null;
-  const files = handle
-    ? await readHandleTree(handle as FileSystemDirectoryHandle)
-    : await readEntryTree(entry as FileSystemDirectoryEntry);
-  const found = configKindOfFolder(name, files.map((f) => f.rel));
-  const main = found && files.find((f) => f.rel === found.main);
-  if (!found || !main) return null;
-  return { kind: found.kind, name: name + '/', files, main };
-}
-
-async function topLevelNames(dir: FileSystemDirectoryHandle): Promise<string[]> {
-  const names: string[] = [];
-  for await (const e of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
-    if (e.kind === 'file') names.push(e.name);
-  }
-  return names;
-}
-
-async function topLevelEntryNames(dir: FileSystemDirectoryEntry): Promise<string[]> {
-  const reader = dir.createReader();
-  const names: string[] = [];
-  for (;;) {
-    const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
-    if (!batch.length) return names;
-    for (const e of batch) if (e.isFile) names.push(e.name);
   }
 }
 
