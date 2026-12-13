@@ -217,12 +217,13 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimonline/` (so 
 Code: `src/config/` (detection + install in `config.ts`, dialogs + startup watch in `config-ui.ts`,
 the import dialog in `import-ui.ts` / `import.ts`).
 
-- [x] Import dialog (`:VimOnlineConfigImport`, "Import" on the start screen): terminal commands per OS
-  (macOS/Windows/Linux, detected) and editor (Neovim/Vim) copy either the whole config folder as a
-  base64 `.tar.gz` (shown as a summary) or just `init.lua`/`.vimrc` as text (shown, Lua/Vim script
-  guessed); paste anywhere in the dialog. Dropping or choosing a file, folder or `.tar.gz` works too.
+- [x] Import dialog (`:VimOnlineConfigImport`, "Import" on the start screen), two steps: (1) one
+  terminal command for the detected OS (links to the others) copies `~/.config/nvim`, `~/.vimrc` and
+  `~/.vim`, whichever exist, as a base64 `.tar.gz`; (2) paste anywhere in the dialog, which goes
+  straight to the confirmation (Neovim's config preferred). Pasted text of one file is shown with a
+  Lua/Vim script choice and Continue. Dropping or choosing a file, folder or `.tar.gz` works too.
   Folders and archives go through `chooseConfig` (same shapes as GitHub repos)
-  - [ ] Try the Windows (PowerShell) commands on a real Windows machine
+  - [ ] Try the Windows (PowerShell) command on a real Windows machine
   - [ ] Maybe a WSL tab (Neovim inside WSL: Linux paths, `clip.exe` for the clipboard)
 - [x] Config files dropped onto the editor open as ordinary files (no more apply dialog there)
 - [x] Dialog with preview, detected plugin manager(s), what gets backed up: Apply and restart / Cancel
@@ -255,6 +256,31 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - [ ] Startup watchdog says "hasn't finished starting" while a `confirm()` prompt waits (vim.pack's
   "Proceed? [Y]es, (N)o" in kickstart.nvim); it only knows about "Press ENTER"
 - [ ] Vim-only options (`ttymouse`, `ttyfast`…) show errors; consider silencing the common ones in the shim
+- [ ] Configs to test against (open as `<host>/<owner>/<repo>`; stars and activity checked 2026-12-13)
+  - Automated tests (`tests/lazyvim`-style) for one config per code path:
+    - [x] `LazyVim/starter`: lazy.nvim, snacks, noice, flash, blink.cmp, mason (already `tests/lazyvim`)
+    - [ ] `nvim-lua/kickstart.nvim`: vim.pack's confirm prompt, telescope (`rg`/`fd`), LSP + mason
+    - [ ] `NvChad/starter`: base46 theme compiling (writes bytecode cache files), `v2.5` branch-vs-tag
+    - [ ] `AstroNvim/template`: AstroCore/AstroLSP, heirline, resession, `version = "^5"` semver ranges
+    - [ ] `nvim-mini/MiniMax/tree/main/configs/nvim-0.12`: all mini.nvim, `vim.pack` (runs git), `/tree/` URLs
+  - Manual pass (different machinery or plugin-specific breakage):
+    - [ ] `dam9000/kickstart-modular.nvim`: kickstart split into `lua/` modules
+    - [ ] `ayamir/nvimdots`: very heavy, `jit`/ffi use, Python-dependent bits
+    - [ ] `jdhao/nvim-config`: mixed Vimscript + Lua, version checks, external tools
+    - [ ] `ThePrimeagen/init.lua`: small popular personal config, quick smoke test
+    - [ ] `CosmicNvim/CosmicNvim`: small LSP-centred distro
+    - [ ] `NormalNvim/NormalNvim`: AstroNvim-derived, heavy `jobstart`/`vim.system` (compiler, test runners)
+    - [ ] `ecosse3/nvim`: web-dev focused, many plugins
+    - [ ] `folke/dot`: `nvim/` inside a dotfiles repo
+    - [ ] `LunarVim/LunarVim`: unmaintained, installer-based; should fail clearly
+  - Vim configs (vim-plug/Vundle shim, `.vimrc` paths, error messages):
+    - [ ] `amix/vimrc`: installer-based (see dotfiles detection in Phase 6)
+    - [ ] `spf13/spf13-vim`: Vundle + `.vimrc.bundles` siblings
+    - [ ] `thoughtbot/dotfiles`: `vimrc.bundles` sibling detection
+    - [ ] `rafi/vim-config`: works in both Vim and Neovim, layered lazy.nvim config
+    - [ ] `wsdjeg/SpaceVim` (archived): jsDelivr's 50 MB limit should be reported clearly
+  - Skipped: `doom-neovim/doom-nvim` (archived), `LunarVim/Neovim-from-scratch` and
+    `cpow/neovim-for-newbs` (stale tutorials)
 
 ## Phase 6 — Plugins (no proxy, no backend)
 

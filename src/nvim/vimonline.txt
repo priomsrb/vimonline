@@ -360,10 +360,11 @@ symbols phone keyboards hide. Tap Ctrl and the next key gets Ctrl (Ctrl, w is
 
 |:VimOnlineConfigImport| (or "Import" on the start screen) opens a dialog for
 bringing over the config you have:
-- Copy it from a terminal: the dialog shows a command for macOS, Windows or
-  Linux, for Neovim (~/.config/nvim) or Vim (~/.vimrc and ~/.vim). One copies
-  your whole config folder (as a .tar.gz, base64-encoded), the other just
-  init.lua or .vimrc as text. Paste it into the dialog.
+- Copy it from a terminal: the dialog shows a command (for macOS, Windows or
+  Linux) that copies your config to the clipboard as a base64-encoded
+  .tar.gz: ~/.config/nvim if you have it, else ~/.vimrc and ~/.vim. Paste it
+  into the dialog.
+- Or paste the text of your init.lua or .vimrc, and say which it is.
 - Or drop your init.lua, .vimrc, config folder or a .tar.gz of it onto the
   dialog, or choose the file.
 Then choose "Apply and restart". Your previous config is kept as a

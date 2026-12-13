@@ -29,11 +29,11 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
 
 ## Your config
 
-Click **Import** on the start screen (or run `:VimOnlineConfigImport`). The dialog gives you a
-terminal command for macOS, Windows or Linux that copies your config (the whole `~/.config/nvim`, or
-`~/.vimrc` and `~/.vim`) so you can paste it in, without hunting for hidden folders in a file picker.
-You can also drop your `init.lua`, `.vimrc` or config folder onto the dialog. Choose
-**Apply and restart**; your previous config is kept as a `*.backup-<date>` copy. Windows configs work
+Click **Import** on the start screen (or run `:VimOnlineConfigImport`). The dialog gives you one
+terminal command (for macOS, Windows or Linux) that copies your config to the clipboard: the whole
+`~/.config/nvim`, or `~/.vimrc` and `~/.vim` if that's what you have. Paste it into the dialog; no
+hunting for hidden folders in a file picker. You can also paste a single file's text, or drop your
+`init.lua`, `.vimrc` or config folder onto the dialog. Choose **Apply and restart**; your previous config is kept as a `*.backup-<date>` copy. Windows configs work
 too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
 
 - `:VimOnlineConfig` edits it; `:VimOnlineConfigRemove` removes it (with a backup).

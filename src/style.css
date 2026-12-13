@@ -594,68 +594,37 @@ body {
 }
 
 /* The import dialog (src/config/import-ui.ts). */
-.import h3 {
-  margin: 16px 0 8px;
-  font-size: 14px;
+.import-step {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.import-step-n {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(37 99 235 / 25%);
+  color: #93b4f8;
+  font-size: 12.5px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.import-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-step-title {
+  margin: 1px 0 4px;
   font-weight: 600;
 }
 
-.import-drop {
-  padding: 16px;
-  border: 1.5px dashed #555;
-  border-radius: 8px;
-  text-align: center;
+.dialog p.import-step-text {
+  margin: 0 0 8px;
   color: #bbb;
-}
-
-.import-drop.over {
-  border-color: #3b82f6;
-  background: rgb(37 99 235 / 12%);
-}
-
-.dialog .import-drop button {
-  margin-left: 2px;
-}
-
-.import-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 10px;
-}
-
-.import-segmented {
-  display: inline-flex;
-}
-
-.dialog .import-segmented button {
-  padding: 3px 10px;
-  border-radius: 0;
-  font-size: 13px;
-}
-
-.dialog .import-segmented button + button {
-  border-left: none;
-}
-
-.dialog .import-segmented button:first-child {
-  border-radius: 5px 0 0 5px;
-}
-
-.dialog .import-segmented button:last-child {
-  border-radius: 0 5px 5px 0;
-}
-
-.dialog .import-segmented button[aria-pressed="true"] {
-  background: #2563eb;
-  border-color: #3b82f6;
-  color: #fff;
-}
-
-.import-cmd-label {
-  margin: 6px 0 3px;
-  color: #bbb;
-  font-size: 13px;
 }
 
 .import-cmd {
@@ -682,42 +651,65 @@ body {
   font-size: 13px;
 }
 
-.import-note {
-  margin: 4px 0 0;
+.dialog p.import-note {
+  margin: 6px 0 0;
   color: #999;
   font-size: 12.5px;
+}
+
+.dialog p.import-footer {
+  margin-top: 4px;
+}
+
+.dialog button.import-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #8ab4f8;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog button.import-link:hover {
+  text-decoration: underline;
 }
 
 .import-paste {
   display: block;
   width: 100%;
   box-sizing: border-box;
-  margin: 12px 0 6px;
-  padding: 8px 10px;
-  border: 1px solid #555;
-  border-radius: 6px;
+  margin: 2px 0 6px;
+  padding: 14px 10px;
+  border: 1.5px dashed #555;
+  border-radius: 8px;
   background: #1a1a1a;
   color: #ddd;
   font: 12.5px/1.45 "Cascadia Mono", Consolas, Menlo, monospace;
-  resize: vertical;
+  resize: none;
   white-space: pre;
 }
 
-.import-paste:focus {
-  outline: 2px solid #3b82f6;
-  outline-offset: -1px;
+.import-paste:placeholder-shown {
+  text-align: center;
+  font-family: inherit;
+  font-size: 14px;
 }
 
-.import-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 12px 0 6px;
+.import-paste.filled {
+  height: 12em;
   padding: 8px 10px;
-  border-radius: 6px;
-  background: rgb(34 197 94 / 12%);
-  border: 1px solid rgb(34 197 94 / 40%);
+  border-style: solid;
+  resize: vertical;
+}
+
+.import-paste:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+.import-paste.over {
+  border-color: #3b82f6;
+  background: rgb(37 99 235 / 12%);
 }
 
 .import-kind-row {
@@ -743,7 +735,8 @@ body {
 }
 
 .import-error:empty,
-.import [hidden] {
+.import [hidden],
+.dialog-actions button[hidden] {
   display: none !important;
 }
 

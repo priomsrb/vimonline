@@ -1,18 +1,20 @@
-// The "Import your config" dialog (:VimOnlineConfigImport, the start screen's Import link): drop
-// or choose the config, or copy it with a terminal command and paste it. Finding ~/.config/nvim in
-// a file picker means knowing where it is and showing hidden folders; a terminal knows already.
+// The "Import your config" dialog (:VimOnlineConfigImport, the start screen's Import link), in two
+// steps: run a terminal command that copies the config to the clipboard, then paste it. Finding
+// ~/.config/nvim in a file picker means knowing where it is and showing hidden folders; a terminal
+// knows already. Choosing or dropping a file still works.
 //
-// The folder commands copy a base64 .tar.gz (`isArchiveText`), so a config split over lua/ modules
-// comes over whole; the single-file ones copy plain text, which the dialog shows to check.
+// The command copies a base64 .tar.gz (`isArchiveText`) of whichever of the Neovim and Vim config
+// paths exist, so a config split over lua/ modules comes over whole and nobody has to say which
+// editor they use. That, or a dropped folder or archive, goes straight to the confirmation; pasted
+// text of a single file is shown to check, with a Lua / Vim script choice, and a Continue button.
 
 import type { ConfigCandidate } from './config';
-import { KIND_LABEL } from './config';
 import {
   ImportError, candidateFromArchiveText, candidateFromText, guessTextKind, isArchiveText, readDroppedFile,
   readDroppedFolder, type Dropped, type TextKind,
 } from './import';
 import { showDialog } from '../ui/dialog';
-import { FLAVOR_LABEL, OS_LABEL, copyCommands, detectOs, type Flavor } from './copy-commands';
+import { OS_LABEL, copyCommand, detectOs, type Os } from './copy-commands';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (string | Node)[]
@@ -22,38 +24,18 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-/** A row of toggle buttons; calls `onPick` with the chosen value. */
-function segmented<T extends string>(label: string, options: Record<T, string>, value: T, onPick: (v: T) => void): HTMLElement {
-  const group = el('div', { className: 'import-segmented' });
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', label);
-  const buttons = (Object.keys(options) as T[]).map((v) => {
-    const b = el('button', { type: 'button', textContent: options[v] });
-    b.dataset.value = v;
-    b.addEventListener('click', () => {
-      for (const o of buttons) o.setAttribute('aria-pressed', String(o === b));
-      onPick(v);
-    });
-    b.setAttribute('aria-pressed', String(v === value));
-    return b;
-  });
-  group.append(...buttons);
-  return group;
+/** A numbered step. */
+function step(n: number, title: string, ...content: Node[]): HTMLElement {
+  return el('div', { className: 'import-step' },
+    el('div', { className: 'import-step-n', textContent: String(n) }),
+    el('div', { className: 'import-step-body' }, el('div', { className: 'import-step-title', textContent: title }), ...content));
 }
 
-/** A command with a Copy button. */
-function commandBlock(): { root: HTMLElement; label: HTMLElement; set(cmd: string): void } {
-  const label = el('div', { className: 'import-cmd-label' });
-  const code = el('code');
-  const copy = el('button', { type: 'button', textContent: 'Copy', className: 'import-copy' });
-  copy.addEventListener('click', () => {
-    void navigator.clipboard.writeText(code.textContent ?? '').then(
-      () => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); },
-      () => { getSelection()?.selectAllChildren(code); },
-    );
-  });
-  const root = el('div', {}, label, el('div', { className: 'import-cmd' }, code, copy));
-  return { root, label, set: (cmd) => { code.textContent = cmd; } };
+/** A link-looking button. */
+function linkButton(text: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', { type: 'button', className: 'import-link', textContent: text });
+  b.addEventListener('click', onClick);
+  return b;
 }
 
 type HandleItem = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> };
@@ -63,41 +45,41 @@ type HandleItem = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSys
  * the dialog; dropping works anywhere over it.
  */
 export async function askForConfig(): Promise<ConfigCandidate | null> {
-  let os = detectOs();
-  let flavor: Flavor = 'nvim';
-  /** A folder or archive: shown as a summary instead of the text box. */
+  let os: Os = detectOs();
+  /** A folder or archive: once there is one, the dialog closes with it. */
   let archive: ConfigCandidate | null = null;
   /** The user picked Lua or Vim script themself: stop guessing. */
   let kindChosen = false;
   let continueBtn: HTMLButtonElement | undefined;
 
-  const folderCmd = commandBlock();
-  const fileCmd = commandBlock();
-  const linuxNote = el('p', {
-    className: 'import-note',
-    textContent: 'These need wl-copy (Wayland) or xclip (X11).',
+  // Step 1: the command, for this OS; links to the others.
+  const code = el('code');
+  const copy = el('button', { type: 'button', textContent: 'Copy', className: 'import-copy' });
+  copy.addEventListener('click', () => {
+    void navigator.clipboard.writeText(code.textContent ?? '').then(
+      () => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); },
+      () => { getSelection()?.selectAllChildren(code); },
+    );
   });
-  const showCommands = () => {
-    const c = copyCommands(os, flavor);
-    folderCmd.label.textContent = 'Your whole config (recommended):';
-    folderCmd.set(c.folder);
-    fileCmd.label.textContent = `Just your ${c.fileName}:`;
-    fileCmd.set(c.file);
+  const otherOs = el('p', { className: 'import-note' });
+  const linuxNote = el('p', { className: 'import-note', textContent: 'It needs wl-copy (Wayland) or xclip (X11).' });
+  const showCommand = () => {
+    code.textContent = copyCommand(os);
+    const others = (Object.keys(OS_LABEL) as Os[]).filter((o) => o !== os);
+    otherOs.replaceChildren(`Not on ${OS_LABEL[os]}? `,
+      ...others.flatMap((o, i) => [...(i ? [' · '] : []), linkButton(OS_LABEL[o], () => { os = o; showCommand(); })]));
     linuxNote.hidden = os !== 'linux';
   };
-  showCommands();
+  showCommand();
 
-  const chooser = el('input', { type: 'file', hidden: true });
-  const chooseBtn = el('button', { type: 'button', textContent: 'Choose a file…' });
-  chooseBtn.addEventListener('click', () => chooser.click());
-  const drop = el('div', { className: 'import-drop' },
-    el('span', { textContent: 'Drop your init.lua, .vimrc or config folder here, or ' }), chooseBtn);
-
+  // Step 2: where to paste. A text box, so phones can paste too; it grows once it holds text.
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const mac = /mac|iphone|ipad/i.test(navigator.platform);
   const paste = el('textarea', {
     className: 'import-paste',
-    placeholder: 'Paste the copied config here',
+    placeholder: coarse ? 'Tap and hold here, then Paste' : `Press ${mac ? '⌘V' : 'Ctrl+V'} to paste`,
     spellcheck: false,
-    rows: 8,
+    rows: 2,
   });
   paste.setAttribute('aria-label', 'Your config');
   paste.setAttribute('autocapitalize', 'off');
@@ -107,48 +89,44 @@ export async function askForConfig(): Promise<ConfigCandidate | null> {
     el('option', { value: 'vimrc', textContent: 'Vim script (.vimrc, init.vim)' }));
   kind.addEventListener('change', () => { kindChosen = true; });
   const kindRow = el('label', { className: 'import-kind-row' }, 'This is ', kind);
-  const summary = el('div', { className: 'import-summary' });
-  const summaryText = el('span');
-  const clear = el('button', { type: 'button', textContent: 'Clear' });
-  summary.append(summaryText, clear);
   const error = el('p', { className: 'import-error' });
   error.setAttribute('role', 'alert');
 
+  const chooser = el('input', { type: 'file', hidden: true });
+  const footer = el('p', { className: 'import-note import-footer' },
+    'Or ', linkButton('choose a file', () => chooser.click()),
+    ', or drop one here. Your config stays in this browser.');
+
   const update = () => {
-    summary.hidden = !archive;
-    paste.hidden = !!archive;
-    kindRow.hidden = !!archive || !paste.value.trim();
-    if (archive) {
-      const n = archive.files.length;
-      summaryText.textContent = `Found ${KIND_LABEL[archive.kind]}: ${n} ${n === 1 ? 'file' : 'files'}, starting with ${archive.main.rel}.`;
-    }
-    if (continueBtn) continueBtn.disabled = !archive && !paste.value.trim();
+    const text = !!paste.value.trim();
+    paste.classList.toggle('filled', text);
+    kindRow.hidden = !text;
+    if (continueBtn) continueBtn.hidden = !text;
   };
   const fail = (e: unknown) => {
     error.textContent = e instanceof ImportError ? e.message : `Couldn't read that: ${e instanceof Error ? e.message : e}`;
   };
+  const done = (c: ConfigCandidate) => { archive = c; continueBtn?.click(); };
   const setText = (text: string, guess?: TextKind) => {
-    archive = null;
     paste.value = text;
-    if (!kindChosen) kind.value = guess ?? guessTextKind(text, flavor === 'vim' ? 'vimrc' : 'init.lua');
+    if (!kindChosen) kind.value = guess ?? guessTextKind(text);
     update();
   };
   const setArchiveText = (text: string) => {
     error.textContent = 'Unpacking…';
-    void candidateFromArchiveText(text).then((c) => { archive = c; error.textContent = ''; update(); }, fail);
+    void candidateFromArchiveText(text).then(done, fail);
   };
   const took = (d: Dropped) => {
     error.textContent = '';
-    if (d.type === 'config') { archive = d.candidate; update(); return; }
+    if (d.type === 'config') { done(d.candidate); return; }
     if (d.named) kindChosen = false;
     setText(d.text, d.kind);
   };
-  clear.addEventListener('click', () => { archive = null; error.textContent = ''; update(); paste.focus(); });
 
   paste.addEventListener('input', () => {
-    if (isArchiveText(paste.value)) { const t = paste.value; paste.value = ''; setArchiveText(t); return; }
+    if (isArchiveText(paste.value)) { const t = paste.value; paste.value = ''; update(); setArchiveText(t); return; }
     error.textContent = '';
-    if (!kindChosen && paste.value.trim()) kind.value = guessTextKind(paste.value, flavor === 'vim' ? 'vimrc' : 'init.lua');
+    if (!kindChosen && paste.value.trim()) kind.value = guessTextKind(paste.value);
     update();
   });
   chooser.addEventListener('change', () => {
@@ -159,33 +137,22 @@ export async function askForConfig(): Promise<ConfigCandidate | null> {
   });
 
   const body = el('div', { className: 'import' },
-    el('p', { textContent: 'Bring over your Neovim or Vim config. It stays in this browser.' }),
-    drop,
-    el('h3', { textContent: 'Or copy it from a terminal and paste it here' }),
-    el('div', { className: 'import-tabs' },
-      segmented('Operating system', OS_LABEL, os, (v) => { os = v; showCommands(); }),
-      segmented('Editor', FLAVOR_LABEL, flavor, (v) => {
-        flavor = v;
-        showCommands();
-      })),
-    folderCmd.root,
-    fileCmd.root,
-    linuxNote,
-    paste,
-    summary,
-    kindRow,
-    error,
+    step(1, 'Copy your config to the clipboard',
+      el('p', { className: 'import-step-text', textContent: 'Run this in a terminal. It copies your Neovim or Vim config (whichever you have) to your clipboard.' }),
+      el('div', { className: 'import-cmd' }, code, copy),
+      otherOs,
+      linuxNote),
+    step(2, 'Paste it here', paste, kindRow, error),
+    footer,
     chooser,
   );
-  update();
 
-  const coarse = matchMedia('(pointer: coarse)').matches;
   const result = showDialog<boolean>({
     title: 'Import your config',
     body: [body],
     buttons: [
       { label: 'Cancel', value: false },
-      { label: 'Continue', value: true, primary: true, ref: (b) => { continueBtn = b; b.disabled = true; } },
+      { label: 'Continue', value: true, primary: true, ref: (b) => { continueBtn = b; } },
     ],
     cancelValue: false,
     // A phone would open its keyboard over the dialog.
@@ -220,14 +187,14 @@ export async function askForConfig(): Promise<ConfigCandidate | null> {
       e.preventDefault();
       e.stopPropagation();
       if (type !== 'dragleave') e.dataTransfer!.dropEffect = 'copy';
-      drop.classList.toggle('over', type !== 'dragleave');
+      paste.classList.toggle('over', type !== 'dragleave');
     });
   }
   backdrop.addEventListener('drop', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    drop.classList.remove('over');
+    paste.classList.remove('over');
     const item = [...e.dataTransfer!.items].find((i) => i.kind === 'file');
     if (!item) return;
     // All of these must be asked for before the handler returns.
