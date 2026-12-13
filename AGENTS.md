@@ -72,10 +72,10 @@ tick items off as they land, and add new items you discover.
   else fails as "not installed". Fake processes report from a libuv timer, so plenary's
   `Job:sync` (`vim.wait(…, fast_only)`) sees them; only git downloads stay asynchronous. It also
   fills in what LuaJIT has and PUC Lua 5.1 lacks (`jit`, `ffi` stub, `string.buffer`, yielding
-  across `pcall`; `src/nvim/goto.lua` rewrites `goto continue` and iterators that yield),
+  across `pcall`; `src/nvim/goto.lua` rewrites `goto continue`, gotos out of nested loops, and iterators that yield),
   libuv pieces the build lacks (thread pool, file watching, `cpu_info`, a 64-bit `hrtime`),
   functions newer Neovim removed, and patches plugin modules that would try what can't work here
-  (`patches`: blink.cmp's native matcher, mason's registry). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
+  (`patches`: blink.cmp's native matcher, mason's registry, nvim-treesitter's parser builds). The page's `src/plugins/git.ts` emulates git on top of `repo.ts` (one commit's
   files plus a real-looking `.git`) and `github.ts` (GitHub API for commits, jsDelivr/raw for files;
   no proxy). Once the API limit is used up, the optional refs Worker (`worker/`, `VITE_GIT_REFS_URL`)
   says which commit a branch or tag points at, and passes on GitHub's .tar.gz of a commit so a plugin
@@ -116,8 +116,8 @@ tick items off as they land, and add new items you discover.
 - **No threads for libuv.** Its thread pool (async `uv.fs_*`, `uv.new_work`, `uv.new_thread`, async
   `getaddrinfo`) can't start while Neovim blocks the worker, and Neovim then hangs for good.
   `plugins.lua` runs those calls on Neovim's thread and calls back on the next loop turn.
-- **Lua is PUC 5.1, not LuaJIT.** No `goto` (plugins.lua rewrites the `goto continue` pattern when
-  code fails to load), no hex string escapes, no ffi, and no yielding across `pcall` (plugins.lua
+- **Lua is PUC 5.1, not LuaJIT.** No `goto` (plugins.lua rewrites `goto continue` and jumps out of
+  nested loops when code fails to load), no hex string escapes, no ffi, and no yielding across `pcall` (plugins.lua
   patches that too). Integers that reach Lua from C are 32-bit (wasm32): anything over 2^31 wraps,
   which broke `vim.uv.hrtime()` and with it `vim.wait()` (plugins.lua rebuilds hrtime).
 - **Privacy:** user files, configs and tokens stay in the browser. Don't send them anywhere
@@ -130,8 +130,8 @@ tick items off as they land, and add new items you discover.
 - TypeScript, Vite. `npm run dev` (port 5173), `npm run build`, `npm run preview` (port 4173),
   `npm run typecheck`. To move to the latest Neovim nightly, run `npm run nvim:update`.
 - Tests: `npm test` (Playwright, `tests/basic`, offline) after any change to the page or the Lua side;
-  `npm run test:lazyvim` (`tests/lazyvim`, downloads LazyVim/starter) after changes to plugins.lua, search.lua,
-  goto.lua, git or downloads. Tests drive keys through `page.keyboard` and read state over RPC
+  `npm run test:lazyvim` (`tests/lazyvim`, downloads LazyVim/starter) and `npm run test:configs` (`tests/configs`:
+  kickstart.nvim…) after changes to plugins.lua, search.lua, goto.lua, git or downloads. Tests drive keys through `page.keyboard` and read state over RPC
   (`tests/helpers.ts`: `lua()`, `screenText()`). A new workaround for a plugin gets a test there.
   `npm run dev:lan` serves https://<LAN IP>:5174 (self-signed) for testing on a phone: plain http on a
   LAN IP isn't a secure context, so SharedArrayBuffer is unavailable there.

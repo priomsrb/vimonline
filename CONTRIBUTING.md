@@ -22,7 +22,8 @@ nightly, run `npm run nvim:update`.
 npm run typecheck
 npm test               # editing, files, reload, runtime files, process shims (~15 s, offline)
 npm run test:lazyvim   # LazyVim/starter from GitHub and its plugins (~1 min, needs the network)
-npm run test:all       # both
+npm run test:configs   # other popular configs from GitHub (kickstart.nvim…; needs the network)
+npm run test:all       # all of them
 ```
 
 The tests are end-to-end: Playwright drives the real app (the dev server, real Neovim) in Chromium. It

@@ -834,6 +834,52 @@ local patches = {
       if cb then vim.schedule(function() cb(false, "Vim Online: Mason can't download tools in the browser") end) end
     end
   end,
+  -- nvim-treesitter (main branch; kickstart.nvim) builds every parser it installs: the source with
+  -- curl, then the tree-sitter CLI and a C compiler, none of which exist here (kickstart showed 11
+  -- curl errors). Parsers Neovim ships (c, lua, markdown, query, vim, vimdoc…) work already, with
+  -- Neovim's own queries, so those are left as they are; languages that are only queries (html_tags)
+  -- still install. The rest are skipped, with a message the first time for each (kept in a file, so
+  -- configs that install at every start don't stop at "Press ENTER" each time).
+  ['nvim-treesitter.install'] = function(m)
+    local install, update = m.install, m.update
+    local told_file = vim.fn.stdpath('state') .. '/vimonline/treesitter-skipped'
+    local told = {}
+    for _, lang in ipairs(vim.fn.filereadable(told_file) == 1 and vim.fn.readfile(told_file) or {}) do told[lang] = true end
+    local function buildable(languages, skip)
+      local config, parsers = require('nvim-treesitter.config'), require('nvim-treesitter.parsers')
+      local keep, skipped = {}, {}
+      -- Dependencies come after (install() adds them): html's html_tags isn't wanted without html.
+      skip.dependencies = true
+      for _, lang in ipairs(config.norm_languages(languages, skip)) do
+        local p = parsers[lang]
+        if not (p and p.install_info) then
+          keep[#keep + 1] = lang
+        elseif #vim.api.nvim_get_runtime_file('parser/' .. lang .. '.so', false) == 0 and not told[lang] then
+          told[lang] = true
+          skipped[#skipped + 1] = lang
+        end
+      end
+      if #skipped > 0 then
+        vim.fn.mkdir(vim.fs.dirname(told_file), 'p')
+        vim.fn.writefile(vim.tbl_keys(told), told_file)
+        local list = table.concat(skipped, ', ', 1, math.min(#skipped, 5))
+        if #skipped > 5 then list = list .. (', +%d more'):format(#skipped - 5) end
+        vim.schedule(function()
+          vim.notify(("Vim Online: nvim-treesitter can't build parsers in the browser (%s)"):format(list), vim.log.levels.WARN)
+        end)
+      end
+      return keep
+    end
+    m.install = function(languages, options)
+      return install(buildable(languages, { unsupported = true }), options)
+    end
+    m.update = function(languages, options)
+      local keep = buildable(languages or 'all', { missing = true, unsupported = true })
+      -- update() with no languages means all of them; install() with none does nothing.
+      if #keep == 0 then return install({}, options) end
+      return update(keep, options)
+    end
+  end,
 }
 
 -- flash.nvim (LazyVim's f/t/F/T and s) reads Neovim's C globals through LuaJIT's ffi to learn

@@ -13,8 +13,20 @@
 --
 -- That's what this rewrites, on one line each so error messages keep their line numbers. A goto
 -- from an inner loop to the outer loop's label sets a flag and breaks; after the inner loop,
--- `if flag then break end` finishes the jump. Labels anywhere else (or inner `repeat` loops in the
--- way) are left alone, and the code still doesn't load.
+-- `if flag then break end` finishes the jump.
+--
+-- The other common use leaves nested loops at once, to a label right after a loop's `end`
+-- (guess-indent.nvim: `goto prepare_result` from the inner of two loops):
+--
+--   for _, a in ipairs(x) do               for _, a in ipairs(x) do local __va_brk1 = false
+--     for _, b in ipairs(a) do               for _, b in ipairs(a) do
+--       if done(b) then goto out end   →       if done(b) then do __va_brk1 = true break end end
+--     end                                    end if __va_brk1 then break end
+--   end                                    end
+--   ::out::
+--
+-- Labels anywhere else (or inner `repeat` loops in the way) are left alone, and the code still
+-- doesn't load.
 --
 -- Returns { goto_continue = fn, yielding_for = fn }: each takes source, returns it rewritten or nil.
 
@@ -87,6 +99,7 @@ local function rewrite_goto(src)
   local toks = tokenize(src)
   local stack = {} ---@type table[] open blocks: { k = 'func'|'if'|'do'|'header'|'loop', ... }
   local loops, labels, gotos, breaks = {}, {}, {}, {}
+  local label_end = 0 -- index of the last label's closing `::` (not the start of another label)
 
   --- The loops around the current position, innermost first, not crossing a function.
   local function enclosing_loops()
@@ -128,89 +141,122 @@ local function rewrite_goto(src)
       breaks[#breaks + 1] = { tok = tok, loop = inner_loop() }
     elseif v == 'goto' and toks[idx + 1] and toks[idx + 1].t == 'name' then
       gotos[#gotos + 1] = { s = tok.s, e = toks[idx + 1].e, label = toks[idx + 1].v, chain = enclosing_loops() }
-    elseif tok.t == 'op' and tok.v == '::' then
+    elseif tok.t == 'op' and tok.v == '::' and idx > label_end then
       local name, close = toks[idx + 1], toks[idx + 2]
       if name and name.t == 'name' and close and close.t == 'op' and close.v == '::' then
-        labels[#labels + 1] = { name = name.v, s = tok.s, e = close.e, block = stack[#stack], next_idx = idx + 3 }
+        label_end = idx + 2
+        labels[#labels + 1] = {
+          name = name.v, s = tok.s, e = close.e, block = stack[#stack], next_idx = idx + 3, prev_idx = idx - 1,
+        }
       end
     end
   end
   if #stack > 0 then return nil end
 
-  -- Each label must end its loop's body: `::name::` directly in the loop, right before end/until.
+  -- Each label must end its loop's body (`::name::` directly in the loop, right before end/until: a
+  -- continue), or come right after a loop's `end` (a break out of that loop).
+  local closed_by = {}
+  for _, loop in ipairs(loops) do
+    if loop.close_idx then closed_by[loop.close_idx] = loop end
+  end
+  local edits = {} ---@type { s: integer, e: integer, text: string }[] (e < s: insert before s)
   for _, l in ipairs(labels) do
     local loop = l.block
-    if not (loop and loop.k == 'loop' and loop.close_idx == l.next_idx) then return nil end
-    loop.labels = loop.labels or {}
-    loop.labels[l.name] = l
+    if loop and loop.k == 'loop' and loop.close_idx == l.next_idx then
+      loop.labels = loop.labels or {}
+      loop.labels[l.name] = l
+    else
+      local after = closed_by[l.prev_idx]
+      if not (after and not after.rep) then return nil end
+      after.exit_labels = after.exit_labels or {}
+      after.exit_labels[l.name] = l
+      edits[#edits + 1] = { s = l.s, e = l.e, text = '' }
+    end
   end
   -- Each goto must jump to a label ending one of the loops around it. Loops in between (a `while`
   -- inside the `for` with the label) are left with a flag: the goto sets it and breaks, and right
   -- after each of those loops `if flag then break end` carries on outwards.
+  --
+  -- A loop with a continue label is wrapped in `repeat … until true`, so a `break` inside it only
+  -- leaves the wrapper: a break out of it sets its `brk` flag, checked right after `until true`.
   local n = 0
   for _, l in ipairs(loops) do
-    if l.labels then
+    if l.labels or l.exit_labels then
       n = n + 1
       l.brk, l.cont = '__va_brk' .. n, '__va_cont' .. n
     end
   end
-  local edits = {} ---@type { s: integer, e: integer, text: string }[] (e < s: insert before s)
   for _, g in ipairs(gotos) do
-    local target
+    local target, leave
     for depth, loop in ipairs(g.chain) do
       if loop.labels and loop.labels[g.label] then
         target = depth
+        break
+      elseif loop.exit_labels and loop.exit_labels[g.label] then
+        target, leave = depth, true
         break
       end
     end
     if not target then return nil end
     local loop = g.chain[target]
-    if target == 1 then
+    if target == 1 and not (leave and loop.labels) then
       edits[#edits + 1] = { s = g.s, e = g.e, text = 'do break end' }
     else
-      loop.uses_cont = true
-      edits[#edits + 1] = { s = g.s, e = g.e, text = 'do ' .. loop.cont .. ' = true break end' }
+      local flag
+      if leave then
+        loop.needs_brk, flag = true, loop.brk
+      else
+        loop.uses_cont, flag = true, loop.cont
+      end
+      edits[#edits + 1] = { s = g.s, e = g.e, text = 'do ' .. flag .. ' = true break end' }
       for d = 1, target - 1 do
         local mid = g.chain[d]
         -- After `until cond` there's an expression to skip; not worth it.
         if mid.rep then return nil end
         mid.exits = mid.exits or {}
-        mid.exits[loop.cont] = true
+        mid.exits[flag] = true
       end
-    end
-  end
-  for _, loop in ipairs(loops) do
-    if loop.exits then
-      local text = ''
-      for flag in pairs(loop.exits) do text = text .. ' if ' .. flag .. ' then break end' end
-      edits[#edits + 1] = { s = loop.close_e + 1, e = loop.close_e, text = text }
     end
   end
 
   for _, loop in ipairs(loops) do
+    -- Flags of jumps passing through this loop: checked after it (and after its wrapper, if any).
+    local checks = ''
+    for flag in pairs(loop.exits or {}) do checks = checks .. 'if ' .. flag .. ' then break end ' end
+    if checks ~= '' then
+      edits[#edits + 1] = { s = loop.close_e + 1, e = loop.close_e, text = ' ' .. checks }
+    end
+    local has_break = loop.needs_brk == true
     if loop.labels then
-      local has_break = false
       for _, b in ipairs(breaks) do
         if b.loop == loop then
           has_break = true
           edits[#edits + 1] = { s = b.tok.s, e = b.tok.e, text = 'do ' .. loop.brk .. ' = true break end' }
         end
       end
-      local pre = ' '
-      if has_break then pre = pre .. 'local ' .. loop.brk .. ' = false ' end
-      if loop.uses_cont then pre = pre .. 'local ' .. loop.cont .. ' = false ' end
+    end
+    local pre = ' '
+    if has_break then pre = pre .. 'local ' .. loop.brk .. ' = false ' end
+    if loop.uses_cont then pre = pre .. 'local ' .. loop.cont .. ' = false ' end
+    if loop.labels then
       edits[#edits + 1] = { s = loop.body, e = loop.body - 1, text = pre .. 'repeat ' }
       for _, l in pairs(loop.labels) do
         edits[#edits + 1] = {
           s = l.s, e = l.e,
-          text = ' until true ' .. (has_break and ('if ' .. loop.brk .. ' then break end ') or ''),
+          text = ' until true ' .. (has_break and ('if ' .. loop.brk .. ' then break end ') or '') .. checks,
         }
       end
+    elseif pre ~= ' ' then
+      edits[#edits + 1] = { s = loop.body, e = loop.body - 1, text = pre }
     end
   end
   if #edits == 0 then return nil end
 
-  table.sort(edits, function(a, b) return a.s > b.s end)
+  -- At the same position, replacements before insertions (an insertion goes in front of the text).
+  table.sort(edits, function(a, b)
+    if a.s ~= b.s then return a.s > b.s end
+    return a.e > b.e
+  end)
   for _, ed in ipairs(edits) do
     src = src:sub(1, ed.s - 1) .. ed.text .. src:sub(ed.e + 1)
   end

@@ -147,6 +147,8 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] `/home/user` persisted in IndexedDB: preloaded into Neovim's MEMFS before start; the worker reports
   every write/mkdir/unlink/rmdir/rename under watched roots and the page stores it (`src/storage/`)
   - Swap files and the log aren't persisted (swap is only ever closed when Neovim deletes it)
+  - [ ] Symlinks aren't persisted (the worker doesn't wrap `FS.symlink`): nvim-treesitter links its query-only
+        languages (html_tags) into `site/queries/` and relinks them, with a message, on every start
 - [x] Drag & drop files and folders → open as buffers (overlay while dragging)
 - [x] Chromium: disk links (`/disk/<name>`) keep the File System Access handle; `:w` writes back to disk,
   including new files, new folders, deletes and renames inside linked folders (tested with OPFS handles)
@@ -259,6 +261,8 @@ the import dialog in `import-ui.ts` / `import.ts`).
   - [ ] Submodules (e.g. `.vim/bundle/*` with Pathogen) aren't downloaded; the hint says so
   - [ ] Refs with a slash (`/tree/feature/x/...`) are read as ref `feature` + path `x/...`
   - [ ] No way to list or delete trial profiles (each is an IndexedDB database `vimonline@<owner>/<repo>`)
+  - [ ] On later loads, "Config from github.com/<owner>/<repo> (sha). :VimOnlineConfigUpdate …" is ~130
+        characters: in a narrower window it wraps and every start stops at "Press ENTER" (`main.ts`)
 - [ ] `:VimOnlineConfigRestore` to bring a backup back (today: rename it by hand, e.g. in netrw)
 - [ ] Startup watchdog says "hasn't finished starting" while a `confirm()` prompt waits (vim.pack's
   "Proceed? [Y]es, (N)o" in kickstart.nvim); it only knows about "Press ENTER"
@@ -266,7 +270,9 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - [ ] Configs to test against (open as `<host>/<owner>/<repo>`; stars and activity checked 2026-12-13)
   - Automated tests (`tests/lazyvim`-style) for one config per code path:
     - [x] `LazyVim/starter`: lazy.nvim, snacks, noice, flash, blink.cmp, mason (already `tests/lazyvim`)
-    - [ ] `nvim-lua/kickstart.nvim`: vim.pack's confirm prompt, telescope (`rg`/`fd`), LSP + mason
+    - [x] `nvim-lua/kickstart.nvim` (`tests/configs/kickstart.spec.ts`): vim.pack's prompt, Telescope, blink paths.
+          Needed goto.lua to rewrite `goto` out of nested loops (guess-indent.nvim) and a patch so
+          nvim-treesitter's main branch doesn't download and compile parsers (Neovim's own ones work)
     - [ ] `NvChad/starter`: base46 theme compiling (writes bytecode cache files), `v2.5` branch-vs-tag
     - [ ] `AstroNvim/template`: AstroCore/AstroLSP, heirline, resession, `version = "^5"` semver ranges
     - [ ] `nvim-mini/MiniMax/tree/main/configs/nvim-0.12`: all mini.nvim, `vim.pack` (runs git), `/tree/` URLs
@@ -458,7 +464,7 @@ the import dialog in `import-ui.ts` / `import.ts`).
   grug-far, terminal, :Lazy/:Mason, :checkhealth)
   - [ ] Run them in CI (GitHub Actions); a `GITHUB_TOKEN` secret is optional (the refs Worker covers the limit)
   - [ ] Firefox (and WebKit) projects for the basic suite
-  - [ ] More configs (NvChad, kickstart.nvim, a vim-plug one) in the slow suite
+  - [ ] More configs (NvChad, a vim-plug one) in the slow suite (`tests/configs`; kickstart.nvim is there)
   - [ ] A reload within 5 s of opening a file restores its unsaved changes but not which buffer was current:
         the session is only saved every 5 s, and its pagehide save can't finish (found while writing the tests)
 

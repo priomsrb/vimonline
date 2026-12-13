@@ -4,6 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // End-to-end tests: the real app (dev server) with real Neovim in Chromium.
 //   npm test              fast suite, no network beyond the dev server (tests/basic)
 //   npm run test:lazyvim  LazyVim/starter: downloads ~30 plugins from GitHub (tests/lazyvim)
+//   npm run test:configs  other popular configs (kickstart.nvim…), each downloaded from GitHub (tests/configs)
 // GITHUB_TOKEN (optional; the dev server's refs Worker covers GitHub's 60 requests/hour limit): in the environment,
 // or in .env.local (git-ignored; see CONTRIBUTING.md). A variable already set in the environment wins.
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
@@ -29,6 +30,12 @@ export default defineConfig({
     {
       name: 'lazyvim',
       testDir: 'tests/lazyvim',
+      timeout: 120_000,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+    },
+    {
+      name: 'configs',
+      testDir: 'tests/configs',
       timeout: 120_000,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },

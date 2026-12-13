@@ -24,6 +24,7 @@
     "refs:test": "node --experimental-strip-types --no-warnings --test worker/test.ts",
     "test": "playwright test --project=basic",
     "test:lazyvim": "playwright test --project=lazyvim",
+    "test:configs": "playwright test --project=configs",
     "test:all": "playwright test"
   },
   "devDependencies": {

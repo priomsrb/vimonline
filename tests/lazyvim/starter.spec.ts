@@ -158,6 +158,10 @@ test('<leader>ff finds files (fd in Lua)', async () => {
   await screenContains(page, 'greet.lua');
   await screenContains(page, 'README.md');
   await keys(page, 'gree');
+  // Enter picks whatever is selected: wait until the filter has caught up with the typing.
+  await expect
+    .poll(() => tryLua(page, "local p = Snacks.picker.get()[1] local it = p and p:current() return it and it.file or ''"))
+    .toMatch(/greet\.lua$/);
   await keys(page, 'Enter');
   await expect.poll(() => tryLua(page, "return vim.fn.expand('%:t')")).toBe('greet.lua');
   await idleNormal(page);
