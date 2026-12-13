@@ -83,6 +83,13 @@ Results: [docs/spikes.md](docs/spikes.md)
 - [x] Smooth scrolling on the page (`src/ui/smooth-scroll.ts`): animates `grid_scroll` for windows whose
   top line changed (hint from a decoration provider in bootstrap.lua), so `dd`/`o` don't animate.
   `g:vimonline_smooth_scroll` (ms, 0 = off, live); off under prefers-reduced-motion
+  - [x] Slide on compositor layers (CSS transform) instead of redrawing the canvas every frame: it
+        stuttered in a maximized window. Firefox draws the slide into the canvas instead (faster there),
+        and the easing ends exactly on the line (docs/spikes.md)
+  - [ ] Helium (and maybe other Chromium builds) drops frames whenever a large area of the page changes,
+        smooth scrolling or not: find out why it differs from Chrome
+  - [ ] Measure Safari (Playwright's WebKit wasn't installed); it uses layers
+  - [ ] Shift scrolled rows' pixels in the back buffer instead of repainting the whole region on `grid_scroll`
   - [ ] Try it by hand at full frame rate (the built-in browser's hidden pane throttles animation frames)
   - [ ] Jumps longer than a screen (`Ctrl-F`, `G`, `n`) don't animate: Neovim redraws them in full. Needs
         `ext_multigrid` (`win_viewport` scroll deltas), or faking the travel from the topline hint

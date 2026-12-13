@@ -1,6 +1,6 @@
 // Canvas renderer for Neovim's ext_linegrid UI protocol (single grid; no ext_multigrid).
 // Redraw events update an in-memory grid; dirty rows are repainted into a back buffer on "flush",
-// which SmoothScroll then copies to the visible canvas (animating scrolled regions).
+// which SmoothScroll then copies (just those rows) to the visible canvas, animating scrolled regions.
 
 import { SmoothScroll, type CellRect } from './smooth-scroll';
 import type { EdgeColors } from './padding-frame';
@@ -526,14 +526,22 @@ export class GridRenderer {
     if (!this.rows || this.held) return;
     this.dirty.add(this.lastCursorRow);
     this.dirty.add(this.cursorRow);
+    // Before repainting: new slides take their old pixels from the back buffer as it is now.
+    this.smooth.beforePaint();
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.textBaseline = 'alphabetic';
-    for (const row of this.dirty) if (row >= 0 && row < this.rows) this.paintRow(row);
+    const painted: number[] = [];
+    for (const row of this.dirty) {
+      if (row >= 0 && row < this.rows) {
+        this.paintRow(row);
+        painted.push(row);
+      }
+    }
     this.dirty.clear();
     this.paintCursor();
     this.lastCursorRow = this.cursorRow;
-    this.smooth.present();
+    this.smooth.present(painted);
     this.onPainted();
   }
 

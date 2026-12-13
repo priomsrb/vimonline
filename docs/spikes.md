@@ -174,3 +174,22 @@ intro screen renders.
 - At `flush` the visible canvas still shows the previous frame, so the renderer paints into a back
   buffer and the old pixels of a scrolled region can be snapshotted from the visible canvas first.
 - Scrolls longer than the window arrive as a full redraw with no `grid_scroll`, so they don't animate.
+- Performance (2026-12). Composing the slide on the canvas cost about three full-region `drawImage`s per
+  animation frame, plus reallocating the snapshot canvas on every wheel step. In a maximized window at
+  DPR 2 (282x73 cells, a 5094x2774 canvas, ~14 MP) Chrome stuttered: frames up to 80-300 ms while
+  scrolling `:h vimonline`, none over 25 ms with smooth scrolling off. Neovim answered each wheel step
+  in ~4 ms and the renderer's JS took ~1 ms: the cost was GPU pixel traffic, not Neovim.
+  What helps differs by engine (120 wheel steps at 60/s, 3161x1786 canvas, M1 Pro at 120 Hz; frames
+  over 25 ms with smooth scroll on / off):
+  - Chrome: compositor layers (a clipped element per sliding window, moved with a CSS transform,
+    redrawn only when Neovim changes it) take it to 1-3 / 0.
+  - Firefox: the same layers are no better than the original (~40 / 0); drawing just the region's two
+    pieces into the canvas each frame gives ~20 / 0. Reading pixels back from a canvas on screen
+    stalls Firefox, so nothing reads from one now: new slides take their old pixels from the back
+    buffer before it's repainted. `SmoothScroll.mode` picks 'canvas' for Gecko, 'layer' otherwise.
+  - Helium (Chromium 159, same GPU features in chrome://gpu as Chrome): ~50 / ~48. Even with smooth
+    scrolling off, or a layer that only moves, it drops frames whenever a large area changes; a trace
+    shows its GPU thread waiting on Metal back-pressure ~95% of the time (Chrome ~4%). Layers cost it
+    nothing extra; drawing into the canvas each frame costs more (~65).
+  - The original easing (`exp(-5t)`) still had 0.7% of the distance left when it stopped, a visible
+    jump of up to ~9 px; the curve is now scaled to end at 0.
