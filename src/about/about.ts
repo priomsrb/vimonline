@@ -113,7 +113,15 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target === box) return;
+  if (e.target === box) return;
+  // Ctrl+D / Ctrl+U scroll half a page, as in Vim (instead of bookmark / view source).
+  if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'd' || e.key === 'u')) {
+    e.preventDefault();
+    scrollBy(0, (e.key === 'd' ? 1 : -1) * innerHeight / 2);
+    g = false;
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
   if (k === 'j') scrollBy(0, lh * 2);
   else if (k === 'k') scrollBy(0, -lh * 2);
