@@ -43,7 +43,8 @@ Quick start:
   (|vimonline-keys|).
 - Type `:VimOnline<Tab>` to see all the commands.
 
-|:VimOnlineIntro| shows the start screen again.
+|:VimOnlineIntro| shows the start screen again. Click a command on it to
+run it.
 
 ==============================================================================
 2. Commands						*vimonline-commands*
@@ -310,7 +311,7 @@ the mode:
 							*vimonline-gx*
 |gx|, |:Open| and |vim.ui.open()| open web links (http, https, mailto) in a
 new browser tab. There is no program to open anything else, such as files.
-Click the link at the bottom of the start screen to open it.
+Click the GitHub issues link at the bottom of the start screen to open it.
 
 ==============================================================================
 8. Font, padding and scrolling				*vimonline-display*
