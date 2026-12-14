@@ -89,9 +89,13 @@
       <div class="rule" aria-hidden="true"></div>
       <h2>What can't work (yet) <span class="tag">*vimonline-limitations*</span></h2>
       <ul class="limits">
-        <li>Anything that runs a program: language servers, <code>make</code>, compilers, <code>:TSInstall</code>, a real shell</li>
+        <li>Anything that runs a program: <a href="https://neovim.io/doc/user/lsp.html">language servers</a>,
+          <a href="https://www.gnu.org/software/make/"><code>make</code></a>, compilers,
+          <a href="https://github.com/nvim-treesitter/nvim-treesitter"><code>:TSInstall</code></a>, a real shell</li>
         <li>Plugins hosted outside GitHub</li>
-        <li>LuaJIT's ffi: this Neovim runs Lua 5.1 (the usual LuaJIT extras are filled in)</li>
+        <li><a href="https://luajit.org/ext_ffi.html">LuaJIT's ffi</a>: this Neovim runs
+          <a href="https://www.lua.org/manual/5.1/">Lua 5.1</a> (the usual LuaJIT extras are
+          <a href="https://github.com/priomsrb/vimonline/blob/main/src/nvim/plugins.lua">filled in</a>)</li>
       </ul>
       <p class="dim">Found a bug, or a config that doesn't start? <a href="https://github.com/priomsrb/vimonline/issues">Open an issue</a>.</p>
     </section>
