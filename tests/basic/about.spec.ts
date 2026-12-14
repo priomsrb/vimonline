@@ -57,6 +57,72 @@ test('"Open the editor" on /about goes to the editor at /, and Back to /about', 
   await expect(heading(page)).toHaveText('Use Vim, online');
 });
 
+test('a file dropped on the about page opens in the editor, and Back returns to the about page', async ({ page }) => {
+  await page.goto('/');
+  await expect(heading(page)).toHaveText('Use Vim, online');
+  // A synthetic drop has no disk handle: the file is copied in, as in Firefox and Safari.
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['dropped on the about page\n'], 'dropped.txt', { type: 'text/plain' }));
+    (window as unknown as { dropped: DataTransfer }).dropped = dt;
+    window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true }));
+  });
+  await expect(page.getByText('Drop files or folders to edit them')).toBeVisible();
+  await page.evaluate(() => {
+    const dt = (window as unknown as { dropped: DataTransfer }).dropped;
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await waitForNeovim(page);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect.poll(() => tryLua<string>(page, "return vim.fn.expand('%:t') .. ':' .. vim.fn.getline(1)"), { timeout: 10_000 })
+    .toBe('dropped.txt:dropped on the about page');
+
+  // Taken once: nothing is left to open on the next load.
+  expect(await page.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('vimonline@.dropped');
+    req.onsuccess = () => {
+      const get = req.result.transaction('items').objectStore('items').count();
+      get.onsuccess = () => { req.result.close(); resolve(get.result); };
+    };
+    req.onerror = () => reject(req.error);
+  }))).toBe(0);
+
+  await page.goBack();
+  await expect(heading(page)).toHaveText('Use Vim, online');
+});
+
+test('a disk file dropped on the about page stays linked in the editor: :w writes back', async ({ page }) => {
+  await page.goto('/');
+  // A real drop can't be scripted; an OPFS handle takes the same path (what the about page keeps for a drop).
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('on-disk.txt', { create: true });
+    const w = await handle.createWritable();
+    await w.write('from disk\n');
+    await w.close();
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('vimonline@.dropped', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('items');
+      req.onsuccess = () => {
+        const tx = req.result.transaction('items', 'readwrite');
+        tx.objectStore('items').put({ items: [{ kind: 'handle', handle }], at: Date.now() }, 'drop');
+        tx.oncomplete = () => { req.result.close(); resolve(); };
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+  await page.getByRole('link', { name: 'Open the editor', exact: true }).click();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua<string>(page, "return vim.fn.expand('%:p') .. ':' .. vim.fn.getline(1)"), { timeout: 10_000 })
+    .toMatch(/^\/disk\/.*on-disk\.txt:from disk$/);
+
+  await ex(page, 'call setline(1, "changed") | w');
+  await expect.poll(() => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    return (await (await root.getFileHandle('on-disk.txt')).getFile()).text();
+  })).toBe('changed\n');
+});
+
 test('?fresh and a config from GitHub open the editor directly', async ({ page }) => {
   // No GitHub here: only whether the page chose the editor matters.
   await page.route((url) => url.hostname !== 'localhost', (route) => route.abort());

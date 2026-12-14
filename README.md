@@ -16,7 +16,8 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
 
 ## Files
 
-- **Drag files or folders** onto the editor, or use `:VimOnlineOpen` / `:VimOnlineOpenFolder`.
+- **Drag files or folders** onto the editor (or the about page, which opens the editor with them), or use
+  `:VimOnlineOpen` / `:VimOnlineOpenFolder`.
 - **Chrome/Edge:** they stay linked to your disk (under `/disk/` in Neovim) and `:w` saves back to the
   original. After a reload, Chrome may ask for permission again: click **Reconnect** or run
   `:VimOnlineReconnect`.

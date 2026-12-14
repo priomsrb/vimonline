@@ -9,6 +9,7 @@
 import type { NvimClient } from '../nvim/client';
 import type { PreloadEntry } from '../nvim/shared';
 import { DiskLinks, diskAccessSupported, type DiskLink } from '../storage/disk-links';
+import type { DroppedItem } from '../storage/dropped-files';
 import { writeIntoNvim } from './inject';
 import { showDialog } from '../ui/dialog';
 
@@ -158,6 +159,22 @@ export class FileManager {
     await this.open(paths);
   }
 
+  /** Open what was dropped on the about page before the editor started (storage/dropped-files.ts). */
+  async openDropped(items: DroppedItem[]): Promise<void> {
+    const opened: string[] = [];
+    for (const item of items) {
+      try {
+        if (item.kind === 'handle' && diskAccessSupported) opened.push(await this.openHandle(item.handle));
+        else if (item.kind === 'file') opened.push(await this.copyFileToBrowser(item.file));
+        else if (item.kind === 'folder') opened.push(await this.copyFolderToBrowser(item.name, item.files));
+      } catch (e) {
+        const name = item.kind === 'handle' ? item.handle.name : item.kind === 'file' ? item.file.name : item.name;
+        this.message(`Could not open ${name}: ${errorText(e)}`, true);
+      }
+    }
+    await this.open(opened);
+  }
+
   /** Open files handed over by the OS ("Open with" the installed app). */
   async openHandles(handles: FileSystemHandle[]): Promise<void> {
     const paths = [];
@@ -174,14 +191,8 @@ export class FileManager {
     const files = await pickWithInput({ directory: true });
     if (!files.length) return;
     const root = files[0].webkitRelativePath.split('/')[0];
-    const dir = await this.freePath(BROWSER_FILES_DIR, root, new Uint8Array(), true);
-    const entries: PreloadEntry[] = [];
-    for (const f of files) {
-      const rel = f.webkitRelativePath.split('/').slice(1).join('/');
-      entries.push({ path: `${dir}/${rel}`, data: new Uint8Array(await f.arrayBuffer()) });
-    }
-    await writeIntoNvim(this.nvim, entries);
-    await this.open([dir]);
+    const inFolder = files.map((file) => ({ path: file.webkitRelativePath.split('/').slice(1).join('/'), file }));
+    await this.open([await this.copyFolderToBrowser(root, inFolder)]);
   }
 
   /** Save the current buffer to a new file on disk (or download it without disk access). */
@@ -250,6 +261,15 @@ export class FileManager {
     const path = await this.freePath(BROWSER_FILES_DIR, file.name, data, false);
     await writeIntoNvim(this.nvim, [{ path, data }]);
     return path;
+  }
+
+  /** Copy a folder's files (paths under the folder) into the browser; returns its path. */
+  private async copyFolderToBrowser(name: string, files: { path: string; file: File }[]): Promise<string> {
+    const dir = await this.freePath(BROWSER_FILES_DIR, name, new Uint8Array(), true);
+    const entries: PreloadEntry[] = [{ path: dir }];
+    for (const { path, file } of files) entries.push({ path: `${dir}/${path}`, data: new Uint8Array(await file.arrayBuffer()) });
+    await writeIntoNvim(this.nvim, entries);
+    return dir;
   }
 
   private async copyEntryToBrowser(dirEntry: FileSystemDirectoryEntry): Promise<string> {

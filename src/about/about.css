@@ -97,4 +97,8 @@
     .configs li > span:last-child { margin-bottom: 0.6rem; }
     .status .hint, .tabline a:not(.sel):not(.cta) { display: none; }
   }
+  /* files dragged over the page (they open in the editor); as the editor's #drop in style.css */
+  #file-drop { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 45%); pointer-events: none; z-index: 10; }
+  #file-drop > div { padding: 24px 32px; border: 2px dashed var(--blue); border-radius: 12px; background: var(--bg2); color: var(--fg); font-size: 16px; }
+  #file-drop[hidden] { display: none; }
   @media (prefers-reduced-motion: reduce) { h1 .cur { animation: none; } html { scroll-behavior: auto; } }

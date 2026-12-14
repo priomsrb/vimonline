@@ -3,6 +3,7 @@ import './about.css';
 import content from './content.html?raw';
 import { registerForOffline } from '../pwa/pwa';
 import { EDITOR_STATE, alwaysEditor, editorOpenedBefore, openEditor, setStartPage } from './start-page';
+import { readDrop, saveDropped } from '../storage/dropped-files';
 
 document.title = 'Vim Online: real Neovim in your browser';
 document.documentElement.dataset.page = 'about';
@@ -37,6 +38,40 @@ document.addEventListener('click', (e) => {
 
 // Forward to the editor's entry can stay in this document (see start.ts): load the page again for it.
 addEventListener('popstate', () => { if (history.state?.vimonline === EDITOR_STATE.vimonline) location.reload(); });
+
+// Files dropped anywhere on the page open in the editor: kept in IndexedDB across the reload into it
+// (src/storage/dropped-files.ts), and opened by main.ts once Neovim is up.
+const drop = document.createElement('div');
+drop.id = 'file-drop';
+drop.hidden = true;
+drop.innerHTML = '<div>Drop files or folders to edit them</div>';
+document.body.append(drop);
+let dragDepth = 0;
+const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+addEventListener('dragenter', (e) => {
+  if (!hasFiles(e)) return;
+  dragDepth++;
+  drop.hidden = false;
+});
+addEventListener('dragleave', () => {
+  if (--dragDepth <= 0) { dragDepth = 0; drop.hidden = true; }
+});
+addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer!.dropEffect = 'copy';
+});
+addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  drop.hidden = true;
+  // Disk handles only where the editor can use them (File System Access API, as FileManager does).
+  void readDrop(e.dataTransfer!, 'showOpenFilePicker' in window)
+    .then(async (items) => { if (items.length) await saveDropped(items); })
+    .catch((err) => console.error('could not keep the dropped files', err))
+    .finally(openEditor);
+});
 
 // Line numbers for the gutter, and a statusline that follows the scroll.
 const gutter = document.querySelector<HTMLElement>('.gutter')!;

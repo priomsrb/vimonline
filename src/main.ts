@@ -11,6 +11,7 @@ import { ProfileLock } from './storage/profile-lock';
 import { formatBytes, isQuotaError, keepStorage, storageNearlyFull } from './storage/quota';
 import { loadLastScreen } from './storage/last-screen';
 import { clearAllStorage } from './storage/clear-all';
+import { takeDropped } from './storage/dropped-files';
 import { showDialog } from './ui/dialog';
 import { askToApplyConfig, confirmRemoveConfig, importConfig, watchStartup } from './config/config-ui';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
@@ -649,6 +650,13 @@ async function boot(): Promise<void> {
   onLaunchFiles((handles) => {
     files.openHandles(handles).catch((e) => editor.message(errorText(e), true));
   });
+  // Files dropped on the about page, which reloaded into the editor (storage/dropped-files.ts). That page
+  // is the user's own profile's.
+  if (!profileId) {
+    void takeDropped()
+      .then((items) => files.openDropped(items))
+      .catch((e) => editor.message(`Could not open the dropped files: ${errorText(e)}`, true));
+  }
   onAppUpdated(() => hint.show(
     ['A new version of Vim Online is ready.'],
     [{ label: 'Reload', run: () => void restart(location.href) }],

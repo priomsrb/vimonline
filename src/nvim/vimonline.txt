@@ -228,7 +228,8 @@ Files from your computer: drop files or folders onto the editor, or use
 In the installed app you can also open files from your file manager ("Open
 with Vim Online"); they stay linked to disk.
 
-Files dropped while Neovim is running are opened in it. Clearing the
+Files dropped while Neovim is running are opened in it. Files dropped on the
+about page open the editor with them. Clearing the
 browser's site data for Vim Online deletes everything under ~.
 
 							*vimonline-images*

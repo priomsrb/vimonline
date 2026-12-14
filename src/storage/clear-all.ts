@@ -8,6 +8,7 @@
 
 import { closeAllDbs } from './idb';
 import { dbNameOf, profileId } from './profile';
+import { DROPPED_DB_NAME } from './dropped-files';
 
 /** Every localStorage and sessionStorage key the app uses starts with this. */
 const KEY_PREFIX = 'vimonline.';
@@ -38,12 +39,12 @@ export async function clearAllStorage(): Promise<ClearResult> {
   return { blocked };
 }
 
-/** The app's databases: the user's own and one per trial profile. */
+/** The app's databases: the user's own, one per trial profile, and files dropped on the about page. */
 async function databaseNames(): Promise<string[]> {
   const own = dbNameOf('');
-  const known = new Set([own, dbNameOf(profileId)]);
+  const known = new Set([own, dbNameOf(profileId), DROPPED_DB_NAME]);
   try {
-    // Not in older Firefox/Safari; then only the two this page knows about.
+    // Not in older Firefox/Safari; then only the ones this page knows about.
     for (const db of await indexedDB.databases?.() ?? []) {
       if (db.name && (db.name === own || db.name.startsWith(`${own}@`))) known.add(db.name);
     }
