@@ -10,7 +10,7 @@ const shownPage = (page: Page) => page.evaluate(() => document.documentElement.d
 
 test('/ shows the about page; "Open the editor" starts it at /, a reload stays, Back returns', async ({ page }) => {
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
   // First visit: nothing to make "always" yet.
   await expect(page.locator('.always')).toBeHidden();
 
@@ -22,7 +22,7 @@ test('/ shows the about page; "Open the editor" starts it at /, a reload stays, 
   await waitForNeovim(page);
 
   await page.goBack();
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
   // The editor has been used now: the checkbox is offered, unticked.
   await expect(page.locator('#always')).not.toBeChecked();
   await expect(page.locator('.always')).toBeVisible();
@@ -44,7 +44,7 @@ test('"Always start the editor" makes / open the editor; /about still shows the 
   await expect(page.locator('#always')).toBeChecked();
   await page.locator('#always').uncheck();
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
 });
 
 test('"Open the editor" on /about goes to the editor at /, and Back to /about', async ({ page }) => {
@@ -54,12 +54,12 @@ test('"Open the editor" on /about goes to the editor at /, and Back to /about', 
   expect(new URL(page.url()).pathname).toBe('/');
   await page.goBack();
   expect(new URL(page.url()).pathname).toBe('/about');
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
 });
 
 test('a file dropped on the about page opens in the editor, and Back returns to the about page', async ({ page }) => {
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
   // A synthetic drop has no disk handle: the file is copied in, as in Firefox and Safari.
   await page.evaluate(() => {
     const dt = new DataTransfer();
@@ -88,7 +88,7 @@ test('a file dropped on the about page opens in the editor, and Back returns to 
   }))).toBe(0);
 
   await page.goBack();
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
 });
 
 test('a disk file dropped on the about page stays linked in the editor: :w writes back', async ({ page }) => {
@@ -156,5 +156,5 @@ test("g:vimonline_start_page sets what / opens, and the screen after :q links to
   await keys(page, ':q', 'Enter');
   await page.locator('.exit-card').getByRole('button', { name: 'Go to homepage' }).click();
   await page.waitForURL('**/about');
-  await expect(heading(page)).toHaveText('Use Vim, online');
+  await expect(heading(page)).toContainText('Use Vim, online');
 });

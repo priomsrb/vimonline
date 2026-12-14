@@ -41,7 +41,8 @@ local function content()
   else
     center('Vim Online', 'Title')
   end
-  center('Neovim in your browser', 'Comment')
+  -- Early days: say so on the first screen people see.
+  rows[#rows + 1] = { center = true, { 'Neovim in your browser · ', 'Comment' }, { 'alpha', 'DiagnosticWarn' } }
   blank()
   rows[#rows + 1] = {
     center = true,
