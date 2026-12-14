@@ -88,7 +88,7 @@ test("g:vimonline_start_page sets what / opens, and the screen after :q links to
   expect(await tryLua(page, 'return 1')).toBe(1);
 
   await keys(page, ':q', 'Enter');
-  await page.locator('.exit-card').getByRole('button', { name: 'About Vim Online' }).click();
+  await page.locator('.exit-card').getByRole('button', { name: 'Go to homepage' }).click();
   await page.waitForURL('**/about');
   await expect(heading(page)).toHaveText('Use Vim, online');
 });

@@ -603,7 +603,7 @@ async function boot(): Promise<void> {
       },
     };
     const safeMode = { label: 'Start in safe mode', small: true, run: relaunch(() => { location.href = safeModeUrl(); }) };
-    const about = { label: 'About Vim Online', small: true, run: relaunch(() => { location.href = new URL('about', rootUrl()).href; }) };
+    const about = { label: 'Go to homepage', small: true, run: relaunch(() => { location.href = new URL('about', rootUrl()).href; }) };
     const title = code === 0 ? 'Neovim has exited' : `Neovim exited with code ${code}`;
     if (fresh) {
       // Nothing was saved, so there's no session to resume: a reload starts fresh again.

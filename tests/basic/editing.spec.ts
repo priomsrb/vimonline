@@ -300,7 +300,7 @@ test('after :q, "Close" is offered only where the page can close the tab, and cl
   await keys(page, ':q', 'Enter');
   const card = page.locator('.exit-card');
   await expect(card.getByRole('button', { name: 'Start again' })).toBeVisible();
-  expect(await card.locator('.exit-actions button').evaluateAll((bs) => bs.map((b) => b.firstChild?.textContent))).toEqual(['Resume session', 'Start again', 'Start in safe mode', 'About Vim Online']);
+  expect(await card.locator('.exit-actions button').evaluateAll((bs) => bs.map((b) => b.firstChild?.textContent))).toEqual(['Resume session', 'Start again', 'Start in safe mode', 'Go to homepage']);
   await page.goto('about:blank'); // gives up the profile for the next page
 
   // A tab a script opened can be closed: "Close" is below "Start again", j moves there, Enter runs it.
@@ -312,7 +312,7 @@ test('after :q, "Close" is offered only where the page can close the tab, and cl
   const popupCard = popup.locator('.exit-card');
   await expect(popupCard.getByRole('button', { name: 'Close' })).toBeVisible();
   expect(await popupCard.locator('.exit-actions button').evaluateAll((bs) => bs.map((b) => b.firstChild?.textContent)))
-    .toEqual(['Resume session', 'Start again', 'Close', 'Start in safe mode', 'About Vim Online']);
+    .toEqual(['Resume session', 'Start again', 'Close', 'Start in safe mode', 'Go to homepage']);
   const closed = popup.waitForEvent('close');
   await popup.keyboard.press('j');
   await popup.keyboard.press('j');
