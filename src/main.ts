@@ -672,7 +672,7 @@ async function boot(): Promise<void> {
         storageSessionSet(TRIAL_HINT, null);
         hint.show(
           [
-            `Trying the config from ${label} (${commitLabel(m.commit)}).`,
+            `Trying the config from ${label} (${shortCommit(m.commit)}).`,
             'This page keeps its own files and session; your own config is untouched.',
             ...(m.submodules ? ["Its git submodules weren't downloaded."] : []),
           ],
