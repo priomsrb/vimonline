@@ -6,7 +6,8 @@
 -- config's dashboard or setup wins), when nothing was opened or restored. :VimOnlineIntro shows it
 -- again anywhere.
 --
--- opts (from the page): auto (show at startup), mac, keyboard_lock, site (the site's URL, with base path).
+-- opts (from the page): auto (show at startup), mac, keyboard_lock, disk_access (File System Access API),
+-- installable (the browser can install the app and it isn't running as one), site (the site's URL, with base path).
 
 local opts = ... or {}
 local api = vim.api
@@ -19,7 +20,8 @@ local ns = api.nvim_create_namespace('vimonline.intro')
 local group = api.nvim_create_augroup('vimonline.intro', { clear = true })
 
 --- The screen as rows of { text, highlight } chunks; `center` rows are centered on their own,
---- the others are aligned as one block.
+--- the others are aligned as one block. `item` rows are a key and its description: layout() indents
+--- them and lines the descriptions up.
 local function content()
   local mod = opts.mac and 'Cmd' or 'Ctrl'
   local rows = {}
@@ -27,11 +29,15 @@ local function content()
   local function blank() rows[#rows + 1] = {} end
   local function heading(text) rows[#rows + 1] = { { text, 'Title' } } end
   local function item(key, desc, key_hl)
-    rows[#rows + 1] = { { '  ' .. key, key_hl or 'Special' }, { '', pad = true }, { desc, 'Normal' } }
+    rows[#rows + 1] = { item = true, { key, key_hl or 'Special' }, { desc, 'Normal' } }
+  end
+  -- An Ex command, run by clicking it.
+  local function command(cmd, desc)
+    rows[#rows + 1] = { item = true, { ':' .. cmd, 'VimOnlineIntroCommand', cmd = cmd }, { desc, 'Normal' } }
   end
   -- An item whose description is a clickable web link.
-  local function link(key, url)
-    rows[#rows + 1] = { { '  ' .. key, 'Comment' }, { '', pad = true }, { url, 'Underlined', url = url } }
+  local function link(key, text, url)
+    rows[#rows + 1] = { item = true, { key, 'Comment' }, { text, 'Underlined', url = url } }
   end
   local function note(text) rows[#rows + 1] = { { '  ' .. text, 'Comment' } } end
 
@@ -59,29 +65,26 @@ local function content()
     { 'import', 'Underlined', cmd = 'VimOnlineConfigImport' },
     { ' your existing config.', 'Comment' },
   }
-  if opts.site then
-    -- A note ending in a link: on a screen too narrow for it, the link goes on a line of its own.
-    local example = opts.site .. 'nvim-lua/kickstart.nvim'
-    rows[#rows + 1] = {
-      { '  Or, try someone\'s config from GitHub, e.g. ', 'Comment' },
-      { example, 'Underlined', url = example },
-    }
+  if opts.disk_access then
+    note('Files in ~ stay in this browser; files from disk are saved back to disk.')
+  else
+    note('Files are saved in this browser, not on your disk.')
   end
-  note('Files in ~ are saved in this browser; files opened from disk are written back.')
   blank()
   heading('Keys')
   item('F11', opts.keyboard_lock and 'fullscreen: every key reaches Neovim' or 'fullscreen')
   item(mod .. '+C / X / V', 'copy, cut, paste with the system clipboard')
   blank()
   heading('Commands')
-  item(':VimOnlineOpen', 'open files from your computer', 'Identifier')
-  item(':VimOnlineOpenFolder', 'open a folder from your computer', 'Identifier')
-  item(':VimOnlineInstall', 'install as an app: every key works', 'Identifier')
+  -- Without the File System Access API, files and folders are copied into the browser.
+  command('VimOnlineOpen', opts.disk_access and 'open files from your computer' or 'copy files into this browser')
+  command('VimOnlineOpenFolder', opts.disk_access and 'open a folder from your computer' or 'copy a folder into this browser')
+  if opts.installable then command('VimOnlineInstall', 'install as an app: every key works') end
   item(':VimOnline<Tab>', 'all the commands', 'Identifier')
   blank()
   heading('Help')
-  item(':help vimonline', 'how Vim Online works', 'Identifier')
-  link('Bugs and ideas', 'https://github.com/priomsrb/vimonline/issues')
+  command('help vimonline', 'how Vim Online works')
+  link('Bugs and ideas', 'GitHub issues', 'https://github.com/priomsrb/vimonline/issues')
   return rows
 end
 
@@ -113,37 +116,28 @@ local function layout(width, height)
   -- The key column: as wide as the widest key.
   local keys = 0
   for _, r in ipairs(rows) do
-    if r[2] and r[2].pad then keys = math.max(keys, vim.fn.strdisplaywidth(r[1][1])) end
+    if r.item then keys = math.max(keys, vim.fn.strdisplaywidth(r[1][1])) end
   end
-  -- Links don't count: one too wide for its row goes under its key on its own.
   local wide = 0
   for _, r in ipairs(rows) do
-    if r[2] and r[2].pad and not r[3].url then wide = math.max(wide, keys + 3 + vim.fn.strdisplaywidth(r[3][1])) end
+    if r.item then wide = math.max(wide, 2 + keys + 3 + vim.fn.strdisplaywidth(r[2][1])) end
   end
   -- Too narrow for two columns (a phone): descriptions go under their keys, notes wrap.
   local narrow = wide > width - 2
   local out = {}
   for _, r in ipairs(rows) do
-    if r[2] and r[2].pad then
-      if r[3].url and (narrow or keys + 3 + vim.fn.strdisplaywidth(r[3][1]) > width - 2) then
-        out[#out + 1] = { r[1] }
-        local shown_url = r[3][1]
-        if vim.fn.strdisplaywidth(shown_url) > width - 6 then shown_url = shown_url:gsub('^https?://', '') end
-        out[#out + 1] = { { '    ', 'Normal' }, { shown_url, r[3][2], url = r[3].url } }
-      elseif narrow then
-        out[#out + 1] = { r[1] }
-        for _, l in ipairs(wrap(r[3][1], width - 6)) do out[#out + 1] = { { '    ' .. l, 'Comment' } } end
+    if r.item then
+      if narrow then
+        out[#out + 1] = { { '  ', 'Normal' }, r[1] }
+        if r[2].url then
+          out[#out + 1] = { { '    ', 'Normal' }, r[2] }
+        else
+          for _, l in ipairs(wrap(r[2][1], width - 6)) do out[#out + 1] = { { '    ' .. l, 'Comment' } } end
+        end
       else
-        r[2] = { string.rep(' ', keys - vim.fn.strdisplaywidth(r[1][1]) + 3), 'Normal' }
-        out[#out + 1] = r
+        local pad = string.rep(' ', keys - vim.fn.strdisplaywidth(r[1][1]) + 3)
+        out[#out + 1] = { { '  ', 'Normal' }, r[1], { pad, 'Normal' }, r[2] }
       end
-    elseif r[2] and r[2].url and not r.center and (narrow or width_of(r) > width - 2) then
-      for i, l in ipairs(wrap(vim.trim(r[1][1]), width - 4)) do
-        out[#out + 1] = { { (i == 1 and '  ' or '    ') .. l, 'Comment' } }
-      end
-      local shown_url = r[2][1]
-      if vim.fn.strdisplaywidth(shown_url) > width - 6 then shown_url = shown_url:gsub('^https?://', '') end
-      out[#out + 1] = { { '    ', 'Normal' }, { shown_url, r[2][2], url = r[2].url } }
     elseif narrow and r[1] and r[1][2] == 'Comment' and not r.center then
       for i, l in ipairs(wrap(vim.trim(r[1][1]), width - 4)) do
         out[#out + 1] = { { (i == 1 and '  ' or '    ') .. l, 'Comment' } }
@@ -209,6 +203,10 @@ local function draw()
   local title = api.nvim_get_hl(0, { name = 'Title', link = false })
   title.underline = true
   api.nvim_set_hl(0, 'VimOnlineIntroTitle', title)
+  -- Commands that run when clicked: Identifier, underlined.
+  local command = api.nvim_get_hl(0, { name = 'Identifier', link = false })
+  command.underline = true
+  api.nvim_set_hl(0, 'VimOnlineIntroCommand', command)
   local lines, links = layout(api.nvim_win_get_width(shown.win), api.nvim_win_get_height(shown.win))
   shown.links = links
   api.nvim_buf_set_extmark(shown.buf, ns, 0, 0, { virt_lines = lines })

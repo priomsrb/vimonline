@@ -25,6 +25,7 @@ import { MobileKeys } from './ui/mobile-keys';
 import { TouchGestures, type Cell } from './ui/touch';
 import { TouchMenu } from './ui/touch-menu';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
+import { diskAccessSupported } from './storage/disk-links';
 
 /** Smooth-scroll settle time (ms) for g:vimonline_smooth_scroll = v:true. It's off by default: it lags in some browsers. */
 const SMOOTH_SCROLL_MS = 200;
@@ -376,6 +377,9 @@ export class Editor {
       auto: this.opts.intro ?? false,
       mac: IS_MAC,
       keyboard_lock: keyboardLockSupported,
+      disk_access: diskAccessSupported,
+      // Only Chromium browsers can install it (keyboardLockSupported stands for those, as in main.ts's installApp).
+      installable: keyboardLockSupported && this.shortcuts.mode !== 'app',
       site: new URL(import.meta.env.BASE_URL, location.href).href,
     }]);
     // ext_hlstate: highlight group names, which say which cells are images (renderer.ts).

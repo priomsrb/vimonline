@@ -73,6 +73,8 @@ Results: [docs/spikes.md](docs/spikes.md)
   without a config, when the session left nothing open; `:VimOnlineIntro` shows it again
   - [x] The Issues link is clickable: a buffer-local `<LeftMouse>` map checks `getmousepos()` against
         where `layout()` put it, and opens it with `vim.ui.open`
+  - [x] Its commands run when clicked; it lists only what works in the browser (`disk_access`,
+        `installable` from the page)
 - [x] `vim.ui.open` (`gx`, `:Open`) opens http/https/mailto links in a new tab (`vimonline_open_url`
       request, so a blocked popup is reported); anything else says it can't be opened here
   - [ ] Pointer cursor over the start screen link (the page would need the link's cells)
@@ -473,7 +475,7 @@ the import dialog in `import-ui.ts` / `import.ts`).
   editor starts directly for `/<owner>/<repo>`, `?fresh`/`?safe`/`?bare`, the installed app, its own history
   entry (reload, Back/Forward), or "Always start the editor" (checkbox, `g:vimonline_start_page`). Linked from
   the README, `:help g:vimonline_start_page` and the screen after `:q`
-  - [ ] A link to it on the start screen (intro.lua)
+  - [x] A link to it on the start screen (intro.lua): the title
   - [ ] Once the launch traffic has passed: turn `PREPARE_OFFLINE` on in `src/about/about.ts`, so the about page
         installs the service worker (and with it the editor, ~3.5 MB) and the editor starts faster the first time
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
