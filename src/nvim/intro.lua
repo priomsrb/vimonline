@@ -35,7 +35,12 @@ local function content()
   end
   local function note(text) rows[#rows + 1] = { { '  ' .. text, 'Comment' } } end
 
-  center('Vim Online', 'Title')
+  if opts.site then
+    -- The title links to the about page (a new tab: the editor stays as it is).
+    rows[#rows + 1] = { center = true, { 'Vim Online', 'VimOnlineIntroTitle', url = opts.site .. 'about' } }
+  else
+    center('Vim Online', 'Title')
+  end
   center('Neovim in your browser', 'Comment')
   blank()
   rows[#rows + 1] = {
@@ -200,6 +205,10 @@ local function draw()
   if not shown then return end
   if not (api.nvim_win_is_valid(shown.win) and api.nvim_buf_is_valid(shown.buf)) then return M.hide() end
   api.nvim_buf_clear_namespace(shown.buf, ns, 0, -1)
+  -- The colorscheme's Title, underlined like a link.
+  local title = api.nvim_get_hl(0, { name = 'Title', link = false })
+  title.underline = true
+  api.nvim_set_hl(0, 'VimOnlineIntroTitle', title)
   local lines, links = layout(api.nvim_win_get_width(shown.win), api.nvim_win_get_height(shown.win))
   shown.links = links
   api.nvim_buf_set_extmark(shown.buf, ns, 0, 0, { virt_lines = lines })
@@ -242,7 +251,7 @@ function M.show()
     group = group,
     callback = M.hide,
   })
-  api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, { group = group, callback = draw })
+  api.nvim_create_autocmd({ 'VimResized', 'WinResized', 'ColorScheme' }, { group = group, callback = draw })
 end
 
 api.nvim_create_user_command('VimOnlineIntro', M.show, { desc = 'Show the Vim Online start screen' })

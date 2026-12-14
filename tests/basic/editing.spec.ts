@@ -48,6 +48,20 @@ for (const width of [1280, 400]) {
   });
 }
 
+test('the start screen\'s "Vim Online" title opens the about page in a new tab', async ({ page, context, baseURL }) => {
+  await openEditor(page);
+  await screenContains(page, 'Neovim in your browser');
+  await idleNormal(page);
+  const rows = await screenText(page);
+  const row = rows.findIndex((r) => r.trim() === 'Vim Online');
+  const col = rows[row].indexOf('Vim Online') + 2;
+  const [columns, lines] = await lua<[number, number]>(page, 'return { vim.o.columns, vim.o.lines }');
+  const box = (await page.locator('canvas').first().boundingBox())!;
+  const opened = context.waitForEvent('page');
+  await page.mouse.click(box.x + (col + 0.5) * (box.width / columns), box.y + (row + 0.5) * (box.height / lines));
+  expect((await opened).url()).toBe(new URL('about', baseURL).href);
+});
+
 /** Line, column (0-based) and top line of the current window. */
 const CURSOR = 'local v = vim.fn.winsaveview() return { v.lnum, v.col, v.topline }';
 
