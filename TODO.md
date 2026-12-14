@@ -151,7 +151,7 @@ Results: [docs/spikes.md](docs/spikes.md)
         languages (html_tags) into `site/queries/` and relinks them, with a message, on every start
 - [x] Drag & drop files and folders → open as buffers (overlay while dragging)
   - [x] Dropped on the about page: kept in IndexedDB (`storage/dropped-files.ts`) across the reload into the editor
-  - [ ] Test by hand in Chrome: a real disk file dropped on the about page stays linked after the reload (`:w` writes back)
+  - [x] Tested by hand in Chrome: a real disk file dropped on the about page stays linked after the reload (`:w` writes back)
 - [x] Chromium: disk links (`/disk/<name>`) keep the File System Access handle; `:w` writes back to disk,
   including new files, new folders, deletes and renames inside linked folders (tested with OPFS handles)
   - Folders skip `.git`, `node_modules` etc. and files > 5 MB (limits in `disk-links.ts`); user is told what was skipped
