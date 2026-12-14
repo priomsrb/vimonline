@@ -24,7 +24,7 @@ import {
   updateRepoConfig, type RepoConfigMarker,
 } from './config/repo-config';
 import { mainProfileUrl, profileId, profileRepo, repoLabel } from './storage/profile';
-import { rootUrl, setStartPage } from './about/start-page';
+import { editorNextAtRoot, rootUrl, setStartPage } from './about/start-page';
 import { install, isolateWithServiceWorker, onAppUpdated, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
 
 const root = document.getElementById('editor')!;
@@ -443,11 +443,16 @@ async function boot(): Promise<void> {
       task.done();
     }
   };
+  /** From a config tried from GitHub to the user's own editor at / (not the about page). */
+  const toMyEditor = () => {
+    editorNextAtRoot();
+    return restart(mainProfileUrl());
+  };
   const keepConfigFromGitHub = async () => {
     if (!profileRepo) return notTrying();
     // The user's own profile offers to install it (with backups), from this profile's copy.
     requestKeep(profileId);
-    await restart(mainProfileUrl());
+    await toMyEditor();
   };
 
   const confirmClearAll = async () => {
@@ -652,7 +657,7 @@ async function boot(): Promise<void> {
   let repoHint = false;
   if (repoConfig && profileRepo) {
     const label = `github.com/${repoLabel(profileRepo)}`;
-    const mine = { label: 'Back to my config', run: () => void restart(mainProfileUrl()) };
+    const mine = { label: 'Back to my config', run: () => void toMyEditor() };
     if (repoConfig.error) {
       repoHint = true;
       hint.show(

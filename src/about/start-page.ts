@@ -52,6 +52,11 @@ export function openEditor(): void {
     location.reload();
     return;
   }
-  try { sessionStorage.setItem(OPEN_EDITOR_KEY, '1'); } catch { /* the editor may show the about page again */ }
+  editorNextAtRoot();
   location.href = root;
+}
+
+/** The next load of / in this tab is the editor, as its own history entry (from any other address). */
+export function editorNextAtRoot(): void {
+  try { sessionStorage.setItem(OPEN_EDITOR_KEY, '1'); } catch { /* the editor may show the about page again */ }
 }

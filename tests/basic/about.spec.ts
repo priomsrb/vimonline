@@ -66,6 +66,16 @@ test('?fresh and a config from GitHub open the editor directly', async ({ page }
   expect(await shownPage(page)).toBe('editor');
 });
 
+test('"Back to my config" from a config tried from GitHub opens the editor at /, not the about page', async ({ page }) => {
+  // No GitHub here: the config fails to load, and that hint offers "Back to my config" too.
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.abort());
+  await page.goto('/someone/their-config');
+  await page.getByRole('button', { name: 'Back to my config' }).click();
+  await page.waitForURL((u) => u.pathname === '/');
+  await waitForNeovim(page);
+  expect(await shownPage(page)).toBe('editor');
+});
+
 test("g:vimonline_start_page sets what / opens, and the screen after :q links to the about page", async ({ page }) => {
   await page.goto('/about');
   await page.getByRole('link', { name: 'Open the editor', exact: true }).click();
