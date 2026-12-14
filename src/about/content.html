@@ -72,11 +72,17 @@
     <section class="sec" id="how">
       <div class="rule" aria-hidden="true"></div>
       <h2>How it works <span class="tag">*vimonline-internals*</span></h2>
-      <p>The official Neovim nightly build for <code>wasm32-emscripten</code> runs in a Web Worker. Keys reach it through a
-        shared ring buffer, and its UI events are drawn on a canvas. Files live in an in-memory filesystem that
-        is saved to IndexedDB, or written straight back to your disk.</p>
-      <p>There is no git in a browser, so Vim Online stands in for it: plugin managers ask for a clone and we download
-        the files for them from GitHub, all from the browser.</p>
+      <p>The official <a href="https://github.com/neovim/neovim/releases/tag/nightly">Neovim nightly build</a> for
+        <a href="https://emscripten.org"><code>wasm32-emscripten</code></a> runs in a
+        <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API">Web Worker</a>. Keys reach it through a
+        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer">shared ring buffer</a>,
+        and its <a href="https://neovim.io/doc/user/api-ui-events.html">UI events</a> are drawn on a
+        <a href="https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API">canvas</a>. Files live in an
+        <a href="https://emscripten.org/docs/api_reference/Filesystem-API.html#memfs">in-memory filesystem</a> that
+        is saved to <a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API">IndexedDB</a>, or
+        <a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API">written straight back to your disk</a>.</p>
+      <p>There is no git in a browser, so Vim Online <a href="https://github.com/priomsrb/vimonline/blob/main/src/plugins/git.ts">stands in for it</a>:
+        plugin managers ask for a clone and we download the files for them from GitHub, all from the browser.</p>
     </section>
 
     <section class="sec" id="limits">
