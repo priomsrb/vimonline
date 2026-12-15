@@ -27,7 +27,11 @@ local unsaved_index = unsaved_dir .. '/index.json'
 local live_file = state_dir .. '/live.json'
 -- Where windows on /tmp files were (see reopen_lost_temp_files).
 local temp_views_file = state_dir .. '/temp-views.json'
-local SESSION_OPTIONS = 'buffers,curdir,folds,help,tabpages,winsize'
+-- What the session can't tell about its windows (see save_windows).
+local windows_file = state_dir .. '/session-windows.json'
+-- 'blank' keeps windows on unnamed buffers (:vnew, :enew): without it :mksession leaves them out,
+-- and a layout with one of them comes back as fewer windows.
+local SESSION_OPTIONS = 'blank,buffers,curdir,folds,help,tabpages,winsize'
 local SAVE_EVERY_MS = 5000
 
 -- Persistent undo by default (undo files are kept in browser storage). User config can turn it off.
@@ -129,7 +133,7 @@ local function stash_unsaved()
         vim.fn.writefile(api.nvim_buf_get_lines(buf, 0, -1, false), file)
         stashed_ticks[file] = tick
       end
-      table.insert(index, { name = name, file = file })
+      table.insert(index, { name = name, file = file, buf = buf })
       keep[file] = true
     end
   end
@@ -164,14 +168,16 @@ local function unsaved_entries()
   local entries = {}
   for _, e in ipairs(read_json(unsaved_index) or {}) do
     if vim.fn.filereadable(e.file) == 1 then
-      table.insert(entries, { name = e.name, lines = vim.fn.readfile(e.file), file = e.file })
+      table.insert(entries, { name = e.name, lines = vim.fn.readfile(e.file), file = e.file, buf = e.buf })
     end
   end
   return entries
 end
 
-local function restore_unsaved()
-  local nonames = {}
+--- Bring back unsaved buffers. `noname_wins` ({ { win = ..., buf = ... } }, from windows_info) says
+--- which unnamed buffer, by its number when the session was saved, each restored window showed.
+local function restore_unsaved(noname_wins)
+  local nonames, created = {}, {}
   for _, e in ipairs(unsaved_entries()) do
     do
       local lines = e.lines
@@ -183,6 +189,7 @@ local function restore_unsaved()
       else
         buf = api.nvim_create_buf(true, false)
         table.insert(nonames, buf)
+        if type(e.buf) == 'number' then created[e.buf] = buf end
       end
       -- Identical to the file? Then there's nothing unsaved to bring back.
       if not vim.deep_equal(api.nvim_buf_get_lines(buf, 0, -1, false), lines) then
@@ -200,14 +207,28 @@ local function restore_unsaved()
   if opts.empty then
     return
   end
-  -- The session restores windows that showed unnamed buffers as empty [No Name] windows.
-  -- Put the restored unnamed text back into them, in order.
+  -- The session restores each window that showed an unnamed buffer as an empty [No Name] window
+  -- of its own, even when several showed the same one. Put them back together, with their text.
+  local replaced, assigned, shown = {}, {}, {}
+  for _, w in ipairs(noname_wins or {}) do
+    if api.nvim_win_is_valid(w.win) then
+      local cur = api.nvim_win_get_buf(w.win)
+      local target = created[w.buf] or shown[w.buf] or cur
+      if target ~= cur then
+        api.nvim_win_set_buf(w.win, target)
+        replaced[cur] = true
+      end
+      shown[w.buf] = target
+      assigned[target] = true
+    end
+  end
+  nonames = vim.tbl_filter(function(b) return not assigned[b] end, nonames)
+  -- Anything else (no buffer numbers: a session saved before they were recorded): in order.
   local function empty_noname(buf)
     return api.nvim_buf_get_name(buf) == '' and not vim.bo[buf].modified and vim.bo[buf].buftype == ''
       and api.nvim_buf_line_count(buf) == 1 and api.nvim_buf_get_lines(buf, 0, 1, false)[1] == ''
-      and not vim.tbl_contains(nonames, buf)
+      and not vim.tbl_contains(nonames, buf) and not assigned[buf]
   end
-  local replaced = {}
   for _, tab in ipairs(api.nvim_list_tabpages()) do
     for _, win in ipairs(api.nvim_tabpage_list_wins(tab)) do
       local buf = api.nvim_win_get_buf(win)
@@ -218,7 +239,7 @@ local function restore_unsaved()
     end
   end
   for buf in pairs(replaced) do
-    if #vim.fn.win_findbuf(buf) == 0 then
+    if api.nvim_buf_is_valid(buf) and #vim.fn.win_findbuf(buf) == 0 then
       pcall(api.nvim_buf_delete, buf, {})
     end
   end
@@ -242,6 +263,33 @@ local function save_temp_views()
   vim.fn.writefile({ vim.json.encode(views) }, temp_views_file)
 end
 
+--- What restore() needs to know about the session's windows, as { tab, win } in the numbering the
+--- session restores (it leaves out floating and terminal windows):
+---   dropped  plugin windows (file trees, pickers, quickfix): 'blank' makes :mksession keep them, as
+---            empty buffers, so restore() closes them again
+---   noname   windows on unnamed buffers, with the buffer's number: the session gives each window a
+---            new empty buffer, so restore() puts back which showed the same one, and its text
+local function save_windows()
+  local dropped, noname = {}, {}
+  for t, tab in ipairs(api.nvim_list_tabpages()) do
+    local n = 0
+    for _, win in ipairs(api.nvim_tabpage_list_wins(tab)) do
+      local buf = api.nvim_win_get_buf(win)
+      local bt = vim.bo[buf].buftype
+      local unnamed = api.nvim_buf_get_name(buf) == ''
+      if api.nvim_win_get_config(win).relative == '' and bt ~= 'terminal' then
+        n = n + 1
+        if bt == '' and unnamed then
+          noname[#noname + 1] = { t, n, buf }
+        elseif (bt ~= '' and bt ~= 'help' and bt ~= 'nowrite') or (bt == 'nowrite' and unnamed) then
+          dropped[#dropped + 1] = { t, n }
+        end
+      end
+    end
+  end
+  vim.fn.writefile({ vim.json.encode({ dropped = dropped, noname = noname }) }, windows_file)
+end
+
 --- Save session, ShaDa and unsaved buffers. `force` saves even if nothing seems changed.
 function M.save(force)
   if not restored or (not dirty and not force) then
@@ -258,6 +306,7 @@ function M.save(force)
   vim.o.sessionoptions = SESSION_OPTIONS
   local ok, err = pcall(vim.cmd, 'mksession! ' .. vim.fn.fnameescape(session_file))
   vim.o.sessionoptions = ssop
+  if ok then pcall(save_windows) end
   if not ok then
     dirty = true
     vim.notify('Vim Online: could not save session: ' .. tostring(err), vim.log.levels.WARN)
@@ -513,8 +562,40 @@ local function restore_live_views(live)
   return by_name
 end
 
+--- save_windows' record, with the windows resolved to handles (before any is closed).
+local function windows_info()
+  local saved = read_json(windows_file) or {}
+  local tabs = api.nvim_list_tabpages()
+  local function win_at(e)
+    local tab = type(e) == 'table' and tabs[e[1]]
+    return tab and api.nvim_tabpage_list_wins(tab)[e[2]] or nil
+  end
+  local info = { dropped = {}, noname = {} }
+  for _, e in ipairs(type(saved.dropped) == 'table' and saved.dropped or {}) do
+    info.dropped[#info.dropped + 1] = win_at(e)
+  end
+  for _, e in ipairs(type(saved.noname) == 'table' and saved.noname or {}) do
+    local win = win_at(e)
+    if win and type(e[3]) == 'number' then info.noname[#info.noname + 1] = { win = win, buf = e[3] } end
+  end
+  return info
+end
+
+local function close_dropped_windows(wins)
+  for _, win in ipairs(wins) do
+    if api.nvim_win_is_valid(win) and #api.nvim_list_wins() > 1 then
+      local buf = api.nvim_win_get_buf(win)
+      pcall(api.nvim_win_close, win, true)
+      if api.nvim_buf_is_valid(buf) and #vim.fn.win_findbuf(buf) == 0 and not vim.bo[buf].modified then
+        pcall(api.nvim_buf_delete, buf, {})
+      end
+    end
+  end
+end
+
 function M.forget()
   vim.fn.delete(session_file)
+  vim.fn.delete(windows_file)
   vim.fn.delete(temp_views_file)
   vim.fn.delete(unsaved_dir, 'rf')
   stashed_ticks = {}
@@ -528,6 +609,7 @@ end, { desc = 'Forget the saved session (windows, open files, unsaved changes)' 
 local function restore()
   local live_copy = read_json(live_file)
   local sourced = false
+  local wins = { dropped = {}, noname = {} }
   -- opts.empty: "Start again" after :q. The old session is replaced by this one at the next save.
   if not opts.empty and vim.fn.argc() == 0 and vim.fn.filereadable(session_file) == 1 then
     sourced = true
@@ -540,8 +622,11 @@ local function restore()
         'WarningMsg',
       } }, true, {})
     end
+    local ok_info, info = pcall(windows_info)
+    if ok_info then wins = info end
+    pcall(close_dropped_windows, wins.dropped)
   end
-  local ok, err = pcall(restore_unsaved)
+  local ok, err = pcall(restore_unsaved, wins.noname)
   if not ok then
     api.nvim_echo({ { 'Vim Online: could not restore unsaved changes: ' .. tostring(err), 'WarningMsg' } }, true, {})
   end

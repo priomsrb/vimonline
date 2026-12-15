@@ -12,6 +12,8 @@ const KEY = profileKey('vimonline.liveUnsaved');
 const LIVE_PATH = '/home/user/.local/state/nvim/vimonline/live.json';
 
 interface LiveBuffer {
+  /** Neovim's buffer number: session.lua matches unnamed buffers to their windows by it. */
+  buf: number;
   name: string;
   lines: string[];
 }
@@ -70,7 +72,7 @@ export class LiveUnsaved {
     switch (kind) {
       case 'full': {
         const [, , name, lines] = args as [string, number, string, string[]];
-        this.buffers.set(buf, { name, lines });
+        this.buffers.set(buf, { buf, name, lines });
         break;
       }
       case 'lines': {

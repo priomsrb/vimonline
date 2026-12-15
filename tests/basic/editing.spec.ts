@@ -99,6 +99,40 @@ test('the cursor and scroll come back after an immediate reload', async ({ page 
   expect(before[2]).toBeGreaterThan(1);
 });
 
+// :mksession leaves out windows on unnamed buffers unless 'sessionoptions' has "blank", and "blank"
+// brings plugin windows back empty, so session.lua closes those again.
+// The session also gives every such window its own new buffer: one shown in two windows must come
+// back as one buffer, with its text, in both.
+test('windows on unnamed buffers come back after a reload, plugin windows do not', async ({ page }) => {
+  await openEditor(page);
+  await lua(page, "vim.fn.writefile({ 'a' }, vim.fn.expand('~/a.txt'))");
+  await ex(page, 'e ~/a.txt');
+  await ex(page, 'vnew');
+  await ex(page, 'new');
+  await ex(page, "call setline(1, 'typed')");
+  await ex(page, 'split');
+  await ex(page, 'botright split');
+  await ex(page, 'enew | setlocal buftype=nofile | file plugin-window');
+  await ex(page, 'copen');
+  await ex(page, 'wincmd t');
+  // Name, buftype, first line, and whether it's the same buffer as the window before.
+  const LAYOUT = `local prev
+  return vim.tbl_map(function(w)
+    local b = vim.api.nvim_win_get_buf(w)
+    local same = b == prev
+    prev = b
+    return { vim.fn.fnamemodify(vim.api.nvim_buf_get_name(b), ':t'), vim.bo[b].buftype, vim.api.nvim_buf_get_lines(b, 0, 1, false)[1], same }
+  end, vim.api.nvim_tabpage_list_wins(0))`;
+  const restored = [['', '', 'typed', false], ['', '', 'typed', true], ['', '', '', false], ['a.txt', '', 'a', false]];
+  expect(await lua(page, LAYOUT)).toEqual([...restored, ['plugin-window', 'nofile', '', false], ['', 'quickfix', '', false]]);
+  await idleNormal(page);
+  await lua(page, 'VimOnline.session.save(true)');
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua(page, LAYOUT)).toEqual(restored);
+});
+
 test('a lost /tmp file is dropped after a reload, and the start screen shows', async ({ page }) => {
   await openEditor(page);
   await lua(page, "vim.fn.writefile({ 'scratch' }, '/tmp/scratch.txt')");

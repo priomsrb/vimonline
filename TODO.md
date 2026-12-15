@@ -205,6 +205,9 @@ All in `src/nvim/session.lua`, state under `~/.local/state/nvim/vimonline/` (so 
   - Opening/closing files, windows, tabs saves within ~0.3 s: a save started during unload can't finish
     (it's async: Neovim → page → IndexedDB), so a reload right after a change used to lose it
 - [x] Restore on VimEnter, after the user's config: tabs, windows, buffers, cursor positions, cwd, folds
+  - [x] Windows on unnamed buffers (`:vnew`, `:enew`) come back too (`blank` in 'sessionoptions'); plugin
+    windows (`nofile`, quickfix…), which `blank` also brings back empty, are closed again, and an unnamed buffer
+    shown in several windows comes back as one buffer in all of them, with its text (`session-windows.json`)
 - [x] Hot exit: unsaved changes (named and [No Name] buffers) are stashed and restored as still-modified buffers
   - [x] Live copy: Neovim streams changed lines (`nvim_buf_attach`) to the page, which writes them to
     `localStorage` synchronously on hide/unload (`src/storage/live-unsaved.ts`), so typing right before a
