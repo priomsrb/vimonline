@@ -111,6 +111,45 @@ function closeCmd(): void {
   mode.classList.remove('cmd');
   input.value = '';
 }
+// j/k/Ctrl+D/Ctrl+U scroll like the arrow keys: each press moves where the page is heading, and the page
+// glides there a frame at a time. (A smooth scrollBy restarts its glide on every key repeat, so a held key
+// would barely move the page.)
+let scrollTarget: number | null = null;
+let scrollFrame = 0;
+let lastFrame = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function scrollByKey(dy: number): void {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  scrollTarget = Math.max(0, Math.min(max, (scrollTarget ?? scrollY) + dy));
+  if (reducedMotion.matches) {
+    scrollTo({ top: scrollTarget, behavior: 'instant' });
+    scrollTarget = null;
+  } else if (!scrollFrame) {
+    lastFrame = performance.now();
+    scrollFrame = requestAnimationFrame(glide);
+  }
+}
+function glide(now: number): void {
+  scrollFrame = 0;
+  if (scrollTarget === null) return;
+  const left = scrollTarget - scrollY;
+  if (Math.abs(left) < 1) {
+    scrollTo({ top: scrollTarget, behavior: 'instant' });
+    scrollTarget = null;
+    return;
+  }
+  // About a third of the way each 60 Hz frame, whatever the frame rate: quick to start, gentle to stop.
+  const part = 1 - Math.pow(0.68, (now - lastFrame) / 16.7);
+  lastFrame = now;
+  const step = left * Math.min(1, part);
+  // At least a pixel, or rounding to whole pixels could hold the page short of the target.
+  scrollTo({ top: scrollY + (Math.abs(step) < 1 ? Math.sign(left) : step), behavior: 'instant' });
+  scrollFrame = requestAnimationFrame(glide);
+}
+// The wheel, touch or the scrollbar take over from a glide.
+for (const type of ['wheel', 'touchstart', 'mousedown'] as const) {
+  addEventListener(type, () => { scrollTarget = null; }, { passive: true });
+}
 addEventListener('keydown', (e) => {
   if (e.target === input) {
     if (e.key === 'Escape') closeCmd();
@@ -127,16 +166,16 @@ addEventListener('keydown', (e) => {
   // Ctrl+D / Ctrl+U scroll half a page, as in Vim (instead of bookmark / view source).
   if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'd' || e.key === 'u')) {
     e.preventDefault();
-    scrollBy(0, (e.key === 'd' ? 1 : -1) * innerHeight / 2);
+    scrollByKey((e.key === 'd' ? 1 : -1) * innerHeight / 2);
     g = false;
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
-  if (k === 'j') scrollBy(0, lh * 2);
-  else if (k === 'k') scrollBy(0, -lh * 2);
-  else if (k === 'd') scrollBy(0, innerHeight / 2);
-  else if (k === 'u') scrollBy(0, -innerHeight / 2);
+  if (k === 'j') scrollByKey(lh * 2);
+  else if (k === 'k') scrollByKey(-lh * 2);
+  else if (k === 'd') scrollByKey(innerHeight / 2);
+  else if (k === 'u') scrollByKey(-innerHeight / 2);
   else if (k === 'G') scrollTo(0, document.documentElement.scrollHeight);
   else if (k === 'g') { if (g) scrollTo(0, 0); g = !g; return; }
   else if (k === ':') { e.preventDefault(); cmd.classList.add('open'); mode.textContent = 'COMMAND'; mode.classList.add('cmd'); input.focus(); }
