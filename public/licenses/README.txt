@@ -23,6 +23,11 @@ Also compiled into Neovim's wasm build and not listed in neovim.txt:
 - Emscripten runtime (in nvim.js): MIT license.
   https://github.com/emscripten-core/emscripten/blob/main/LICENSE
 
+Octicons
+--------
+The GitHub mark on the about page's "GitHub" button (inline SVG). MIT license,
+Copyright GitHub Inc. https://github.com/primer/octicons/blob/main/LICENSE
+
 fflate
 ------
 Gunzips Neovim's runtime files in the page (fflate.js). MIT license. Full text: fflate.txt

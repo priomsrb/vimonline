@@ -92,6 +92,16 @@ addEventListener('scroll', () => {
 
 // A few Vim keys, for fun.
 const cmd = document.getElementById('cmd')!;
+// A section picked in the tabline: light up its title for a moment, so it's clear where the page went.
+document.querySelector('.tabline')!.addEventListener('click', (e) => {
+  const href = (e.target as Element).closest('a')?.getAttribute('href');
+  const title = href?.startsWith('#') ? document.getElementById(href.slice(1))?.querySelector('h2') : null;
+  if (!title) return;
+  title.classList.remove('flash');
+  void title.offsetWidth; // restart the animation when the same tab is clicked again
+  title.classList.add('flash');
+});
+document.addEventListener('animationend', (e) => (e.target as Element).classList.remove('flash'));
 const input = cmd.querySelector('input')!;
 const mode = document.getElementById('mode')!;
 let g = false;

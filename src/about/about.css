@@ -40,6 +40,8 @@
   .cmdline { margin-top: calc(var(--lh) * 1.5); display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; }
   .btn { display: inline-block; padding: 0.55rem 1.1rem; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); text-decoration: none; border-radius: 4px; }
   .btn:hover { border-color: var(--dim); color: var(--fg); }
+  .btn.icon { display: inline-flex; align-items: center; gap: 0.5rem; }
+  .btn.icon svg { width: 1.1em; height: 1.1em; flex: none; }
   .btn.primary { background: var(--green); color: #0b0d10; border-color: var(--green); font-weight: 700; }
   .always { display: inline-flex; align-items: center; gap: 0.6rem; margin-top: 1rem; color: var(--dim); cursor: pointer; user-select: none; }
   .always[hidden] { display: none; }
@@ -51,6 +53,12 @@
   .rule { color: var(--nr); overflow: hidden; white-space: nowrap; margin-top: calc(var(--lh) * 2) !important; }
   .rule::before { content: "=================================================================================================================="; }
   h2 { display: flex; justify-content: space-between; gap: 1rem; font-size: 1rem; margin: 0 0 var(--lh); color: var(--fg); text-transform: uppercase; letter-spacing: 0.04em; }
+  /* A section reached from the tabline: its title lights up for a moment, like a search match. */
+  h2.flash { animation: flash 2s ease-out; }
+  @keyframes flash {
+    0%, 45% { background: rgba(230, 192, 123, 0.2); box-shadow: 0 0 0 0.35rem rgba(230, 192, 123, 0.2); }
+    100% { background: transparent; box-shadow: 0 0 0 0.35rem transparent; }
+  }
   h2 .tag { color: var(--mag); text-transform: none; letter-spacing: 0; font-weight: 400; }
   .sec { scroll-margin-top: 2.2rem; }
   .sec p { color: var(--fg); max-width: 46rem; margin: 0 0 var(--lh); }
