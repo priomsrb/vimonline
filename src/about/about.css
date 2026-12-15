@@ -38,6 +38,8 @@
   .lede { color: var(--dim); max-width: 44rem; }
   .lede b { color: var(--fg); font-weight: 600; }
   .cmdline { margin-top: calc(var(--lh) * 1.5); display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; }
+  .browser-note { margin: 0.75rem 0 0; color: var(--dim); font-size: 13px; }
+  .browser-note[hidden] { display: none; }
   .btn { display: inline-block; padding: 0.55rem 1.1rem; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); text-decoration: none; border-radius: 4px; }
   .btn:hover { border-color: var(--dim); color: var(--fg); }
   .btn.icon { display: inline-flex; align-items: center; gap: 0.5rem; }

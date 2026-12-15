@@ -27,6 +27,14 @@ if (editorOpenedBefore() || alwaysEditor()) {
   box.addEventListener('change', () => setStartPage(box.checked ? 'editor' : 'about'));
 }
 
+// "Works best in Chrome or Edge" under "Open the editor", where it's news: browsers that aren't Chromium (only
+// Chromium has navigator.userAgentData) miss disk-linked files, the app install and Keyboard Lock. Not on
+// iPhones and iPads, where every browser is Safari underneath and Chrome would do no better.
+const brands = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands;
+const chromium = brands?.some((b) => b.brand === 'Chromium') ?? false;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (!chromium && !ios) document.querySelector<HTMLElement>('.browser-note')!.hidden = false;
+
 // "Open the editor" links: a new history entry at /, so Back comes back here. Clicks that open a new tab
 // or window (modifier keys, middle button) go as plain links.
 document.addEventListener('click', (e) => {
