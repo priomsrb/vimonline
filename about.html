@@ -8,13 +8,17 @@
 <meta name="color-scheme" content="dark" />
 <meta name="darkreader-lock" />
 <title>Vim Online: real Neovim in your browser</title>
-<meta name="description" content="Real Neovim, compiled to WebAssembly. Your config, your plugins, your files. Nothing to install." />
+<!-- The same page as / (keep in step with index.html's description): search engines list it there. -->
+<meta name="description" content="Real Neovim, compiled to WebAssembly and running in your browser. Bring your config and plugins, edit files from your disk. Nothing to install, no account." />
+<link rel="canonical" href="https://usevim.online/" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
-<style>html { background: #14161b; }</style>
+<!-- #about: the page's text (vite.config.ts), hidden until about.ts shows it with its styles. -->
+<style>html { background: #14161b; } #about { visibility: hidden; }</style>
 </head>
 <body>
 <!-- The page itself is src/about/ (also shown at / by index.html). -->
+<!--vimonline:about-->
 <script type="module" src="/src/about/about.ts"></script>
 </body>
 </html>

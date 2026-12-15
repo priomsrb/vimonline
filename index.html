@@ -5,7 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#14161b" />
-    <title>Vim Online</title>
+    <title>Vim Online: real Neovim in your browser</title>
+    <!-- For search engines and link previews (keep in step with about.html). The address is the production
+         one: the same site at *.workers.dev and on preview URLs points here. -->
+    <meta name="description" content="Real Neovim, compiled to WebAssembly and running in your browser. Bring your config and plugins, edit files from your disk. Nothing to install, no account." />
+    <link rel="canonical" href="https://usevim.online/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Vim Online" />
+    <meta property="og:url" content="https://usevim.online/" />
+    <meta property="og:title" content="Vim Online: real Neovim in your browser" />
+    <meta property="og:description" content="Neovim compiled to WebAssembly. Your config, your plugins, your files. Nothing to install." />
+    <meta property="og:image" content="https://usevim.online/social.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Use Vim, online: Neovim itself, compiled to WebAssembly" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Vim Online",
+        "url": "https://usevim.online/",
+        "description": "Real Neovim, compiled to WebAssembly and running in your browser. Bring your config and plugins, edit files from your disk. Nothing to install, no account.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "A current browser with WebAssembly and SharedArrayBuffer; works best in Chrome or Edge",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "codeRepository": "https://github.com/priomsrb/vimonline"
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -13,6 +42,10 @@
       /* The about page (src/about/) until its own styles load: no editor, no "Loading…". */
       html[data-page='about'] { background: #14161b; }
       html[data-page='about'] :is(#editor, #status, #drop) { display: none; }
+      /* The about page's text is in the HTML (vite.config.ts): hidden until about.ts shows it with its styles,
+         and never in the editor. Without JavaScript neither rule applies, and the text shows. */
+      html[data-page='about'] #about { visibility: hidden; }
+      html[data-page='editor'] #about { display: none; }
     </style>
     <script>
       // The about page or the editor at /: decided here, before anything is drawn, so the editor's last screen
@@ -33,6 +66,13 @@
           if (!repo && !special && !app && !entry && !always) page = 'about';
         } catch (e) {}
         document.documentElement.dataset.page = page;
+        if (repo || special) {
+          // /<owner>/<repo> and /?tutor etc. are the editor, not pages for search results.
+          var robots = document.createElement('meta');
+          robots.name = 'robots';
+          robots.content = 'noindex';
+          document.head.append(robots);
+        }
         if (page === 'about') {
           // The about page is dark already: Dark Reader and the browser leave its colours alone.
           var lock = document.createElement('meta');
@@ -44,6 +84,7 @@
     </script>
   </head>
   <body>
+    <!--vimonline:about-->
     <main id="editor"></main>
     <div id="status" role="status" aria-live="polite">Loading…</div>
     <script>

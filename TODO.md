@@ -481,6 +481,12 @@ the import dialog in `import-ui.ts` / `import.ts`).
   - [x] A link to it on the start screen (intro.lua): the title
   - [ ] Once the launch traffic has passed: turn `PREPARE_OFFLINE` on in `src/about/about.ts`, so the about page
         installs the service worker (and with it the editor, ~3.5 MB) and the editor starts faster the first time
+- [x] Search engines and link previews: the about page's text is in the HTML (`vite.config.ts` puts
+  `content.html` into index.html and about.html), a description, canonical `https://usevim.online/`, Open Graph
+  and Twitter tags with `public/social.png` (`scripts/make-social-image.mjs`), JSON-LD, `robots.txt` and
+  `sitemap.xml`; `/<owner>/<repo>` and `?tutor`/`?fresh`/… get `noindex` (index.html's inline script)
+  - [ ] After the next deploy: add the site to Google Search Console and Bing Webmaster Tools, submit the
+        sitemap, and check a shared link's preview (e.g. opengraph.xyz, or a Slack/Discord message)
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
   under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
   calls; `npm run test:lazyvim` for LazyVim/starter (install, restart, pickers, explorer, flash, blink.cmp,

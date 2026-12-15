@@ -8,8 +8,9 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-/** Files never worth caching (the worker itself, host config, checksum stamps, source maps). */
-const SKIP = [/^sw\.js$/, /^404\.html$/, /^_headers$/, /(^|\/)\.[^/]*$/, /\.map$/];
+/** Files never worth caching (the worker itself, files for crawlers and link previews, host config, checksum
+ * stamps, source maps). */
+const SKIP = [/^sw\.js$/, /^(robots\.txt|sitemap\.xml|social\.png)$/, /^404\.html$/, /^_headers$/, /(^|\/)\.[^/]*$/, /\.map$/];
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

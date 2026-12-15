@@ -1,14 +1,17 @@
 // The about page: at /about, and at / unless the editor starts directly (start-page.ts, index.html).
 import './about.css';
-import content from './content.html?raw';
 import { registerForOffline } from '../pwa/pwa';
 import { EDITOR_STATE, alwaysEditor, editorOpenedBefore, openEditor, setStartPage } from './start-page';
 import { readDrop, saveDropped, saveImportedConfig } from '../storage/dropped-files';
 
 document.title = 'Vim Online: real Neovim in your browser';
 document.documentElement.dataset.page = 'about';
-// index.html's editor elements (#editor, #status, #drop) go: this page is all there is.
-document.body.innerHTML = content;
+// The page's text is in the HTML already, in #about (content.html, put there by vite.config.ts, so search
+// engines and link previews see it without running this). index.html's editor elements (#editor, #status,
+// #drop) go: this page is all there is.
+const about = document.getElementById('about');
+if (!about) throw new Error('#about is missing: the vimonline-about-html plugin in vite.config.ts puts it in the page');
+document.body.replaceChildren(...about.childNodes);
 
 /**
  * Set the service worker up from this page too, so it opens offline even for someone who never opened the
