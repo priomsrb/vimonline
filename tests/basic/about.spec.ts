@@ -31,6 +31,24 @@ test('/ shows the about page; "Open the editor" starts it at /, a reload stays, 
   await waitForNeovim(page);
 });
 
+test('"Try the Vim tutorial" opens the editor with :Tutor at /, a reload stays, Back returns', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Try the Vim tutorial' }).click();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua(page, 'return vim.bo.filetype')).toBe('tutor');
+  // ?tutor is gone from the address, so a reload resumes the session instead of opening another tutorial.
+  expect(new URL(page.url()).search).toBe('');
+
+  // Let the session save that follows opening a file (300 ms) record the tutor window.
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua(page, 'return #vim.tbl_filter(function(b) return vim.bo[b].filetype == "tutor" end, vim.api.nvim_list_bufs())')).toBe(1);
+
+  await page.goBack();
+  await expect(heading(page)).toContainText('Use Vim, online');
+});
+
 test('"Always start the editor" makes / open the editor; /about still shows the page to untick it', async ({ page }) => {
   await page.goto('/about');
   await page.evaluate(() => localStorage.setItem('vimonline.editorOpened', '1'));

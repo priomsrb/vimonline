@@ -1,7 +1,7 @@
 // Whether / shows the about page or the editor. index.html makes the choice itself, before anything is
 // drawn (an inline script, so the editor's screen never flashes up first): keep it in step with these.
 //
-// The editor starts directly for a config from GitHub (/<owner>/<repo>), ?fresh / ?safe / ?bare, the
+// The editor starts directly for a config from GitHub (/<owner>/<repo>), ?fresh / ?safe / ?bare / ?tutor, the
 // installed app, a history entry that is the editor (a reload, or Back/Forward to it), or when the user
 // chose "Always start the editor" (the checkbox, or g:vimonline_start_page in their config).
 

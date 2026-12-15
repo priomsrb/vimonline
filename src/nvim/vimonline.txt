@@ -164,8 +164,9 @@ g:vimonline_start_page			(default unset)
 	  'editor'  the editor, straight away
 	The about page's "Always start the editor" checkbox sets the same
 	thing; unset leaves that choice alone. A config from GitHub
-	(|vimonline-github-config|), the installed app and ?fresh or ?safe
-	always open the editor. The about page itself is always at /about.
+	(|vimonline-github-config|), the installed app and ?fresh, ?safe or
+	?tutor always open the editor (?tutor also opens |:Tutor|). The
+	about page itself is always at /about.
 
 						*g:vimonline_smooth_scroll*
 g:vimonline_smooth_scroll		(default 0)

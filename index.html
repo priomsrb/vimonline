@@ -21,7 +21,7 @@
         var page = 'editor';
         try {
           var repo = location.pathname.replace(/^\/+|\/+$/g, '').split('/').length >= 2; // /<owner>/<repo>
-          var special = /[?&](fresh|safe|bare)\b/.test(location.search);
+          var special = /[?&](fresh|safe|bare|tutor)\b/.test(location.search);
           var app = matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
           var asked = sessionStorage.getItem('vimonline.openEditor') === '1';
           if (asked) {

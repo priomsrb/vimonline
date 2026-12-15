@@ -27,6 +27,8 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
 - `:VimOnlineSaveAs` saves the current buffer to a new file on your computer.
 - Image files (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open as a picture, fitted to the window.
 - If a saved config breaks startup, open the page with `?fresh` to start without it.
+- New to Vim? `usevim.online/?tutor` (the about page's **Try the Vim tutorial**) opens the editor
+  with `:Tutor`.
 - From your second visit on, Vim Online asks the browser to keep its storage when the disk runs low
   (Firefox asks you first), and tells you if browser storage gets nearly full.
 - Vim Online runs in one tab or window at a time, so two can't overwrite each other's files. Opening a

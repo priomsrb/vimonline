@@ -25,7 +25,7 @@ import {
   updateRepoConfig, type RepoConfigMarker,
 } from './config/repo-config';
 import { mainProfileUrl, profileId, profileRepo, repoLabel } from './storage/profile';
-import { editorNextAtRoot, rootUrl, setStartPage } from './about/start-page';
+import { EDITOR_STATE, editorNextAtRoot, rootUrl, setStartPage } from './about/start-page';
 import { install, isolateWithServiceWorker, onAppUpdated, onLaunchFiles, registerServiceWorker } from './pwa/pwa';
 
 const root = document.getElementById('editor')!;
@@ -286,6 +286,15 @@ async function boot(): Promise<void> {
   const fresh = params.has('fresh');
   // ?safe starts without the user's config (-u NORC) but with their files and session.
   const safe = params.has('safe');
+  // ?tutor (the about page's "Try the Vim tutorial") opens :Tutor once Neovim is up. It's taken off the
+  // address now, so a reload doesn't open the tutorial again (the session reopens it where the user left
+  // off), and the entry is marked as the editor's so a reload of the bare / stays in the editor.
+  const tutor = params.has('tutor');
+  if (tutor) {
+    const url = new URL(location.href);
+    url.searchParams.delete('tutor');
+    history.replaceState(EDITOR_STATE, '', url.href.replace(/([?&])(fresh|safe|bare)=(?=&|$)/g, '$1$2'));
+  }
   // "Start again" on the exit card: this one load skips the last session (a flag, not the URL, so
   // a later reload resumes as usual).
   const startEmpty = sessionGet(START_EMPTY) !== null;
@@ -637,6 +646,12 @@ async function boot(): Promise<void> {
 
   await editor.start();
   started = true;
+  if (tutor) {
+    // After VimEnter's autocmds (session.lua restores the last session then), so it opens on top of it.
+    void editor.nvim.lua(`local open = function() vim.schedule(function() vim.cmd('Tutor') end) end
+      if vim.v.vim_did_enter == 1 then open() else vim.api.nvim_create_autocmd('VimEnter', { once = true, callback = open }) end`, [])
+      .catch((e) => editor.message(`Could not open the tutorial: ${errorText(e)}`, true));
+  }
   if (!fresh) watchStorage(editor, home, hint, hadSavedFiles);
   if (fresh) editor.message('Started fresh: saved files were not loaded, and changes will not be saved.');
   if (safe) {
