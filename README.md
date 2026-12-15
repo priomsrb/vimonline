@@ -2,6 +2,10 @@
 
 Real Neovim in the browser, compiled to WebAssembly: [usevim.online](https://usevim.online).
 
+![Vim Online's start screen: getting started, keys, commands and help, drawn inside Neovim](docs/images/start-screen.png)
+
+![LazyVim running in Vim Online: the snacks.nvim file explorer, a Lua file and the which-key leader menu](docs/images/lazyvim.png)
+
 Drop in files or whole folders and save them back to disk (Chrome/Edge) or keep them in the browser.
 Your session comes back when you return, your `.vimrc` / `init.lua` works with its plugins installed
 for you, and it runs offline and can be installed as an app. Nothing to sign up for, and your files
@@ -41,7 +45,11 @@ Click **Import** on the start screen (or run `:VimOnlineConfigImport`). The dial
 terminal command (for macOS, Windows or Linux) that copies your config to the clipboard: the whole
 `~/.config/nvim`, or `~/.vimrc` and `~/.vim` if that's what you have. Paste it into the dialog; no
 hunting for hidden folders in a file picker. You can also paste a single file's text, or drop your
-`init.lua`, `.vimrc` or config folder onto the dialog. Choose **Apply and restart**; your previous config is kept as a `*.backup-<date>` copy.
+`init.lua`, `.vimrc` or config folder onto the dialog.
+
+<img src="docs/images/config-import.png" width="560" alt="The Import your config dialog: a terminal command to copy, and a box to paste its output into">
+
+Choose **Apply and restart**; your previous config is kept as a `*.backup-<date>` copy.
 The same dialog opens from `:VimOnlineConfigImport` on the about page, and the editor then starts with that config
 straight away (no confirmation or restart). Windows configs work
 too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
@@ -53,6 +61,8 @@ too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
 ## Plugins
 
 Plugins are downloaded from GitHub straight from your browser, with no git and no server in between.
+
+![lazy.nvim installing LazyVim's plugins on the first visit, in Vim Online](docs/images/lazyvim-install.png)
 
 - **lazy.nvim, packer, paq**: your plugin manager runs as usual. Vim Online stands in for `git`.
 - **vim-plug and Vundle** are built in: `Plug`/`Plugin` lines, `:PlugInstall`, `:PlugUpdate`,
@@ -153,6 +163,8 @@ your computer. `linespace` adds px between lines.
 **Ctrl 0** goes back to the size your config sets. The zoom is kept across reloads in this browser, and
 `:set guifont?` shows it. `let g:vimonline_zoom_keys = 0` leaves those keys to Neovim and the browser.
 
+<img src="docs/images/mobile.png" width="400" alt="Vim Online on an Android phone: a short JavaScript file, with the Esc, Ctrl, Tab and symbol keys in a row at the bottom">
+
 On phones and tablets a row of extra keys sits above the on-screen keyboard: **Esc**, **Ctrl**, **Tab** and
 the symbols phone keyboards hide. Tap **Ctrl** and the next key gets Ctrl (Ctrl, w is `<C-w>`); double-tap
 it to keep it on until you tap it again. `let g:vimonline_mobile_keys = 1` shows the row everywhere, `0`
@@ -197,7 +209,8 @@ The first `npm run dev`/`build` downloads the Neovim nightly wasm build that `nv
 
 Deploying (Cloudflare, by hand: `npm run deploy`) is described in [docs/deploy.md](docs/deploy.md).
 
-`node scripts/make-icons.mjs` redraws the icons in `public/icons/`.
+`node scripts/make-icons.mjs` redraws the icons in `public/icons/`, and `node scripts/make-readme-images.mjs`
+(with `npm run dev` running) redraws this README's screenshots in `docs/images/`.
 
 To work on Vim Online (tests, a GitHub token for them, conventions), see [CONTRIBUTING.md](CONTRIBUTING.md).
 

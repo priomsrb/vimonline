@@ -59,7 +59,8 @@ tick items off as they land, and add new items you discover.
   The about page's text (`src/about/content.html`) is put into the HTML at build time (`vite.config.ts`,
   `#about`) so search engines and link previews see it without JavaScript; the editor removes it (`start.ts`).
   The head's description, Open Graph tags and JSON-LD must follow changes to what the page says; redraw
-  `public/social.png` with `scripts/make-social-image.mjs` when the hero changes.
+  `public/social.png` with `scripts/make-social-image.mjs` when the hero changes. The README's screenshots
+  (`docs/images/`) are redrawn by `scripts/make-readme-images.mjs` when what they show changes.
 - **Start screen:** `src/nvim/intro.lua` runs after session.lua (so its VimEnter sees the restored session)
   and draws virtual lines in the empty startup buffer. Only automatic in the user's own profile without a
   config (`intro` editor option); its keys and commands list must follow changes to them.
