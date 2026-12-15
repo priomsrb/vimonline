@@ -184,7 +184,8 @@ g:vimonline_mouse_cursors		(default 1)
 	on other systems) on links to Neovim (|vimonline-mouse|).
 
 						*g:vimonline_padding*
-g:vimonline_padding			(default 6px left and right, 0 above and below)
+g:vimonline_padding
+	(default 6px left and right, 0 above and below)
 	Space in px between the window edge and the text. A number sets every
 	side (0 removes it); a dict sets some sides and the others keep their
 	defaults: >vim
@@ -231,16 +232,16 @@ In the installed app you can also open files from your file manager ("Open
 with Vim Online"); they stay linked to disk.
 
 Files dropped while Neovim is running are opened in it. Files dropped on the
-about page open the editor with them. Clearing the
-browser's site data for Vim Online deletes everything under ~.
+about page open the editor with them. Clearing the browser's site data for
+Vim Online deletes everything under ~.
 
 							*vimonline-images*
 Image files (.png, .jpg, .jpeg, .gif, .webp, .bmp, .ico, .avif) open as a
 picture instead of their bytes, shrunk to fit the window (never enlarged) and
 fitted again when the window is resized. A picture shown in several windows
-fits the smallest of them. Animations show their first frame. The buffer is read-
-only and can't be written. SVG files open as text, and so do images opened
-from a URL.
+fits the smallest of them. Animations show their first frame. The buffer is
+read-only and can't be written. SVG files open as text, and so do images
+opened from a URL.
 
 						*vimonline-storage-full*
 From your second visit on, Vim Online asks the browser to keep its storage
@@ -335,8 +336,9 @@ them, they come from "Symbols Nerd Font Mono", downloaded once from jsDelivr
 whole cell, whatever the font.
 
 With |g:vimonline_smooth_scroll| set, scrolling (CTRL-D, CTRL-U, CTRL-E,
-CTRL-Y, the mouse wheel) glides instead of jumping. Only the picture moves; Neovim itself scrolls instantly. Jumps longer
-than a screen don't animate. See |g:vimonline_smooth_scroll|.
+CTRL-Y, the mouse wheel) glides instead of jumping. Only the picture moves;
+Neovim itself scrolls instantly. Jumps longer than a screen don't animate.
+See |g:vimonline_smooth_scroll|.
 
 Each window has a thin scrollbar on its right edge that shows while it scrolls
 or when you point at it. Drag it, or click above or below it to page up or
@@ -451,10 +453,10 @@ possible; `:w ~/name` keeps a copy.
 14. Install and offline					*vimonline-install*
 
 Install Vim Online as an app (Chrome and Edge) with |:VimOnlineInstall|,
-the Install app button in the keys hint, or the browser's own install icon.
-It's never required. The app window gets every key, and you can open text
-files with it from your file manager. It opens the editor directly, never
-the about page (|g:vimonline_start_page|).
+the install link in the |:VimOnlineKeys| hint, or the browser's own install
+icon. It's never required. The app window gets every key, and you can open
+text files with it from your file manager. It opens the editor directly,
+never the about page (|g:vimonline_start_page|).
 
 The first visit downloads about 3.5 MB. The rest of Neovim's runtime (syntax
 files, help, ...) is fetched as it's used and in the background, then

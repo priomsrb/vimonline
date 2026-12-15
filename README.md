@@ -26,7 +26,8 @@ Found a bug, or a config or plugin that doesn't work? [Open an issue](https://gi
 - Everything under `~` (your config, plugins, files saved in the browser) is kept between visits.
 - `:VimOnlineSaveAs` saves the current buffer to a new file on your computer.
 - Image files (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open as a picture, fitted to the window.
-- If a saved config breaks startup, open the page with `?fresh` to start without it.
+- If saved state breaks startup, open the page with `?fresh` to start without loading anything saved
+  (nothing is saved during that visit either). For a broken config, `?safe` skips just the config.
 - New to Vim? `usevim.online/?tutor` (the about page's **Try the Vim tutorial**) opens the editor
   with `:Tutor`.
 - From your second visit on, Vim Online asks the browser to keep its storage when the disk runs low
@@ -162,8 +163,8 @@ change the font size.
 
 ## Install and offline
 
-- **Install** (Chrome/Edge) with `:VimOnlineInstall`, the **Install app** button in the keys hint, or
-  the browser's own install icon. It's never required. The app window gets every key, and you can
+- **Install** (Chrome/Edge) with `:VimOnlineInstall`, the **install** link in the `:VimOnlineKeys` hint,
+  or the browser's own install icon. It's never required. The app window gets every key, and you can
   open text files with it from your file manager ("Open with Vim Online"); they stay linked to disk.
 - **Offline:** the first visit downloads about 3.5 MB to start. The rest of Neovim's runtime files (syntax,
   help, …, about 6 MB) are fetched as they're used and in the background, then everything is cached and
@@ -171,7 +172,7 @@ change the font size.
 
 ## Run it
 
-Requires Node.js 20.12+.
+Requires Node.js 20.19+ (or 22.12+).
 
 ```sh
 npm install

@@ -5,7 +5,7 @@ How the code fits together is in [AGENTS.md](AGENTS.md), and what's planned or i
 
 ## Setup
 
-Requires Node.js 20.12+.
+Requires Node.js 20.19+ (or 22.12+).
 
 ```sh
 npm install
