@@ -485,8 +485,8 @@ the import dialog in `import-ui.ts` / `import.ts`).
   `content.html` into index.html and about.html), a description, canonical `https://usevim.online/`, Open Graph
   and Twitter tags with `public/social.png` (`scripts/make-social-image.mjs`), JSON-LD, `robots.txt` and
   `sitemap.xml`; `/<owner>/<repo>` and `?tutor`/`?fresh`/… get `noindex` (index.html's inline script)
-  - [ ] After the next deploy: add the site to Google Search Console and Bing Webmaster Tools, submit the
-        sitemap, and check a shared link's preview (e.g. opengraph.xyz, or a Slack/Discord message)
+  - [x] Google Search Console: site added, sitemap submitted (2026-12-15)
+  - [x] Bing Webmaster Tools: site added (2026-12-15); link preview checked on opengraph.xyz
 - [x] Automated end-to-end tests (Playwright, `tests/`): `npm test` for editing through the keyboard, files
   under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
   calls; `npm run test:lazyvim` for LazyVim/starter (install, restart, pickers, explorer, flash, blink.cmp,
