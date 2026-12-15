@@ -371,6 +371,10 @@ symbols phone keyboards hide. Tap Ctrl and the next key gets Ctrl (Ctrl, w is
 - Long-press to select a word, or long-press and drag to select more, then
   Copy, Cut or Paste. Long-press a selection to get them again.
 - Pinch to change the font size.
+- With a physical keyboard on Android, Back is Esc (Samsung's keyboards send
+  Esc as Back): once a key like Enter, an arrow or Ctrl has been used, the
+  Back gesture and button no longer leave the editor. The first Esc after
+  typing may only hide the keyboard's suggestion bar.
 
 ==============================================================================
 10. Your config						*vimonline-config*

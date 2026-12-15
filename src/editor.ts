@@ -24,6 +24,7 @@ import { Shortcuts, keyboardLockSupported } from './browser/shortcuts';
 import { MobileKeys } from './ui/mobile-keys';
 import { TouchGestures, type Cell } from './ui/touch';
 import { TouchMenu } from './ui/touch-menu';
+import { BackAsEscape } from './browser/back-as-escape';
 import { loadLastScreen, saveLastScreen } from './storage/last-screen';
 import { diskAccessSupported } from './storage/disk-links';
 
@@ -143,6 +144,17 @@ export class Editor {
   private readonly mobileKeys: MobileKeys;
   /** The IME composition was cut short to send a key with the sticky Ctrl: its compositionend is stale. */
   private dropComposition = false;
+  /** The last keydown came from an on-screen keyboard (Android's say 'Unidentified'; desktop IMEs 'Process'). */
+  private screenKeyboard = false;
+  /**
+   * What of the current composition has been sent, when it's sent as it's typed (on-screen keyboards, which
+   * compose every word until a space: Samsung's); null when only its end is sent (desktop IMEs, dead keys).
+   */
+  private composed: string | null = null;
+  /** An Android on-screen keyboard (or one handling a physical keyboard, like Samsung's) has sent keys. */
+  private androidKeyboard = false;
+  /** Samsung's tablet keyboards send Esc as Back. */
+  private readonly backAsEscape = new BackAsEscape(() => this.whenLive(() => this.send('<Esc>')));
   /** Copy / Cut / Paste for a touch selection. */
   private readonly touchMenu = new TouchMenu();
 
@@ -532,9 +544,16 @@ export class Editor {
 
   private bindKeyboard(): void {
     const input = this.input;
+    // The composition sent as it's typed (see compose): what of it has taken effect, and in which mode.
+    let settled = '';
+    let composeMode = '';
     input.addEventListener('keydown', (e) => {
       this.mobileKeys.sawKey(e);
       this.touchMenu.hide();
+      this.screenKeyboard = e.key === 'Unidentified';
+      if (this.screenKeyboard) this.androidKeyboard = true;
+      // A physical key (on-screen keyboards send no code) with Android's keyboard: Back is Esc.
+      else if (e.code && this.androidKeyboard) this.backAsEscape.enable();
       // Ctrl+Shift+V always pastes (the terminal convention): let the browser fire a paste event.
       if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v') return;
       const clip = this.clipboardKey(e);
@@ -556,13 +575,22 @@ export class Editor {
         e.stopPropagation();
         return;
       }
-      const keys = translateKey(e);
+      // During a composition sent as it's typed, a key the keyboard passes on (Ctrl+C, arrows on Samsung's) is a
+      // key of its own; a character is part of the composition.
+      const passedOn = this.composed !== null && (e.ctrlKey || e.altKey || e.metaKey || e.key.length > 1);
+      const keys = translateKey(e, passedOn);
       if (keys === null) return;
+      if (passedOn) settled = this.composed ?? ''; // a correction can't go back past it
       e.preventDefault();
       e.stopPropagation();
       const modified = this.mobileKeys.modify(keys);
       // Rewritten when sent: the aliases come from the user's config.
       this.whenLive(() => this.send(this.shortcuts.rewrite(modified)));
+    });
+    // Samsung's keyboard sends physical keys' keydowns without a code (letters through the IME), but some
+    // keyups have one (Enter's).
+    input.addEventListener('keyup', (e) => {
+      if (e.code && this.androidKeyboard) this.backAsEscape.enable();
     });
     // Text that didn't come through keydown: IME commits and dead-key compositions.
     // On-screen keyboards (Android's especially) send most keys this way, not as keydown.
@@ -570,9 +598,46 @@ export class Editor {
       const keys = this.mobileKeys.modify(escapeInput(data));
       this.whenLive(() => this.send(this.shortcuts.rewrite(keys)));
     };
+    // On-screen keyboards compose whole words (Samsung's, also for a physical keyboard): send the composition
+    // as it changes, a correction as backspaces and the new text. Blurring doesn't end its composition, so
+    // one may run on across Vim commands: a correction only goes back over text typed in insert or
+    // command-line mode since the last mode change (`settled` is what has already taken effect).
+    const typing = () => /^(insert|replace|cmdline_)/.test(this.renderer.mode);
+    const endComposition = () => {
+      input.blur(); // ends the composition (on most keyboards); the next keystroke starts fresh
+      input.value = '';
+      this.focus();
+    };
+    const compose = (data: string) => {
+      const mode = this.renderer.mode;
+      if (mode !== composeMode) settled = this.composed ?? '';
+      composeMode = mode;
+      if (!data.startsWith(settled)) {
+        // The keyboard rewrote what already took effect: leave it.
+        this.composed = settled = data;
+        return;
+      }
+      const sent = [...(this.composed ?? '')];
+      const now = [...data];
+      let same = 0;
+      while (same < sent.length && same < now.length && sent[same] === now[same]) same++;
+      this.composed = data;
+      if (!typing()) settled = data;
+      if (sent.length > same) this.whenLive(() => this.send('<BS>'.repeat(sent.length - same)));
+      if (now.length > same) text(now.slice(same).join(''));
+    };
+    input.addEventListener('compositionstart', () => {
+      this.composed = this.screenKeyboard ? '' : null;
+      settled = '';
+      composeMode = this.renderer.mode;
+    });
     input.addEventListener('compositionend', (e) => {
       const data = e.data;
-      if (data && !this.dropComposition) text(data);
+      if (this.dropComposition) {
+        // cut short: what it holds has been sent
+      } else if (this.composed !== null) compose(data ?? '');
+      else if (data) text(data);
+      this.composed = null;
       this.dropComposition = false;
       input.value = '';
     });
@@ -599,11 +664,13 @@ export class Editor {
         // Sticky Ctrl: send the letter just typed with Ctrl now, not when the word is committed.
         if (data && this.mobileKeys.ctrlActive) {
           text([...data].pop()!);
-          this.dropComposition = true;
-          input.blur(); // ends the composition; the next keystroke starts fresh
-          input.value = '';
-          this.focus();
-        }
+          if (this.composed !== null) {
+            this.composed = settled = data; // sent: the composition may go on (see compose)
+          } else {
+            this.dropComposition = true;
+            endComposition();
+          }
+        } else if (data != null && this.composed !== null) compose(data);
         return;
       }
       if (ev.inputType === 'insertText' && data) text(data);

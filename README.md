@@ -159,7 +159,7 @@ it to keep it on until you tap it again. `let g:vimonline_mobile_keys = 1` shows
 never (the default, `'auto'`, shows it on touch devices until a hardware keyboard's Esc or Ctrl is used).
 Drag with one finger to scroll the window under it (sideways too, with `nowrap`); tap to move the cursor;
 long-press to select a word, or long-press and drag to select more (then Copy, Cut or Paste; long-press a selection to get them again); pinch to
-change the font size.
+change the font size. With a physical keyboard on Android, Back is Esc (Samsung's keyboards send Esc as Back).
 
 ## Install and offline
 

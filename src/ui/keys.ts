@@ -41,10 +41,11 @@ export function withCtrl(keys: string): string {
 
 /**
  * Neovim key notation for the event, or null if the browser should handle it
- * (modifier-only presses, IME composition, dead keys).
+ * (modifier-only presses, IME composition, dead keys). `composing`: keys the IME passes on during a
+ * composition count too.
  */
-export function translateKey(e: KeyboardEvent): string | null {
-  if (e.isComposing || e.keyCode === 229) return null;
+export function translateKey(e: KeyboardEvent, composing = false): string | null {
+  if ((e.isComposing && !composing) || e.keyCode === 229) return null;
   const key = e.key;
   if (IGNORED.has(key)) return null;
 
