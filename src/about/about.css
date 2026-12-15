@@ -93,6 +93,15 @@
   .status .hint { padding: 0 1rem; color: var(--dim); }
   .cmd-input { position: fixed; left: 0; right: 0; bottom: 1.8rem; z-index: 6; background: var(--bg); padding: 0 0.5rem; display: none; border-top: 1px solid var(--line); }
   .cmd-input.open { display: flex; }
+  /* A message on the command line (about.ts's say()), as Vim shows one. */
+  .cmd-msg { position: fixed; left: 0; right: 0; bottom: 1.8rem; z-index: 6; background: var(--bg); padding: 0 0.5rem; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.8rem; }
+  .cmd-msg:empty { display: none; }
+  .cmd-msg.error { color: #f28b82; }
+  /* Waiting for the import dialog's code: the link pulses. */
+  html.busy, html.busy a { cursor: progress; }
+  a[aria-busy="true"] { animation: busy 0.9s ease-in-out infinite alternate; }
+  @keyframes busy { to { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { a[aria-busy="true"] { animation: none; opacity: 0.5; } }
   .cmd-input input { flex: 1; background: none; border: 0; color: var(--fg); font: inherit; outline: none; }
 
   @media (max-width: 900px) { .tabline a[href="#how"], .tabline a[href="#limits"], .tabline a.out { display: none; } }

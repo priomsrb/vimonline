@@ -141,6 +141,66 @@ test('a disk file dropped on the about page stays linked in the editor: :w write
   })).toBe('changed\n');
 });
 
+test(':VimOnlineConfigImport in the features opens the import dialog there; the editor starts with that config', async ({ page }) => {
+  // An earlier config, which the imported one replaces (kept as a backup).
+  await page.goto('/about');
+  await page.getByRole('link', { name: 'Open the editor', exact: true }).click();
+  await waitForNeovim(page);
+  await ex(page, "call mkdir(expand('~/.config/nvim'), 'p') | call writefile(['vim.g.old = 1'], expand('~/.config/nvim/init.lua'))");
+  await page.waitForTimeout(500); // stored in IndexedDB (HomeStore batches for 50 ms)
+
+  await page.goto('/about');
+  await page.getByRole('link', { name: ':VimOnlineConfigImport' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Import your config' });
+  await expect(dialog).toBeVisible();
+  // The about page's own keys (j scrolls, : opens its command line) leave the dialog alone.
+  const box = page.locator('.import-paste');
+  await box.focus();
+  await page.keyboard.type('vim.g.imported = "about page"');
+  await expect(box).toHaveValue('vim.g.imported = "about page"');
+  await expect(page.locator('#cmd')).not.toHaveClass(/open/);
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+
+  // No confirmation and no restart: the config loads as the editor starts.
+  await waitForNeovim(page);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect.poll(() => tryLua(page, 'return vim.g.imported'), { timeout: 10_000 }).toBe('about page');
+  expect(await tryLua(page, 'return vim.g.old')).toBeNull();
+  expect(await tryLua(page, `return vim.fn.readfile(vim.fn.glob('~/.config/nvim.backup-*/init.lua'))`)).toEqual(['vim.g.old = 1']);
+
+  // Stored: a reload starts with it too, and nothing is installed twice.
+  await page.reload();
+  await waitForNeovim(page);
+  await expect.poll(() => tryLua(page, 'return vim.g.imported')).toBe('about page');
+  expect(await tryLua(page, `return #vim.fn.glob('~/.config/nvim.backup-*', false, true)`)).toBe(1);
+});
+
+test('a slow :VimOnlineConfigImport link shows it is loading; a failed load says so, and a later click tries again', async ({ page }) => {
+  await page.goto('/about');
+  const link = page.getByRole('link', { name: ':VimOnlineConfigImport' });
+  const msg = page.locator('#msg');
+
+  // The dialog's code (a module of its own in dev, a chunk in a build) can't load.
+  await page.route(/import-ui/, (route) => route.abort());
+  await link.click();
+  await expect(msg).toHaveText(/^Could not import the config/);
+  await expect(msg).toHaveClass(/error/);
+
+  // Slow: the link is busy until the dialog is up.
+  await page.unroute(/import-ui/);
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(/import-ui/, async (route) => { await held; await route.continue(); });
+  await link.click();
+  await expect(msg).toBeEmpty(); // the error from before is gone
+  await expect(link).toHaveAttribute('aria-busy', 'true');
+  expect(await page.evaluate(() => document.documentElement.classList.contains('busy'))).toBe(true);
+  release();
+  await expect(page.getByRole('dialog', { name: 'Import your config' })).toBeVisible();
+  await expect(msg).toBeEmpty();
+  await expect(link).not.toHaveAttribute('aria-busy');
+});
+
 test('?fresh and a config from GitHub open the editor directly', async ({ page }) => {
   // No GitHub here: only whether the page chose the editor matters.
   await page.route((url) => url.hostname !== 'localhost', (route) => route.abort());

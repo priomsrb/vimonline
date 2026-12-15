@@ -387,6 +387,10 @@ Then choose "Apply and restart". Your previous config is kept as a
 CRLF line endings are converted to LF. When you apply a config, its plugins
 are installed right away.
 
+The about page's :VimOnlineConfigImport link opens the same dialog there.
+The editor then starts with that config straight away: there is nothing to
+confirm and no restart, and your previous config is still kept as a backup.
+
 Dropping a config file onto the editor itself just opens it, like any file.
 
 A Vim config (.vimrc, .vim/) is loaded through an init.vim that sources it,

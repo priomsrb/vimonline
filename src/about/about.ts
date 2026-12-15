@@ -3,7 +3,7 @@ import './about.css';
 import content from './content.html?raw';
 import { registerForOffline } from '../pwa/pwa';
 import { EDITOR_STATE, alwaysEditor, editorOpenedBefore, openEditor, setStartPage } from './start-page';
-import { readDrop, saveDropped } from '../storage/dropped-files';
+import { readDrop, saveDropped, saveImportedConfig } from '../storage/dropped-files';
 
 document.title = 'Vim Online: real Neovim in your browser';
 document.documentElement.dataset.page = 'about';
@@ -36,6 +36,68 @@ document.addEventListener('click', (e) => {
   openEditor();
 });
 
+// :VimOnlineConfigImport in the features: the editor's import dialog, here. Its code loads on the first click.
+// The config is kept in IndexedDB for the editor, which installs it before Neovim starts (main.ts), so it
+// loads straight away, with no confirmation and no restart. (Without this script the link opens the editor.)
+// The code starts loading when the pointer or focus reaches the link; while a click still waits for it the
+// link pulses, with a busy cursor, so a slow connection doesn't look like a dead link.
+let importUi: Promise<typeof import('../config/import-ui')> | null = null;
+let importUiLoaded = false;
+function loadImportUi(): Promise<typeof import('../config/import-ui')> {
+  // Not kept when it fails: a later click tries again (back online, say).
+  return importUi ??= import('../config/import-ui').then(
+    (m) => { importUiLoaded = true; return m; },
+    (err) => { importUi = null; throw err; },
+  );
+}
+for (const type of ['pointerover', 'focusin', 'touchstart'] as const) {
+  document.addEventListener(type, (e) => {
+    if ((e.target as Element).closest?.('a[data-import]')) void loadImportUi().catch(() => { /* said on click */ });
+  }, { passive: true });
+}
+let importing = false;
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest('a[data-import]');
+  if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (importing) return;
+  importing = true;
+  void (async () => {
+    say(''); // an error from an earlier try
+    const loading = loadImportUi();
+    // Already here (loaded on hover): straight to the dialog, without a message flashing up.
+    if (!importUiLoaded) {
+      link.setAttribute('aria-busy', 'true');
+      document.documentElement.classList.add('busy');
+    }
+    let ui: typeof import('../config/import-ui');
+    try {
+      ui = await loading;
+    } finally {
+      link.removeAttribute('aria-busy');
+      document.documentElement.classList.remove('busy');
+    }
+    const config = await ui.askForConfig();
+    if (!config) return;
+    await saveImportedConfig(config);
+    openEditor();
+  })()
+    .catch((err) => {
+      console.error('importing the config failed', err);
+      const offline = !navigator.onLine ? ' You seem to be offline.' : '';
+      say(`Could not import the config: ${err instanceof Error ? err.message : String(err)}.${offline}`, true);
+    })
+    .finally(() => { importing = false; });
+});
+/** A message on the command line, as Vim shows one (only errors now); '' clears it. */
+function say(text: string, error = false): void {
+  const msg = document.getElementById('msg')!;
+  msg.textContent = text;
+  msg.classList.toggle('error', error);
+}
+/** The import dialog is open: keys and drops are its own. */
+const dialogOpen = () => document.querySelector('.dialog-backdrop') !== null;
+
 // Forward to the editor's entry can stay in this document (see start.ts): load the page again for it.
 addEventListener('popstate', () => { if (history.state?.vimonline === EDITOR_STATE.vimonline) location.reload(); });
 
@@ -49,7 +111,7 @@ document.body.append(drop);
 let dragDepth = 0;
 const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 addEventListener('dragenter', (e) => {
-  if (!hasFiles(e)) return;
+  if (!hasFiles(e) || dialogOpen()) return;
   dragDepth++;
   drop.hidden = false;
 });
@@ -57,12 +119,12 @@ addEventListener('dragleave', () => {
   if (--dragDepth <= 0) { dragDepth = 0; drop.hidden = true; }
 });
 addEventListener('dragover', (e) => {
-  if (!hasFiles(e)) return;
+  if (!hasFiles(e) || dialogOpen()) return;
   e.preventDefault();
   e.dataTransfer!.dropEffect = 'copy';
 });
 addEventListener('drop', (e) => {
-  if (!hasFiles(e)) return;
+  if (!hasFiles(e) || dialogOpen()) return;
   e.preventDefault();
   dragDepth = 0;
   drop.hidden = true;
@@ -151,6 +213,7 @@ for (const type of ['wheel', 'touchstart', 'mousedown'] as const) {
   addEventListener(type, () => { scrollTarget = null; }, { passive: true });
 }
 addEventListener('keydown', (e) => {
+  if (dialogOpen()) return;
   if (e.target === input) {
     if (e.key === 'Escape') closeCmd();
     if (e.key === 'Enter') {

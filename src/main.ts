@@ -11,9 +11,10 @@ import { ProfileLock } from './storage/profile-lock';
 import { formatBytes, isQuotaError, keepStorage, storageNearlyFull } from './storage/quota';
 import { loadLastScreen } from './storage/last-screen';
 import { clearAllStorage } from './storage/clear-all';
-import { takeDropped } from './storage/dropped-files';
+import { takeDropped, takeImportedConfig } from './storage/dropped-files';
 import { showDialog } from './ui/dialog';
 import { askToApplyConfig, confirmRemoveConfig, importConfig, watchStartup } from './config/config-ui';
+import { applyConfigBeforeStart } from './config/config';
 import { FileManager, errorText, preloadDiskLinks } from './files/file-manager';
 import type { PreloadEntry } from './nvim/shared';
 import { Progress, type ProgressTask } from './ui/progress';
@@ -327,6 +328,8 @@ async function boot(): Promise<void> {
   let pendingLinks: Awaited<ReturnType<typeof preloadDiskLinks>>['pending'] = [];
   /** Something was saved by an earlier visit (so this browser's storage is worth keeping). */
   let hadSavedFiles = false;
+  /** The saved files were read (not: ?fresh, or reading them failed). */
+  let savedLoaded = false;
   if (!fresh) {
     // indexedDB.open() waits, with no event at all, while a deletion of the database is queued behind
     // a connection another tab still holds (:VimOnlineClearAll with Vim Online open elsewhere, e.g. a
@@ -339,6 +342,7 @@ async function boot(): Promise<void> {
     ), 3000);
     try {
       preload = await home.load();
+      savedLoaded = true;
       hadSavedFiles = preload.length > 0;
       clearTimeout(stalled);
       showStatus(quiet ? null : 'Loading saved files…');
@@ -350,6 +354,25 @@ async function boot(): Promise<void> {
       clearTimeout(stalled);
       console.error('loading saved files failed', e);
       showStatus(`Couldn't load saved files (${errorText(e)}). Starting empty.`, true);
+    }
+  }
+
+  // A config imported on the about page (its import dialog; storage/dropped-files.ts), in the user's own
+  // profile: installed before Neovim starts, so it loads now, without the restart :VimOnlineConfigImport
+  // needs. Only once the saved files are read: what it replaces is backed up from them.
+  let imported: { name: string; files: number; backups: string[] } | null = null;
+  if (!profileId && savedLoaded) {
+    try {
+      const config = await takeImportedConfig();
+      if (config) {
+        const backups = applyConfigBeforeStart(config, preload, home);
+        await home.flush(); // before the worker takes the buffers
+        installPluginsAfterRestart(); // vim-plug/Vundle: install its plugins once Neovim is up
+        imported = { name: config.name, files: config.files.length, backups };
+      }
+    } catch (e) {
+      console.error('installing the imported config failed', e);
+      showStatus(`Couldn't install the imported config (${errorText(e)}).`, true);
     }
   }
 
@@ -665,6 +688,13 @@ async function boot(): Promise<void> {
   onLaunchFiles((handles) => {
     files.openHandles(handles).catch((e) => editor.message(errorText(e), true));
   });
+  if (imported) {
+    const tidy = (p: string) => p.replace(/^\/home\/user/, '~');
+    editor.message(
+      `Imported your config (${imported.name}${imported.files > 1 ? `, ${imported.files} files` : ''}).` +
+        (imported.backups.length ? ` Your old one was backed up to ${imported.backups.map(tidy).join(', ')}.` : ''),
+    );
+  }
   // Files dropped on the about page, which reloaded into the editor (storage/dropped-files.ts). That page
   // is the user's own profile's.
   if (!profileId) {

@@ -236,6 +236,9 @@ the import dialog in `import-ui.ts` / `import.ts`).
   straight to the confirmation (Neovim's config preferred). Pasted text of one file is shown with a
   Lua/Vim script choice and Continue. Dropping or choosing a file, folder or `.tar.gz` works too.
   Folders and archives go through `chooseConfig` (same shapes as GitHub repos)
+  - [x] On the about page too (its `:VimOnlineConfigImport` link; the dialog's code loads on the first click,
+        `src/ui/dialog.css` comes with it). The config is kept in IndexedDB (`storage/dropped-files.ts`) and
+        installed before Neovim starts (`applyConfigBeforeStart`), so it loads with no confirmation and no restart
   - [ ] Try the Windows (PowerShell) command on a real Windows machine
   - [ ] Maybe a WSL tab (Neovim inside WSL: Linux paths, `clip.exe` for the clipboard)
 - [x] Config files dropped onto the editor open as ordinary files (no more apply dialog there)

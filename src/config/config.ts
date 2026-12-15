@@ -183,6 +183,39 @@ export async function applyConfig(nvim: NvimClient, c: ConfigCandidate): Promise
   return backups;
 }
 
+/** Where the files Neovim starts with are kept (HomeStore's methods). */
+export interface ConfigStore {
+  writeFile(path: string, data: Uint8Array): void;
+  /** Moves a file, or a directory and everything under it. */
+  moveDir(from: string, to: string): void;
+}
+
+/**
+ * Install a config into the files Neovim is about to start with, so it loads without a restart (a
+ * config imported on the about page). As applyConfig: whatever it replaces is moved to *.backup-<time>,
+ * in `preload` and in `store`. Returns the backup paths.
+ */
+export function applyConfigBeforeStart(c: ConfigCandidate, preload: PreloadEntry[], store: ConfigStore): string[] {
+  const { entries, replaces } = layout(c);
+  const time = stamp();
+  const backups: string[] = [];
+  for (const p of replaces) {
+    const inside = (e: PreloadEntry) => e.path.startsWith(p + '/');
+    // An empty folder isn't a config (a new profile has an empty ~/.config/nvim), as in existingConfig.
+    const isFile = preload.some((e) => e.path === p && e.data);
+    if (!isFile && !preload.some(inside)) continue;
+    const dest = `${p}.backup-${time}`;
+    for (const e of preload) if (e.path === p || inside(e)) e.path = dest + e.path.slice(p.length);
+    store.moveDir(p, dest);
+    backups.push(dest);
+  }
+  for (const e of entries) {
+    preload.push(e);
+    if (e.data) store.writeFile(e.path, e.data);
+  }
+  return backups;
+}
+
 /** Move the current config aside (to *.backup-<time>). Returns the backup paths. */
 export async function removeConfig(nvim: NvimClient): Promise<string[]> {
   return nvim.lua<string[]>(BACKUP_LUA, [[NVIM_DIR, VIMRC, VIM_DIR], stamp()]);

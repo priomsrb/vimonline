@@ -40,7 +40,9 @@ Click **Import** on the start screen (or run `:VimOnlineConfigImport`). The dial
 terminal command (for macOS, Windows or Linux) that copies your config to the clipboard: the whole
 `~/.config/nvim`, or `~/.vimrc` and `~/.vim` if that's what you have. Paste it into the dialog; no
 hunting for hidden folders in a file picker. You can also paste a single file's text, or drop your
-`init.lua`, `.vimrc` or config folder onto the dialog. Choose **Apply and restart**; your previous config is kept as a `*.backup-<date>` copy. Windows configs work
+`init.lua`, `.vimrc` or config folder onto the dialog. Choose **Apply and restart**; your previous config is kept as a `*.backup-<date>` copy.
+The same dialog opens from `:VimOnlineConfigImport` on the about page, and the editor then starts with that config
+straight away (no confirmation or restart). Windows configs work
 too (`_vimrc`, `vimfiles/`); their CRLF line endings are converted to LF.
 
 - `:VimOnlineConfig` edits it; `:VimOnlineConfigRemove` removes it (with a backup).

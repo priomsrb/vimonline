@@ -1,5 +1,7 @@
 // A small modal dialog. Resolves with the chosen button's value (or the cancel value on Escape).
 
+import './dialog.css';
+
 export interface DialogButton<T> {
   label: string;
   value: T;

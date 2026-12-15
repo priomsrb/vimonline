@@ -112,3 +112,17 @@ test('the start screen\'s Import link opens the dialog', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+test('a config folder copied by the terminal command, imported on the about page: the editor starts with it', async ({ page }) => {
+  // Its files are views of one unpacked .tar.gz: each buffer may go to Neovim's worker only once.
+  mkdirSync(join(home, '.config/nvim/lua/me'), { recursive: true });
+  writeFileSync(join(home, '.config/nvim/init.lua'), "require('me.opts')\n");
+  writeFileSync(join(home, '.config/nvim/lua/me/opts.lua'), 'vim.g.imported = "about folder"\n');
+  const copied = copiedFrom(home);
+
+  await page.goto('/about');
+  await page.getByRole('link', { name: ':VimOnlineConfigImport' }).click();
+  await expect(page.getByRole('dialog', { name: 'Import your config' })).toBeVisible();
+  await paste(page, copied);
+  await expect.poll(() => tryLua(page, 'return vim.g.imported'), { timeout: 45_000 }).toBe('about folder');
+});

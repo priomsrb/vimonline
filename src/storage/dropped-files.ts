@@ -1,4 +1,5 @@
-// Files dropped on the about page, kept until the editor (a fresh load of the page) opens them.
+// Files dropped on the about page, kept until the editor (a fresh load of the page) opens them, and a config
+// imported there (its import dialog), kept until the editor installs it.
 // Disk handles where the browser gives them (Chromium: opened as disk links, :w writes back);
 // otherwise the files themselves, read before the page reloads. Both survive in IndexedDB.
 //
@@ -6,6 +7,7 @@
 // Profile ids never start with '.', so the name can't be a profile's, and :VimOnlineClearAll (which
 // deletes `vimonline@*`) removes it too.
 
+import type { ConfigCandidate } from '../config/config';
 import { dbNameOf } from './profile';
 
 /** clear-all.ts deletes it by name too: not every browser can list databases. */
@@ -69,25 +71,48 @@ async function readFolder(root: FileSystemDirectoryEntry): Promise<{ path: strin
 }
 
 export async function saveDropped(items: DroppedItem[]): Promise<void> {
+  await put('drop', { items, at: Date.now() } satisfies Saved);
+}
+
+/** The items dropped on the about page, once: they're removed as they're read. */
+export async function takeDropped(): Promise<DroppedItem[]> {
+  const saved = await take<Saved>('drop');
+  return saved && Date.now() - saved.at < MAX_AGE_MS ? saved.items : [];
+}
+
+interface SavedConfig { config: ConfigCandidate; at: number }
+
+/** A config imported on the about page (its import dialog), for the editor to install as it starts. */
+export async function saveImportedConfig(config: ConfigCandidate): Promise<void> {
+  await put('config', { config, at: Date.now() } satisfies SavedConfig);
+}
+
+/** The config imported on the about page, once. */
+export async function takeImportedConfig(): Promise<ConfigCandidate | null> {
+  const saved = await take<SavedConfig>('config');
+  return saved && Date.now() - saved.at < MAX_AGE_MS ? saved.config : null;
+}
+
+async function put(key: string, value: unknown): Promise<void> {
   const db = await open();
   try {
-    await run(db, 'readwrite', (s) => s.put({ items, at: Date.now() } satisfies Saved, 'drop'));
+    await run(db, 'readwrite', (s) => s.put(value, key));
   } finally {
     db.close();
   }
 }
 
-/** The items dropped on the about page, once: they're removed as they're read. */
-export async function takeDropped(): Promise<DroppedItem[]> {
-  if (!(await exists())) return [];
+/** Read a value and remove it. */
+async function take<T>(key: string): Promise<T | undefined> {
+  if (!(await exists())) return undefined;
   const db = await open();
   try {
-    let saved: Saved | undefined;
+    let saved: T | undefined;
     await run(db, 'readwrite', (s) => {
-      const req = s.get('drop');
-      req.onsuccess = () => { saved = req.result as Saved | undefined; s.delete('drop'); };
+      const req = s.get(key);
+      req.onsuccess = () => { saved = req.result as T | undefined; s.delete(key); };
     });
-    return saved && Date.now() - saved.at < MAX_AGE_MS ? saved.items : [];
+    return saved;
   } finally {
     db.close();
   }

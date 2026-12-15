@@ -48,7 +48,9 @@ export class NvimClient {
     this.worker = new Worker(import.meta.env.BASE_URL + 'nvim-worker.js');
     this.worker.onmessage = (ev: MessageEvent<WorkerOutMessage>) => this.onWorkerMessage(ev.data);
     this.worker.onerror = (e) => console.error('[nvim worker]', e.message);
-    const transfer = preload.flatMap((e) => (e.data ? [e.data.buffer as ArrayBuffer] : []));
+    // Each buffer once: entries can be views of one buffer (files unpacked from a .tar.gz), and listing a
+    // buffer twice makes postMessage throw.
+    const transfer = [...new Set(preload.flatMap((e) => (e.data ? [e.data.buffer as ArrayBuffer] : [])))];
     const logLazy = new URLSearchParams(location.search).has('loglazy');
     this.worker.postMessage({ type: 'init', ring, args, preload, logLazy, stockBase } satisfies WorkerInMessage, transfer);
   }
