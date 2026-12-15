@@ -576,9 +576,25 @@ export class Editor {
       this.dropComposition = false;
       input.value = '';
     });
+    // Android keyboards paste by committing the text: one beforeinput holds all of it, then Chrome splits it
+    // into an input event per line with the line breaks as insertText without data. Take it whole, as a paste.
+    let pasting = false;
+    input.addEventListener('beforeinput', (e) => {
+      const ev = e as InputEvent;
+      const data = ev.data;
+      if (ev.inputType !== 'insertText' || ev.isComposing || !data || !/[\r\n]/.test(data)) return;
+      e.preventDefault();
+      pasting = true; // in case the split input events come anyway
+      setTimeout(() => (pasting = false));
+      this.whenLive(() => this.paste(data));
+    });
     input.addEventListener('input', (e) => {
       const ev = e as InputEvent;
       const data = ev.data;
+      if (pasting) {
+        input.value = '';
+        return;
+      }
       if (ev.isComposing) {
         // Sticky Ctrl: send the letter just typed with Ctrl now, not when the word is committed.
         if (data && this.mobileKeys.ctrlActive) {
@@ -633,7 +649,11 @@ export class Editor {
           run: () => {
             const fallback = () => this.lastCopied.lines.join('\n');
             const read = navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'));
-            read.catch(fallback).then((text) => this.paste(text || fallback()));
+            // Nothing to paste: don't replace the selection with nothing.
+            read.catch(fallback).then((text) => {
+              text ||= fallback();
+              if (text) this.paste(text);
+            });
           },
         },
       ],
