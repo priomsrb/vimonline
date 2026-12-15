@@ -8,9 +8,10 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-/** Files never worth caching (the worker itself, files for crawlers and link previews, host config, checksum
- * stamps, source maps). */
-const SKIP = [/^sw\.js$/, /^(robots\.txt|sitemap\.xml|social\.png)$/, /^404\.html$/, /^_headers$/, /(^|\/)\.[^/]*$/, /\.map$/];
+/** Files for crawlers and link previews: served, but not cached, and always fetched (NETWORK_FILES in sw.js). */
+const NETWORK = /^(robots\.txt|sitemap\.xml|social\.png)$/;
+/** Files never worth caching (the worker itself, NETWORK, host config, checksum stamps, source maps). */
+const SKIP = [/^sw\.js$/, NETWORK, /^404\.html$/, /^_headers$/, /(^|\/)\.[^/]*$/, /\.map$/];
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -38,10 +39,8 @@ export function serviceWorker({ source }) {
       // Hosts like GitHub Pages serve 404.html for unknown paths: make it the app, so /<owner>/<repo>
       // (try a config from GitHub) works on the first visit, before the service worker is installed.
       copyFileSync(join(outDir, 'index.html'), join(outDir, '404.html'));
-      const files = walk(outDir)
-        .map((p) => relative(outDir, p).split(sep).join('/'))
-        .filter((f) => !SKIP.some((re) => re.test(f)))
-        .sort();
+      const all = walk(outDir).map((p) => relative(outDir, p).split(sep).join('/')).sort();
+      const files = all.filter((f) => !SKIP.some((re) => re.test(f)));
       const nvim = files.filter((f) => f.startsWith('nvim/'));
       const lazy = nvim.filter((f) => f.startsWith('nvim/lazy/'));
       const pack = 'nvim/lazy.pack';
@@ -56,6 +55,7 @@ export function serviceWorker({ source }) {
         .replace('__SYMBOLS_FONT_URL__', JSON.stringify(fontUrl))
         .replace('// @ts-nocheck\n', '')
         .replace('__APP_FILES__', JSON.stringify(app))
+        .replace('__NETWORK_FILES__', JSON.stringify(all.filter((f) => NETWORK.test(f))))
         .replace('__NVIM_FILES__', JSON.stringify(nvim.filter((f) => !f.startsWith('nvim/lazy/') && f !== pack)))
         .replace('__NVIM_LAZY_FILES__', JSON.stringify(lazy))
         .replace('__NVIM_LAZY_PACK__', JSON.stringify(pack))

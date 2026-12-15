@@ -20,6 +20,9 @@ const SYMBOLS_FONT_URL = __SYMBOLS_FONT_URL__;
 // Versioned by its URL (a new font version is a new URL, and a new cache).
 const FONT_CACHE = 'vimonline-font-' + SYMBOLS_FONT_URL.split('@')[1].split('/')[0];
 const APP_FILES = __APP_FILES__;
+// Files for crawlers and link previews (robots.txt, sitemap.xml, social.png): never cached, and opened
+// directly they come from the network as themselves, not as the app.
+const NETWORK_FILES = __NETWORK_FILES__;
 const NVIM_FILES = __NVIM_FILES__;
 const NVIM_LAZY_FILES = __NVIM_LAZY_FILES__;
 const NVIM_LAZY = new Set(NVIM_LAZY_FILES);
@@ -194,8 +197,9 @@ async function respond(req, url) {
     // the browser checks for one on each navigation, and once it's installed the page offers a reload
     // (onAppUpdated in pwa.ts).
     // Every page is the app: /<owner>/<repo> tries a config from GitHub (src/storage/profile.ts).
-    // Real files (the manifest, icons) opened directly still come as themselves.
+    // Real files (the manifest, icons, NETWORK_FILES) opened directly still come as themselves.
     // Other pages (about.html at /about) come from the cache too, under their own name.
+    if (NETWORK_FILES.includes(path)) return isolate(await fetch(req));
     const html = path.replace(/\/$/, '') + '.html';
     const own = path && APP_FILES.includes(html) ? html : undefined;
     const page = own ? await cached(own) : !APP_FILES.includes(path) || path === 'index.html' ? await cached('index.html') : undefined;
