@@ -95,7 +95,7 @@
   .cmd-input.open { display: flex; }
   .cmd-input input { flex: 1; background: none; border: 0; color: var(--fg); font: inherit; outline: none; }
 
-  @media (max-width: 900px) { .tabline a[href="#how"], .tabline a[href="#limits"] { display: none; } }
+  @media (max-width: 900px) { .tabline a[href="#how"], .tabline a[href="#limits"], .tabline a.out { display: none; } }
   @media (max-width: 640px) {
     .buffer { grid-template-columns: 2.6rem minmax(0, 1fr); }
     .gutter { padding-right: 0.6rem; font-size: 12px; }
