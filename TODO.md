@@ -495,7 +495,9 @@ the import dialog in `import-ui.ts` / `import.ts`).
   under ~ and the session across a reload, hot exit, lazy runtime files, the rg/fd/git shims, async libuv
   calls; `npm run test:lazyvim` for LazyVim/starter (install, restart, pickers, explorer, flash, blink.cmp,
   grug-far, terminal, :Lazy/:Mason, :checkhealth)
-  - [ ] Run them in CI (GitHub Actions); a `GITHUB_TOKEN` secret is optional (the refs Worker covers the limit)
+  - [x] Run them in CI (GitHub Actions): `ci.yml` (typecheck, build, refs Worker tests, `npm test`) on every push
+        to main and pull request; `nightly.yml` (lazyvim, configs) nightly and by hand, with the workflow's token
+    - [ ] Scheduled workflows stop after 60 days without a commit to the repo: re-enable from the Actions tab
   - [ ] Firefox (and WebKit) projects for the basic suite
   - [ ] More configs (NvChad, a vim-plug one) in the slow suite (`tests/configs`; kickstart.nvim is there)
   - [ ] A reload within 5 s of opening a file restores its unsaved changes but not which buffer was current:

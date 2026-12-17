@@ -1,0 +1,41 @@
+name: Set up
+description: Node, npm packages, the pinned Neovim build and Playwright's Chromium, cached between runs.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+
+    - run: npm ci
+      shell: bash
+
+    # .nvim/ holds the build pinned by nvim.lock.json; npm run setup (also run by dev/build) skips the
+    # download when it's there and makes public/nvim/ from it.
+    - uses: actions/cache@v6
+      with:
+        path: .nvim
+        key: nvim-${{ hashFiles('nvim.lock.json') }}
+
+    - run: npm run setup
+      shell: bash
+
+    - id: playwright
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - id: browsers
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+    - if: steps.browsers.outputs.cache-hit != 'true'
+      run: npx playwright install --with-deps chromium
+      shell: bash
+
+    - if: steps.browsers.outputs.cache-hit == 'true'
+      run: npx playwright install-deps chromium
+      shell: bash

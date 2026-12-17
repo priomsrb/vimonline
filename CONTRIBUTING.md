@@ -37,6 +37,11 @@ A failed run leaves a report with screenshots and traces:
 npx playwright show-report test-results/html
 ```
 
+GitHub Actions runs `typecheck`, the build, the refs Worker's tests and `npm test` on every push to `main` and
+every pull request (`.github/workflows/ci.yml`), and the LazyVim and configs suites every night and on demand
+from the Actions tab (`.github/workflows/nightly.yml`). A failed run keeps `test-results/` as an artifact:
+download it and open the report the same way.
+
 ### GitHub token (optional)
 
 You don't need a token to run the tests. The LazyVim suite installs about 30 plugins, which uses up GitHub's

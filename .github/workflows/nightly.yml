@@ -1,0 +1,37 @@
+# The slow suites that download real configs and plugins from GitHub (tests/lazyvim, tests/configs).
+# Nightly, so a plugin update that breaks something shows up within a day, and by hand from the Actions tab.
+name: Configs
+
+on:
+  schedule:
+    - cron: '0 17 * * *' # 04:00 in Sydney (AEDT)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [lazyvim, configs]
+    name: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      # The workflow's own read-only token: GitHub's API allows it far more requests than the anonymous
+      # 60 an hour. The tests hand it to the page, which sends it only to api.github.com.
+      - run: npx playwright test --project=${{ matrix.project }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.project }}
+          path: test-results/
+          retention-days: 14
