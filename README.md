@@ -11,6 +11,8 @@ Your session comes back when you return, your `.vimrc` / `init.lua` works with i
 for you, and it runs offline and can be installed as an app. Nothing to sign up for, and your files
 never leave your browser.
 
+> **Alpha:** file handling hasn't been stress-tested yet. Keep copies of files you care about.
+
 The site's address opens an about page with a button to start the editor; once you've used the editor,
 the page offers **Always start the editor** (or set `let g:vimonline_start_page = 'editor'`). The about page
 is always at [usevim.online/about](https://usevim.online/about), and Back from the editor returns to it.

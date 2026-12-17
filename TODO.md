@@ -455,8 +455,9 @@ the import dialog in `import-ui.ts` / `import.ts`).
 - [x] Third-party licences served at `/licenses/` (`public/licenses/`: Neovim's LICENSE.txt, fflate, and a
   README listing what isn't in Neovim's list); README, `:help vimonline-licenses`
   - [ ] `public/licenses/neovim.txt` is a copy: refresh it after `npm run nvim:update` if Neovim's changes
-  - [ ] unibilium (LGPL-3) and xdiff (LGPL-2) are statically linked into Neovim's wasm, like Neovim's own
-        release builds: check what LGPL asks of a site that serves it (source is public; relinking?)
+  - [x] unibilium (LGPL-3) and xdiff (LGPL-2.1+) are statically linked into Neovim's wasm, like Neovim's own
+        release builds: `public/licenses/README.txt` says where their source and Neovim's (to rebuild with a
+        modified copy) are
 - [x] Privacy notes in the README and `:help vimonline-privacy`; GitHub Issues link on the start screen, in
   `:help vimonline-issues` and the README
 - [x] README rewritten for users (was "will live at…", "Planned features")
